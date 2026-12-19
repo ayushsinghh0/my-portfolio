@@ -36,7 +36,7 @@ export function HeroSection({ chatMode = false }: HeroSectionProps) {
   }, [chatMode]);
 
   const displayedRole = rotatingRoles[chatMode ? 0 : roleIndex];
-  const roleTransitionDuration = reduceMotion ? 0.25 : 0.78;
+  const roleTransitionDuration = reduceMotion ? 0.25 : 0.45;
 
   return (
     <section id="hero" className={chatMode ? "pt-7 md:pt-9" : "pt-5 md:pt-7"}>
@@ -45,24 +45,18 @@ export function HeroSection({ chatMode = false }: HeroSectionProps) {
           initial={false}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 1.3, ease: easeOut }}
-          className="font-display whitespace-pre-wrap text-[clamp(3.2rem,8vw,6.2rem)] font-medium leading-[0.9] tracking-[-0.02em]"
+          className="font-display whitespace-pre-wrap text-[clamp(2.6rem,5.4vw,4.1rem)] leading-[0.95]"
           style={{ y: reduceMotion ? 0 : headingDepth }}
         >
           <span className="inline-flex flex-wrap justify-center">
             {Array.from(headingText).map((char, index) => (
-              <motion.span
+              <span
                 key={`hero-char-${char}-${index}`}
-                initial={{ opacity: 0, y: 9, filter: "blur(9px)" }}
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                transition={{
-                  duration: 1.02,
-                  delay: 0.12 + index * 0.085,
-                  ease: [0.16, 1, 0.3, 1],
-                }}
-                className={char === " " ? "mx-[0.08em]" : undefined}
+                className={char === " " ? "hero-char mx-[0.08em]" : "hero-char"}
+                style={{ animationDelay: `${0.1 + index * 0.06}s` }}
               >
                 {char === " " ? "\u00A0" : char}
-              </motion.span>
+              </span>
             ))}
           </span>
         </motion.h1>
@@ -74,11 +68,11 @@ export function HeroSection({ chatMode = false }: HeroSectionProps) {
           <AnimatePresence mode="wait" initial={!reduceMotion}>
             <motion.span
               key={displayedRole}
-              initial={reduceMotion ? { opacity: 1, y: 0, filter: "blur(0px)" } : { opacity: 0, y: 12, filter: "blur(5px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              exit={reduceMotion ? { opacity: 1, y: 0, filter: "blur(0px)" } : { opacity: 0, y: -10, filter: "blur(4px)" }}
+              initial={reduceMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: -10 }}
               transition={{ duration: roleTransitionDuration, ease: easeOut }}
-              className="relative inline-block whitespace-nowrap text-[0.95rem] font-semibold tracking-[0.02em] text-[color-mix(in_oklab,white_88%,#94a3b8_12%)] sm:text-[1.05rem]"
+              className="relative inline-block whitespace-nowrap text-[0.95rem] font-semibold tracking-[0.02em] text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] sm:text-[1.05rem]"
             >
               <motion.span
                 aria-hidden

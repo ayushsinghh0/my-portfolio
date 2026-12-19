@@ -65,15 +65,15 @@ export function ExperienceSection() {
       <motion.div
         initial={{ opacity: 0, y: 18 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
+        viewport={{ once: true, amount: 0.05 }}
+        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         className="mx-auto max-w-5xl"
       >
         <motion.h2
           style={{ y: reduceMotion ? 0 : headingDepth }}
           className="font-edgy text-3xl sm:text-4xl"
         >
-          <CinematicRevealText className="inline-block" duration={2.8}>
+          <CinematicRevealText className="inline-block" duration={1}>
             Experience
           </CinematicRevealText>
         </motion.h2>
@@ -81,8 +81,8 @@ export function ExperienceSection() {
           style={{ y: reduceMotion ? 0 : bodyDepth }}
           initial={{ opacity: 0, y: 20, filter: "blur(8px)" }}
           whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-          viewport={{ once: true, amount: 0.24 }}
-          transition={{ duration: 1.5, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+          viewport={{ once: true, amount: 0.05 }}
+          transition={{ duration: 0.6, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
           className="mt-3 max-w-3xl text-[clamp(0.95rem,1.02vw,1.08rem)] leading-relaxed text-[var(--muted-foreground)]"
         >
           No formal industry experience yet, but strong execution in real
@@ -97,10 +97,10 @@ export function ExperienceSection() {
             key={item.title}
             initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
+            viewport={{ once: true, amount: 0.05 }}
             transition={{
-              duration: 1.2,
-              delay: index * 0.11,
+              duration: 0.6,
+              delay: index * 0.05,
               ease: [0.22, 1, 0.36, 1],
             }}
             whileHover={{ y: -6 }}
@@ -128,8 +128,8 @@ export function ExperienceSection() {
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.25 }}
-        transition={{ duration: 1.2, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        viewport={{ once: true, amount: 0.05 }}
+        transition={{ duration: 0.6, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
         data-premium
         data-premium-variant="card"
         data-premium-strength="0.07"

@@ -36,15 +36,15 @@ export function AboutSection() {
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
+        viewport={{ once: true, amount: 0.05 }}
+        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         className="mx-auto max-w-[48rem]"
       >
         <motion.h2
           style={{ y: reduceMotion ? 0 : headingDepth }}
-          className="text-[clamp(2.2rem,2.85vw,3.05rem)] font-semibold leading-[1.08] tracking-[-0.014em]"
+          className="text-[clamp(1.5rem,2vw,1.85rem)] font-semibold leading-[1.15] tracking-[-0.025em]"
         >
-          <CinematicRevealText className="inline-block" duration={2.8}>
+          <CinematicRevealText className="inline-block" duration={1}>
             About Me
           </CinematicRevealText>
         </motion.h2>
@@ -56,9 +56,9 @@ export function AboutSection() {
           <motion.p
             initial={{ opacity: 0, y: 18, filter: "blur(8px)" }}
             whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            viewport={{ once: true, amount: 0.2 }}
+            viewport={{ once: true, amount: 0.05 }}
             transition={{
-              duration: 1.5,
+              duration: 0.6,
               delay: 0.08,
               ease: [0.22, 1, 0.36, 1],
             }}
@@ -71,9 +71,9 @@ export function AboutSection() {
           <motion.p
             initial={{ opacity: 0, y: 18, filter: "blur(8px)" }}
             whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            viewport={{ once: true, amount: 0.2 }}
+            viewport={{ once: true, amount: 0.05 }}
             transition={{
-              duration: 1.5,
+              duration: 0.6,
               delay: 0.18,
               ease: [0.22, 1, 0.36, 1],
             }}
@@ -87,9 +87,9 @@ export function AboutSection() {
           <motion.p
             initial={{ opacity: 0, y: 18, filter: "blur(8px)" }}
             whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            viewport={{ once: true, amount: 0.2 }}
+            viewport={{ once: true, amount: 0.05 }}
             transition={{
-              duration: 1.5,
+              duration: 0.6,
               delay: 0.28,
               ease: [0.22, 1, 0.36, 1],
             }}
@@ -101,11 +101,11 @@ export function AboutSection() {
         </motion.div>
 
         <div className="mt-9">
-          <h3 className="text-[clamp(2.2rem,2.85vw,3.05rem)] font-semibold leading-[1.08] tracking-[-0.014em]">
+          <h3 className="text-[clamp(1.5rem,2vw,1.85rem)] font-semibold leading-[1.15] tracking-[-0.025em]">
             <CinematicRevealText
               className="inline-block"
               delay={0.06}
-              duration={2.6}
+              duration={1}
             >
               The Specs
             </CinematicRevealText>
@@ -113,9 +113,9 @@ export function AboutSection() {
           <motion.ul
             initial={{ opacity: 0, y: 14, filter: "blur(6px)" }}
             whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            viewport={{ once: true, amount: 0.2 }}
+            viewport={{ once: true, amount: 0.05 }}
             transition={{
-              duration: 1.35,
+              duration: 0.6,
               delay: 0.12,
               ease: [0.22, 1, 0.36, 1],
             }}
@@ -139,11 +139,11 @@ export function AboutSection() {
         </div>
 
         <div className="mt-9">
-          <h3 className="text-[clamp(2.2rem,2.85vw,3.05rem)] font-semibold leading-[1.08] tracking-[-0.014em]">
+          <h3 className="text-[clamp(1.5rem,2vw,1.85rem)] font-semibold leading-[1.15] tracking-[-0.025em]">
             <CinematicRevealText
               className="inline-block"
               delay={0.06}
-              duration={2.6}
+              duration={1}
             >
               Tech Stack
             </CinematicRevealText>
@@ -151,9 +151,9 @@ export function AboutSection() {
           <motion.ul
             initial={{ opacity: 0, y: 14, filter: "blur(6px)" }}
             whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            viewport={{ once: true, amount: 0.2 }}
+            viewport={{ once: true, amount: 0.05 }}
             transition={{
-              duration: 1.35,
+              duration: 0.6,
               delay: 0.12,
               ease: [0.22, 1, 0.36, 1],
             }}
@@ -171,11 +171,11 @@ export function AboutSection() {
         </div>
 
         <div className="mt-9">
-          <h3 className="text-[clamp(2.2rem,2.85vw,3.05rem)] font-semibold leading-[1.08] tracking-[-0.014em]">
+          <h3 className="text-[clamp(1.5rem,2vw,1.85rem)] font-semibold leading-[1.15] tracking-[-0.025em]">
             <CinematicRevealText
               className="inline-block"
               delay={0.06}
-              duration={2.6}
+              duration={1}
             >
               Achievements
             </CinematicRevealText>
@@ -183,9 +183,9 @@ export function AboutSection() {
           <motion.ul
             initial={{ opacity: 0, y: 14, filter: "blur(6px)" }}
             whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            viewport={{ once: true, amount: 0.2 }}
+            viewport={{ once: true, amount: 0.05 }}
             transition={{
-              duration: 1.35,
+              duration: 0.6,
               delay: 0.12,
               ease: [0.22, 1, 0.36, 1],
             }}

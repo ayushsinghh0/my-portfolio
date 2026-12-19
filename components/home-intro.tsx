@@ -1,0 +1,81 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { FaGithub, FaLinkedinIn } from "react-icons/fa";
+import { FiFileText, FiMail } from "react-icons/fi";
+import { SiLeetcode } from "react-icons/si";
+import { profile, socialLinks } from "@/data/portfolio";
+
+const github = socialLinks.find((link) => link.label === "GitHub")?.href ?? "#";
+const linkedin = socialLinks.find((link) => link.label === "LinkedIn")?.href ?? "#";
+
+const links = [
+  { label: "GitHub", href: github, icon: FaGithub },
+  { label: "LinkedIn", href: linkedin, icon: FaLinkedinIn },
+  { label: "LeetCode", href: profile.leetcodeUrl, icon: SiLeetcode },
+  { label: "Résumé", href: profile.resumePath, icon: FiFileText },
+];
+
+export function HomeIntro() {
+  const [copied, setCopied] = useState(false);
+
+  const copyEmail = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(profile.email);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      window.location.href = `mailto:${profile.email}`;
+    }
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "e" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const el = event.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      copyEmail();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [copyEmail]);
+
+  return (
+    <section className="intro mx-auto mt-6 w-full max-w-3xl px-1 text-center sm:mt-8">
+      <p className="intro-lead">
+        I build <span className="intro-strong">backend systems</span> that stay fast under load, and{" "}
+        <span className="intro-hand">ship them.</span>
+      </p>
+
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+        <div className="intro-icons">
+          {links.map((link) => (
+            <a
+              key={link.label}
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={link.label}
+              title={link.label}
+              className="intro-icon"
+            >
+              <link.icon aria-hidden />
+            </a>
+          ))}
+          <button type="button" onClick={copyEmail} aria-label="Copy email address" title={profile.email} className="intro-icon">
+            <FiMail aria-hidden />
+          </button>
+        </div>
+
+        <span className="intro-status">
+          <span className="intro-dot" aria-hidden />
+          Available for work
+        </span>
+      </div>
+
+      <p className="intro-hint" aria-live="polite">
+        {copied ? "email copied!" : <>press <kbd>E</kbd> to copy my email</>}
+      </p>
+    </section>
+  );
+}

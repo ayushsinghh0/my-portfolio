@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import { HomeBento } from "@/components/home-bento";
+import type { Contributions } from "@/lib/github";
 import {
   FiArrowRight,
   FiBriefcase,
@@ -176,9 +178,10 @@ const cardMotion = {
 type HomeOverviewProps = {
   chatMode?: boolean;
   initialQuestion?: string;
+  contributions?: Contributions | null;
 };
 
-export function HomeOverview({ chatMode = false, initialQuestion }: HomeOverviewProps) {
+export function HomeOverview({ chatMode = false, initialQuestion, contributions = null }: HomeOverviewProps) {
   const router = useRouter();
   const marqueeItems = [
     ...projectLogos,
@@ -264,15 +267,15 @@ export function HomeOverview({ chatMode = false, initialQuestion }: HomeOverview
       className={
         chatMode
           ? "pt-6 sm:pt-8"
-          : "pb-[21rem] pt-6 sm:pb-[22rem] sm:pt-8 lg:pb-56"
+          : "pb-28 pt-4 sm:pb-32 sm:pt-6"
       }
     >
       {!chatMode ? (
         <div className="mx-auto w-full max-w-full px-1 sm:px-3">
-          <div className="mb-4 grid w-full grid-cols-1 gap-3 pt-2 sm:gap-4 sm:pt-3 lg:mt-12 lg:auto-rows-[9.25rem] lg:grid-cols-3 lg:grid-rows-[repeat(4,9.25rem)] lg:gap-4 lg:pt-0">
+          <div className="focus-group grid w-full grid-cols-1 gap-3 pt-2 sm:gap-4 sm:pt-3 lg:mt-6 lg:auto-rows-[9.25rem] lg:grid-cols-3 lg:grid-rows-[repeat(2,9.25rem)] lg:gap-4 lg:pt-0">
             <motion.div
               {...cardMotion}
-              className="min-h-[9.6rem] lg:col-start-1 lg:col-end-2 lg:row-start-1 lg:row-end-2 lg:min-h-0"
+              className="focus-item min-h-[5.75rem] lg:col-start-1 lg:col-end-2 lg:row-start-1 lg:row-end-2 lg:min-h-0"
             >
               <Link
                 href="/about"
@@ -323,7 +326,7 @@ export function HomeOverview({ chatMode = false, initialQuestion }: HomeOverview
             <motion.div
               {...cardMotion}
               transition={{ ...cardMotion.transition, delay: 0.06 }}
-              className="min-h-[9.6rem] lg:col-start-1 lg:col-end-2 lg:row-start-2 lg:row-end-3 lg:min-h-0"
+              className="focus-item min-h-[5.75rem] lg:col-start-1 lg:col-end-2 lg:row-start-2 lg:row-end-3 lg:min-h-0"
             >
               <Link
                 href="/experience"
@@ -378,7 +381,7 @@ export function HomeOverview({ chatMode = false, initialQuestion }: HomeOverview
             <motion.div
               {...cardMotion}
               transition={{ ...cardMotion.transition, delay: 0.1 }}
-              className="min-h-[12.4rem] lg:col-start-2 lg:col-end-3 lg:row-start-1 lg:row-end-3 lg:min-h-0"
+              className="focus-item min-h-[12.4rem] lg:col-start-2 lg:col-end-3 lg:row-start-1 lg:row-end-3 lg:min-h-0"
             >
               <Link
                 href="/projects"
@@ -389,7 +392,7 @@ export function HomeOverview({ chatMode = false, initialQuestion }: HomeOverview
                 className="cursor-pointer group relative flex h-full flex-col overflow-hidden rounded-xl bg-[var(--background)] [box-shadow:0_0_0_1px_rgba(0,0,0,.03),0_2px_4px_rgba(0,0,0,.05),0_12px_24px_rgba(0,0,0,.05)] transform-gpu md:justify-between dark:bg-[var(--background)] dark:[border:1px_solid_rgba(255,255,255,.1)] dark:[box-shadow:0_-20px_80px_-20px_#ffffff1f_inset]"
               >
                 <div className="home-card-layer group absolute inset-0">
-                  <div className="absolute inset-x-0 top-0 flex h-[52%] items-center overflow-hidden sm:h-[56%]">
+                  <div className="logo-strip absolute inset-x-0 top-0 flex h-[52%] items-center overflow-hidden sm:h-[56%]">
                     <div
                       className="project-strip-track group-hover:[animation-play-state:paused]"
                     >
@@ -442,7 +445,7 @@ export function HomeOverview({ chatMode = false, initialQuestion }: HomeOverview
             <motion.div
               {...cardMotion}
               transition={{ ...cardMotion.transition, delay: 0.14 }}
-              className="min-h-[12.4rem] lg:col-start-3 lg:col-end-4 lg:row-start-1 lg:row-end-3 lg:min-h-0"
+              className="focus-item min-h-[12.4rem] lg:col-start-3 lg:col-end-4 lg:row-start-1 lg:row-end-3 lg:min-h-0"
             >
               <Link
                 href="/contact"
@@ -512,6 +515,7 @@ export function HomeOverview({ chatMode = false, initialQuestion }: HomeOverview
               </Link>
             </motion.div>
           </div>
+          <HomeBento contributions={contributions} />
         </div>
       ) : null}
 
@@ -522,11 +526,11 @@ export function HomeOverview({ chatMode = false, initialQuestion }: HomeOverview
           transition={{ duration: 1.2, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
           className="fixed bottom-0 left-0 right-0 z-40 w-full pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
         >
-          <div className="relative mx-auto w-full max-w-6xl px-2 sm:px-2 md:px-4 md:pl-[calc(6rem+0.75rem)] lg:px-8 lg:pl-[calc(7.5rem+1rem)]">
+          <div className="gpt-bar group/gpt relative mx-auto w-full max-w-3xl px-2 sm:px-2 md:px-4 md:pl-[calc(6rem+0.75rem)] lg:px-8 lg:pl-[calc(7.5rem+1rem)]">
             <div className="pointer-events-none absolute inset-x-3 bottom-0 top-0 rounded-t-3xl bg-gradient-to-t from-[color-mix(in_oklab,var(--background)_14%,transparent)] via-transparent to-transparent" />
             <div className="pointer-events-none absolute inset-x-10 -top-3 h-10 rounded-full bg-[color-mix(in_oklab,var(--primary)_14%,transparent)] blur-2xl" />
             <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[color-mix(in_oklab,var(--foreground)_18%,transparent)] to-transparent" />
-            <h2 className="w-full py-1 text-center text-[0.82rem] font-medium sm:text-lg md:text-xl">
+            <div className="gpt-more"><div><h2 className="w-full py-1 text-center text-[0.82rem] font-medium sm:text-base">
               <span className="mx-auto max-w-md text-[color-mix(in_oklab,var(--foreground)_65%,transparent)] shiny-text">
                 Ask AyushGPT
               </span>
@@ -546,23 +550,24 @@ export function HomeOverview({ chatMode = false, initialQuestion }: HomeOverview
                 </button>
               ))}
             </div>
+            </div></div>
 
             <form onSubmit={handleSubmit} className="w-full pb-[env(safe-area-inset-bottom)]">
-              <div className="group/input panel relative flex w-full min-w-0 flex-col rounded-2xl border border-[var(--input)] shadow-xs">
+              <div className="group/input panel relative flex w-full min-w-0 flex-row items-center rounded-full border border-[var(--input)] shadow-xs">
                 <textarea
                   rows={1}
-                  placeholder="What would you like to know?"
+                  placeholder="Ask AyushGPT anything about me…"
                   value={prompt}
                   onChange={(event) => setPrompt(event.target.value)}
-                  className="max-h-48 min-h-12 w-full resize-none border-0 bg-transparent px-4 pb-0 pt-3.5 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)] md:px-4 md:text-sm"
+                  className="h-12 min-h-12 w-full resize-none border-0 bg-transparent px-5 py-3.5 text-sm leading-5 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
                 />
-                <div className="order-last flex w-full items-center justify-between gap-1 px-3 pb-3 pt-2">
+                <div className="flex items-center gap-1 pr-2">
                   <button
                     type="button"
                     aria-label="Voice input"
                     data-premium
                     data-premium-variant="button"
-                    className="inline-flex size-8 items-center justify-center rounded-md text-[var(--muted-foreground)] transition-all duration-200 hover:bg-[var(--accent)] hover:text-[var(--accent-foreground)]"
+                    className="inline-flex size-10 items-center justify-center rounded-full text-[var(--muted-foreground)] transition-all duration-200 hover:bg-[var(--accent)] hover:text-[var(--accent-foreground)]"
                   >
                     <FiMic className="size-4" />
                   </button>
@@ -571,7 +576,7 @@ export function HomeOverview({ chatMode = false, initialQuestion }: HomeOverview
                     aria-label="Open chat"
                     data-premium
                     data-premium-variant="button"
-                    className="inline-flex size-8 items-center justify-center rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] transition-all hover:brightness-95"
+                    className="inline-flex size-10 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] transition-all hover:brightness-95"
                   >
                     <FiSend className="size-4" />
                   </button>

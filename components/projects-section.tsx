@@ -51,7 +51,7 @@ export function ProjectsSection() {
         </>
       ) : null}
 
-      <div className="mx-auto mt-5 w-full max-w-[46rem] space-y-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:mt-7 sm:space-y-5 sm:pb-[calc(7rem+env(safe-area-inset-bottom))] md:mt-9 md:space-y-0 md:pb-[calc(12rem+env(safe-area-inset-bottom))]">
+      <div className="mx-auto mt-5 w-full max-w-[46rem] space-y-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:mt-7 sm:space-y-5 sm:pb-[calc(7rem+env(safe-area-inset-bottom))] md:mt-9 md:space-y-0 md:pb-[calc(3rem+env(safe-area-inset-bottom))]">
         {stackItems.map((item, index) => (
           <div
             key={item.key}

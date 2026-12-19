@@ -6,7 +6,7 @@ import { SiteShell } from "@/components/site-shell";
 export default function ExperiencePage() {
   return (
     <SiteShell>
-      <PageTitle subtitle="Fresher | Creative Engineer" />
+      <PageTitle subtitle="Software Engineer" />
       <ExperienceSection />
       <ResumeSection />
     </SiteShell>

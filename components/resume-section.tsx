@@ -11,8 +11,8 @@ export function ResumeSection() {
       <motion.div
         initial={{ opacity: 0, y: 18 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 1.15, ease: [0.22, 1, 0.36, 1] }}
+        viewport={{ once: true, amount: 0.05 }}
+        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         className="mx-auto max-w-5xl"
       >
         <h2 className="font-edgy text-3xl sm:text-4xl">Resume</h2>
@@ -49,8 +49,8 @@ export function ResumeSection() {
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 1.2, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        viewport={{ once: true, amount: 0.05 }}
+        transition={{ duration: 0.6, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
         className="panel-strong mx-auto mt-4.5 hidden max-w-5xl overflow-hidden rounded-2xl md:block"
       >
         <div className="flex items-center gap-2 border-b border-[var(--panel-border)] px-4 py-3 text-sm text-[var(--muted)]">
@@ -60,7 +60,7 @@ export function ResumeSection() {
         <iframe
           title="Ayush Raj Resume"
           src={`${RESUME_PATH}#toolbar=0&navpanes=0&scrollbar=1`}
-          className="h-[34rem] w-full bg-white"
+          className="h-[26rem] w-full bg-white"
         />
       </motion.div>
     </section>

@@ -29,25 +29,25 @@ export function PageTitle({ subtitle = "Backend Engineer" }: PageTitleProps) {
       <motion.h1
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
-        className="font-display text-[clamp(2.35rem,9.2vw,6rem)] font-medium leading-[0.9] tracking-[-0.02em] text-[var(--foreground)]"
+        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+        className="font-display text-[clamp(2.6rem,5.4vw,4.1rem)] leading-[0.95] text-[var(--foreground)]"
         style={{ y: reduceMotion ? 0 : headingDepth }}
       >
-        <CinematicRevealText className="inline-block" duration={2.6}>
+        <CinematicRevealText className="inline-block" duration={1}>
           Ayush Raj
         </CinematicRevealText>
       </motion.h1>
       <motion.p
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 1.05, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-        className="mt-2 text-[clamp(1rem,3.9vw,1.55rem)] font-semibold tracking-[-0.008em] text-[var(--foreground)]"
+        transition={{ duration: 0.6, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+        className="mt-1.5 text-[0.95rem] font-semibold tracking-[0.02em] text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] sm:text-[1.05rem]"
         style={{ y: reduceMotion ? 0 : subtitleDepth }}
       >
         <CinematicRevealText
           className="inline-block"
           delay={0.08}
-          duration={2.4}
+          duration={1}
         >
           {subtitle}
         </CinematicRevealText>

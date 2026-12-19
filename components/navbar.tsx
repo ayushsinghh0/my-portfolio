@@ -254,7 +254,7 @@ export function Navbar() {
             >
               <span data-premium-text>Ayush Raj</span>
             </Link>
-            <ThemeToggle className="panel inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--foreground)]" />
+            <ThemeToggle className="panel inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--foreground)]" />
           </div>
 
           <div className="-mx-1 mt-2 flex snap-x gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -267,7 +267,7 @@ export function Navbar() {
                   href={link.href}
                   data-premium
                   data-premium-variant="button"
-                  className={`shrink-0 snap-start rounded-lg px-2.5 py-1.5 text-[0.72rem] font-medium whitespace-nowrap ${
+                  className={`inline-flex min-h-11 shrink-0 snap-start items-center rounded-lg px-3.5 text-[0.8rem] font-medium whitespace-nowrap ${
                     isActive
                       ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
                       : "bg-[color-mix(in_oklab,var(--panel)_82%,transparent)] text-[var(--muted-foreground)]"

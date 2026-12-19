@@ -75,15 +75,15 @@ export function ContactSection() {
       <motion.div
         initial={{ opacity: 0, y: 28 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto max-w-3xl"
+        viewport={{ once: true, amount: 0.05 }}
+        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+        className="mx-auto max-w-[36rem]"
       >
         <motion.h2
           style={{ y: reduceMotion ? 0 : headingDepth }}
           className="font-display text-3xl sm:text-4xl"
         >
-          <CinematicRevealText className="inline-block" duration={2.8}>
+          <CinematicRevealText className="inline-block" duration={1}>
             Get In Touch
           </CinematicRevealText>
         </motion.h2>
@@ -181,7 +181,7 @@ export function ContactSection() {
             disabled={status === "loading"}
             data-premium
             data-premium-variant="button"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[color-mix(in_oklab,var(--foreground)_14%,transparent)] bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-neutral-900 hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-70 transition-all duration-200"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-6 border border-[color-mix(in_oklab,var(--foreground)_14%,transparent)] bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-neutral-900 hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-70 transition-all duration-200"
           >
             {status === "loading" ? (
               <motion.div

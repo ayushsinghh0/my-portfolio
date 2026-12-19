@@ -302,3 +302,15 @@ export const socialLinks: SocialLink[] = [
     icon: SiLeetcode,
   },
 ];
+
+export const profile = {
+  email: "ayushraj4820@gmail.com",
+  resumePath: "/resume/Ayush-Raj-Resume.pdf",
+  githubUser: "ayushsinghh0",
+  leetcodeUrl: "https://leetcode.com/u/ayushraj4820/",
+  city: "Noida",
+  timeZone: "Asia/Kolkata",
+  // Noida, Uttar Pradesh
+  lat: 28.5355,
+  lon: 77.391,
+};

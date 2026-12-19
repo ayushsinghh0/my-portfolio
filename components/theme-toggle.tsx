@@ -2,6 +2,7 @@
 
 import { useTheme } from "next-themes";
 import { FiMoon, FiSun } from "react-icons/fi";
+import { switchThemeFrom } from "@/components/ui/theme-reveal";
 import { useMounted } from "@/components/ui/use-mounted";
 
 type ThemeToggleProps = {
@@ -24,7 +25,7 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
         className ??
         "panel inline-flex h-10 w-10 items-center justify-center rounded-xl text-[var(--foreground)] hover:-translate-y-0.5"
       }
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      onClick={(event) => switchThemeFrom(event.currentTarget, () => setTheme(isDark ? "light" : "dark"))}
     >
       {mounted ? (
         isDark ? (

@@ -50,14 +50,16 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-atkinson-hyperlegible);
+  --font-sans: var(--font-dm-sans);
+  --font-serif: var(--font-dm-sans);
+  --font-hand: var(--font-kalam);
   --font-mono: var(--font-jetbrains-mono);
   --font-display: var(--font-fraunces);
   --font-edgy: var(--font-unbounded);
 }
 
 .dark {
-  --background: oklch(10.2% 0.005 286);
+  --background: #080808;
   --foreground: oklch(94.91% 0 0);
   --card: oklch(13.4% 0.01 286);
   --card-foreground: oklch(94.91% 0 0);
@@ -110,7 +112,7 @@ body {
   min-height: 100vh;
   background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-atkinson-hyperlegible), sans-serif;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
   line-height: 1.5;
   letter-spacing: var(--tracking-normal);
   -webkit-font-smoothing: antialiased;
@@ -1536,4 +1538,772 @@ body::after {
     transform: none !important;
     filter: none !important;
   }
+}
+
+/* ---------- painted backdrop (scene-canvas.tsx) ---------- */
+
+.scene-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+
+.scene-canvas[data-ready="true"] {
+  opacity: 1;
+}
+
+/* keeps text readable where it sits directly on the painting */
+.scene-veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 90% at 50% 40%, rgba(255, 250, 244, 0.34), rgba(255, 250, 244, 0.08) 70%);
+}
+
+.dark .scene-veil {
+  background: radial-gradient(120% 90% at 50% 40%, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0) 75%);
+}
+
+.scene-flock {
+  position: absolute;
+  inset: 0;
+}
+
+.scene-butterfly {
+  position: absolute;
+  left: -10px;
+  top: -7px;
+  width: 20px;
+  height: 14px;
+  will-change: transform;
+  filter: drop-shadow(0 2px 5px rgba(72, 44, 34, 0.22));
+}
+
+.scene-butterfly-1 .aot-bfly-wing {
+  background: radial-gradient(circle at 35% 30%, #fff3d6 0%, #ffcf7a 30%, #f08a3c 74%, #a85324 100%);
+}
+
+.scene-butterfly-2 .aot-bfly-wing {
+  background: radial-gradient(circle at 35% 30%, #eef4ff 0%, #b9cdfb 30%, #6d86de 74%, #40509c 100%);
+}
+
+.scene-butterfly-3 .aot-bfly-wing {
+  background: radial-gradient(circle at 35% 30%, #fff 0%, #f6e9f4 34%, #cfa9d6 78%, #8a6497 100%);
+}
+
+.font-hand {
+  font-family: var(--font-kalam), cursive;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-flock {
+    display: none;
+  }
+}
+
+/* ---------- type refinements ---------- */
+
+.font-display {
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.045em;
+}
+
+.font-edgy {
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+}
+
+/* ---------- home intro ---------- */
+
+.intro-lead {
+  font-size: clamp(1.05rem, 1.5vw, 1.3rem);
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  text-wrap: balance;
+}
+
+.intro-strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.intro-hand {
+  position: relative;
+  display: inline-block;
+  font-family: var(--font-kalam), cursive;
+  font-size: 1.22em;
+  line-height: 1;
+  color: var(--foreground);
+  transform: rotate(-2deg);
+}
+
+.intro-hand::after {
+  content: "";
+  position: absolute;
+  left: -2%;
+  right: -2%;
+  bottom: -0.12em;
+  height: 0.09em;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.55;
+  transform: rotate(-1deg);
+}
+
+.intro-icons {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.intro-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.9rem;
+  font-size: 1.12rem;
+  color: color-mix(in oklab, var(--foreground) 82%, transparent);
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+
+.intro-icon:hover {
+  transform: translateY(-3px);
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--foreground) 14%, transparent);
+}
+
+.intro-icons:hover .intro-icon:not(:hover) {
+  opacity: 0.45;
+}
+
+.intro-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 2.75rem;
+  padding: 0 1.1rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  border: 1px solid color-mix(in oklab, var(--foreground) 13%, transparent);
+  background: color-mix(in oklab, var(--background) 60%, transparent);
+}
+
+.intro-dot {
+  position: relative;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+.intro-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #22c55e;
+  animation: intro-ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes intro-ping {
+  75%,
+  100% {
+    transform: scale(3.4);
+    opacity: 0;
+  }
+}
+
+.intro-hint {
+  margin-top: 0.7rem;
+  font-family: var(--font-kalam), cursive;
+  font-size: 1.05rem;
+  color: color-mix(in oklab, var(--foreground) 42%, transparent);
+  transform: rotate(-1.5deg);
+}
+
+.intro-hint kbd {
+  font-family: inherit;
+  color: color-mix(in oklab, var(--foreground) 75%, transparent);
+}
+
+@media (hover: none) {
+  .intro-hint {
+    display: none;
+  }
+}
+
+/* ---------- hover focus: the tile under the pointer stays sharp ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .focus-item {
+    transition:
+      filter 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .focus-group:has(.focus-item:hover) .focus-item:not(:hover) {
+    filter: blur(2px);
+    opacity: 0.3;
+  }
+}
+
+/* ---------- bento ---------- */
+
+.bento {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: 1fr;
+  margin-top: 0.75rem;
+}
+
+.bento-tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: var(--background);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.03),
+    0 2px 4px rgba(0, 0, 0, 0.05),
+    0 12px 24px rgba(0, 0, 0, 0.05);
+}
+
+.dark .bento-tile {
+  background: color-mix(in srgb, #fff 3%, #080808);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+}
+
+.bento-map {
+  min-height: 13.5rem;
+}
+
+.bento-map-tiles {
+  position: absolute;
+  width: 768px;
+  height: 768px;
+  animation: bento-fade 0.5s ease both;
+}
+
+.bento-map-tiles img {
+  position: absolute;
+  max-width: none;
+  user-select: none;
+}
+
+html:not(.dark) .bento-map-tiles {
+  filter: invert(1) hue-rotate(180deg) brightness(1.04) contrast(0.92);
+}
+
+@keyframes bento-fade {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+.bento-map-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 40%, var(--background) 96%);
+}
+
+.bento-map-pin {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 0.9rem;
+  height: 0.9rem;
+  margin: -0.45rem 0 0 -0.45rem;
+}
+
+.bento-map-pin span,
+.bento-map-pin::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #f43f5e;
+}
+
+.bento-map-pin span {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--background) 70%, transparent);
+}
+
+.bento-map-pin::before {
+  animation: intro-ping 2.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.bento-map-city {
+  position: absolute;
+  left: 50%;
+  top: calc(46% - 2.3rem);
+  transform: translateX(-50%);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-shadow: 0 1px 8px var(--background);
+}
+
+.bento-map-foot {
+  position: absolute;
+  inset: auto 1rem 0.8rem 1rem;
+}
+
+.bento-map-time {
+  font-size: 2.1rem;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.3s ease;
+}
+
+.bento-map-zoom {
+  position: absolute;
+  inset: auto 0 1.45rem 0;
+  display: flex;
+  justify-content: space-between;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.bento-map:hover .bento-map-zoom,
+.bento-map:focus-within .bento-map-zoom {
+  opacity: 1;
+}
+
+.bento-map-zoom button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--foreground) 12%, var(--background));
+  border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
+  transition: transform 0.2s ease;
+}
+
+.bento-map-zoom button:hover:not(:disabled) {
+  transform: scale(1.08);
+}
+
+.bento-map-zoom button:disabled {
+  opacity: 0.35;
+}
+
+.bento-map-credit {
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid color-mix(in oklab, var(--foreground) 12%, transparent);
+  font-size: 0.66rem;
+  color: color-mix(in oklab, var(--foreground) 50%, transparent);
+}
+
+.bento-stat,
+.bento-resume {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  min-height: 4.75rem;
+  padding: 1.25rem 1.25rem;
+}
+
+.bento-stat-value {
+  font-size: 1.7rem;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.bento-stat-value span {
+  color: #ffa116;
+}
+
+.bento-stat-label,
+.bento-resume-sub {
+  font-size: 0.8rem;
+  color: color-mix(in oklab, var(--foreground) 52%, transparent);
+}
+
+.bento-stat-more {
+  display: none;
+}
+
+.bento-stat-mark {
+  position: absolute;
+  right: -0.6rem;
+  bottom: -1rem;
+  font-size: 4.6rem;
+  color: color-mix(in oklab, var(--foreground) 9%, transparent);
+  transition:
+    color 0.5s ease,
+    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bento-stat::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 45%, rgba(255, 161, 22, 0.3));
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.bento-stat:hover::before {
+  opacity: 1;
+}
+
+.bento-stat:hover .bento-stat-mark {
+  color: #ffa116;
+  transform: rotate(-8deg) scale(1.08);
+}
+
+.bento-resume {
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.bento-resume-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+
+.bento-resume-title svg {
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bento-resume:hover .bento-resume-title svg {
+  transform: translate(3px, -3px);
+}
+
+.bento-graph {
+  padding: 1.1rem 1.1rem 0.9rem;
+}
+
+.bento-graph-scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  direction: rtl;
+}
+
+.bento-graph-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.bento-graph-grid {
+  direction: ltr;
+  display: flex;
+  gap: 3px;
+  width: max-content;
+  margin-inline: auto;
+}
+
+.bento-graph-week {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bento-graph-week:first-child .bento-graph-month {
+  margin-bottom: auto;
+}
+
+.bento-graph-month {
+  height: 1rem;
+  width: 10px;
+  overflow: visible;
+  white-space: nowrap;
+  font-size: 0.66rem;
+  color: color-mix(in oklab, var(--foreground) 50%, transparent);
+}
+
+.bento-graph-day {
+  width: 10px;
+  height: 10px;
+  border-radius: 2.5px;
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+.bento-graph-day[data-level="1"] {
+  background: #0e4429;
+}
+.bento-graph-day[data-level="2"] {
+  background: #006d32;
+}
+.bento-graph-day[data-level="3"] {
+  background: #26a641;
+}
+.bento-graph-day[data-level="4"] {
+  background: #39d353;
+}
+
+html:not(.dark) .bento-graph-day[data-level="1"] {
+  background: #9be9a8;
+}
+html:not(.dark) .bento-graph-day[data-level="2"] {
+  background: #40c463;
+}
+html:not(.dark) .bento-graph-day[data-level="3"] {
+  background: #30a14e;
+}
+html:not(.dark) .bento-graph-day[data-level="4"] {
+  background: #216e39;
+}
+
+.bento-graph-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+  font-size: 0.78rem;
+  color: color-mix(in oklab, var(--foreground) 55%, transparent);
+}
+
+.bento-graph-foot strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.bento-graph-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+@media (min-width: 640px) {
+  .bento {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .bento-map {
+    grid-row: span 2;
+  }
+
+  .bento-graph {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1024px) {
+  .bento {
+    gap: 1rem;
+    margin-top: 1rem;
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+
+  .bento-map {
+    grid-row: span 2;
+  }
+
+  .bento-graph {
+    grid-column: 2 / -1;
+  }
+
+  .bento-stat:hover .bento-stat-more {
+    display: inline-flex;
+    gap: 0.7rem;
+    margin-left: auto;
+    padding-right: 3.4rem;
+    font-size: 0.78rem;
+    animation: bento-fade 0.4s ease both;
+  }
+}
+
+/* ---------- theme switch: the new theme opens from the toggle ---------- */
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: theme-reveal 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 0%));
+  }
+  to {
+    clip-path: circle(150vmax at var(--reveal-x, 50%) var(--reveal-y, 0%));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root) {
+    animation: none;
+  }
+
+  .intro-dot::after,
+  .bento-map-pin::before,
+  .bento-map-tiles {
+    animation: none;
+  }
+}
+
+/* ---------- compact AyushGPT bar: suggestions open on hover or focus ---------- */
+
+.gpt-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.3s ease;
+}
+
+.gpt-more > div {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.gpt-bar:hover .gpt-more,
+.gpt-bar:focus-within .gpt-more {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+/* ---------- home cards share the tile surface ---------- */
+
+.focus-group > .focus-item > a {
+  border-radius: 0.75rem;
+}
+
+.dark .focus-group > .focus-item > a {
+  background: color-mix(in srgb, #fff 3%, #080808);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+  transition:
+    border-color 0.4s ease,
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark .focus-group > .focus-item > a:hover,
+.dark .bento-tile:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* OpenStreetMap tiles, toned to sit quietly in either theme */
+html .bento-map-tiles {
+  filter: grayscale(0.55) contrast(0.95);
+}
+
+html.dark .bento-map-tiles {
+  filter: grayscale(1) invert(1) brightness(0.62) contrast(1.25);
+}
+
+/* hero name: CSS-only reveal, so it can never get stuck hidden */
+.hero-char {
+  display: inline-block;
+  animation: hero-char-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes hero-char-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.18em);
+    filter: blur(8px);
+  }
+}
+
+/* cards: gradient masks inside the card follow the card's own surface colour */
+.dark .focus-group > .focus-item > a {
+  --background: color-mix(in srgb, #fff 3%, #080808);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-char {
+    animation: none;
+  }
+}
+
+/* ---------- project cards ---------- */
+
+.project-spot {
+  background: radial-gradient(22rem circle at var(--spot-x, 50%) var(--spot-y, 0%), rgba(255, 255, 255, 0.22), transparent 60%);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.group:hover > .project-spot {
+  opacity: 1;
+}
+
+.project-chip-btn {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  color: inherit;
+  background: rgba(0, 0, 0, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.25s ease;
+}
+
+.project-chip-btn:hover {
+  background: rgba(0, 0, 0, 0.32);
+  transform: translateY(-2px);
+}
+
+.group:hover .project-arrow {
+  transform: rotate(45deg);
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.project-tech {
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  background: rgba(0, 0, 0, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+html:not(.dark) .bento-map-tiles {
+  filter: grayscale(0.55) contrast(0.95);
+}
+
+/* ---------- review pass ---------- */
+
+/* flat night: no warm glow pooling at the top and bottom edges */
+.dark {
+  --hero-glow: transparent;
+}
+
+.logo-strip {
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+}
+
+/* inner-page panels use the same quiet surface as the home tiles */
+.dark .panel,
+.dark .panel-strong {
+  background: color-mix(in srgb, #fff 3%, #080808);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+}
+
+.gpt-bar button[type="button"]:not([aria-label]) {
+  min-height: 2.75rem;
 }

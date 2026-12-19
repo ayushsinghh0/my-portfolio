@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
-import { Atkinson_Hyperlegible, Fraunces, JetBrains_Mono, Unbounded } from "next/font/google";
+import { DM_Sans, Fraunces, JetBrains_Mono, Kalam, Unbounded } from "next/font/google";
 import { HangingThemeToggle } from "@/components/hanging-theme-toggle";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import "./globals.css";
 
-const atkinson = Atkinson_Hyperlegible({
-  variable: "--font-atkinson-hyperlegible",
+const dmSans = DM_Sans({
+  variable: "--font-dm-sans",
   subsets: ["latin"],
-  weight: ["400", "700"],
-  style: ["normal", "italic"],
+  display: "swap",
+});
+
+const kalam = Kalam({
+  variable: "--font-kalam",
+  subsets: ["latin"],
+  weight: ["300", "400"],
   display: "swap",
 });
 
@@ -51,7 +56,7 @@ const themeInitScript = `
     }
 
     const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    applyTheme(systemDark ? "dark" : "light");
+    applyTheme("dark");
   } catch {
     applyTheme("light");
   }
@@ -129,7 +134,7 @@ export default function RootLayout({
       </head>
       <body
         suppressHydrationWarning
-        className={`${atkinson.variable} ${jetBrainsMono.variable} ${fraunces.variable} ${unbounded.variable} bg-background font-sans text-foreground antialiased`}
+        className={`${dmSans.variable} ${kalam.variable} ${jetBrainsMono.variable} ${fraunces.variable} ${unbounded.variable} bg-background font-sans text-foreground antialiased`}
       >
         <ThemeProvider
           attribute="class"

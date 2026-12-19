@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
 import { motion, useScroll, useSpring, useTransform } from "framer-motion";
-import { FiPlus } from "react-icons/fi";
+import { FiArrowUpRight, FiGithub, FiPlus } from "react-icons/fi";
 import type { Project } from "@/data/portfolio";
 import { useHydratedReducedMotion } from "@/components/ui/use-hydrated-reduced-motion";
 
@@ -35,7 +35,7 @@ const shellShadow =
 
 const projectThemes: CardTheme[] = [
   {
-    background: "linear-gradient(135deg, #ca8a04 0%, #eab308 54%, #ca8a04 100%)",
+    background: "linear-gradient(135deg, #a8730a 0%, #dba312 52%, #9a6508 100%)",
     textColor: "#111827",
     descriptionColor: "rgba(17, 24, 39, 0.9)",
     borderColor: "rgba(109, 76, 8, 0.38)",
@@ -44,7 +44,7 @@ const projectThemes: CardTheme[] = [
     iconColor: "rgba(17, 24, 39, 0.9)",
   },
   {
-    background: "linear-gradient(135deg, #6b21a8 0%, #7e22ce 52%, #5b1f94 100%)",
+    background: "linear-gradient(135deg, #4c1d95 0%, #6d28d9 52%, #3b1578 100%)",
     textColor: "#ffffff",
     descriptionColor: "rgba(255, 255, 255, 0.93)",
     borderColor: "rgba(238, 225, 255, 0.3)",
@@ -53,7 +53,7 @@ const projectThemes: CardTheme[] = [
     iconColor: "rgba(255, 255, 255, 0.95)",
   },
   {
-    background: "linear-gradient(135deg, #166534 0%, #15803d 52%, #14532d 100%)",
+    background: "linear-gradient(135deg, #14532d 0%, #17803f 52%, #0f3f22 100%)",
     textColor: "#ffffff",
     descriptionColor: "rgba(255, 255, 255, 0.93)",
     borderColor: "rgba(222, 247, 231, 0.3)",
@@ -64,7 +64,7 @@ const projectThemes: CardTheme[] = [
 ];
 
 const contactTheme: CardTheme = {
-  background: "linear-gradient(135deg, #1d4ed8 0%, #2563eb 48%, #1e3a8a 100%)",
+  background: "linear-gradient(135deg, #1e3a8a 0%, #2553c9 48%, #172d6b 100%)",
   textColor: "#ffffff",
   descriptionColor: "rgba(255, 255, 255, 0.95)",
   borderColor: "rgba(211, 224, 255, 0.3)",
@@ -111,6 +111,12 @@ export function ProjectCard(props: ProjectCardProps) {
     router.push(destination);
   };
 
+  const trackPointer = (event: React.PointerEvent<HTMLElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty("--spot-x", `${event.clientX - rect.left}px`);
+    event.currentTarget.style.setProperty("--spot-y", `${event.clientY - rect.top}px`);
+  };
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
@@ -124,6 +130,7 @@ export function ProjectCard(props: ProjectCardProps) {
       tabIndex={0}
       onClick={openDestination}
       onKeyDown={handleKeyDown}
+      onPointerMove={trackPointer}
       whileHover={reduceMotion ? undefined : { y: -4, scale: 1.008 }}
       className="group grain project-sheen relative h-full cursor-pointer overflow-hidden rounded-2xl border px-3.5 pb-3.5 pt-3 outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:px-5 sm:pb-4"
       style={{
@@ -132,12 +139,36 @@ export function ProjectCard(props: ProjectCardProps) {
         borderColor: theme.borderColor,
         boxShadow: shellShadow,
         y: reduceMotion ? 0 : depthY,
-        opacity: reduceMotion ? 1 : opacity,
         scale: reduceMotion ? 1 : scale,
       }}
       aria-label={isContactCard ? "Open contact page" : `Open ${cardTitle} project`}
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(88%_100%_at_top,rgba(255,255,255,0.5),rgba(255,255,255,0))]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(88%_100%_at_top,rgba(255,255,255,0.3),rgba(255,255,255,0))]" />
+      <div className="project-spot pointer-events-none absolute inset-0" />
+
+      <div className="absolute inset-x-3.5 top-3 z-10 flex items-center justify-between text-[0.72rem] font-medium tracking-[0.08em] sm:inset-x-5" style={{ color: theme.descriptionColor }}>
+        <span className="tabular-nums opacity-80">
+          {String(index + 1).padStart(2, "0")}
+          {project?.launchedYear ? ` · ${project.launchedYear}` : ""}
+        </span>
+        <span className="flex items-center gap-1.5">
+          {project ? (
+            <a
+              href={project.githubUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${cardTitle} source on GitHub`}
+              onClick={(event) => event.stopPropagation()}
+              className="project-chip-btn"
+            >
+              <FiGithub aria-hidden />
+            </a>
+          ) : null}
+          <span className="project-chip-btn project-arrow" aria-hidden>
+            <FiArrowUpRight />
+          </span>
+        </span>
+      </div>
 
       <div className="relative flex h-full flex-col items-start justify-center gap-3 sm:flex-row sm:items-center sm:gap-4">
         <motion.div
@@ -164,6 +195,15 @@ export function ProjectCard(props: ProjectCardProps) {
           <p className="mt-1 text-pretty text-[0.88rem] leading-snug sm:text-sm md:text-[1.08rem]" style={{ color: theme.descriptionColor }}>
             {cardDescription}
           </p>
+          {project ? (
+            <ul className="mt-2.5 flex flex-wrap gap-1.5">
+              {project.tech.slice(0, 5).map((tech) => (
+                <li key={tech} className="project-tech">
+                  {tech}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {isContactCard ? (
             <p className="mt-2.5 text-sm font-medium sm:text-base" style={{ color: theme.descriptionColor }}>
               Let&apos;s connect

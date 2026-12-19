@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import { FiMoon, FiSun } from "react-icons/fi";
 import { useTheme } from "next-themes";
+import { switchThemeFrom } from "@/components/ui/theme-reveal";
 import { useMounted } from "@/components/ui/use-mounted";
 
 export function HangingThemeToggle() {
@@ -16,7 +17,7 @@ export function HangingThemeToggle() {
     <motion.button
       type="button"
       aria-label="Toggle theme"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      onClick={(event) => switchThemeFrom(event.currentTarget, () => setTheme(isDark ? "light" : "dark"))}
       initial={false}
       animate={{ opacity: 1, y: 0, rotate: [-0.24, 0.12, -0.08, 0] }}
       transition={{
