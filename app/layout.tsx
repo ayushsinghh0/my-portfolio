@@ -4,6 +4,7 @@ import { HangingThemeToggle } from "@/components/hanging-theme-toggle";
 import { AmbientMusic } from "@/components/ambient-music";
 import { FaviconSync } from "@/components/brand-mark";
 import { Preloader } from "@/components/preloader";
+import { TouchHold } from "@/components/touch-hold";
 import { SceneView } from "@/components/scene-view";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import "./globals.css";
@@ -199,6 +200,7 @@ export default function RootLayout({
         >
           <FaviconSync />
           <Preloader />
+          <TouchHold />
           <HangingThemeToggle />
           <AmbientMusic />
           <SceneView />

@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { achievements, skillGroups } from "@/data/portfolio";
 import { useReveal } from "@/components/ui/use-reveal";
-import { Heading, Scribble } from "@/components/ui/jt-type";
+import { Heading, Mark, Ring, Scribble } from "@/components/ui/jt-type";
 
 /*
   The words under the About cards, set the quiet way: small light text, a few words in full ink, headings with
@@ -28,11 +28,11 @@ export function AboutSection() {
       <Heading as="h2" muted="A little" hand="about me" />
       <div className="jt-body about-copy">
         <p className="jt-reveal">
-          I&apos;m Ayush, a software engineer in <b>Noida, India</b>. I build <b>backend systems</b> that stay fast under
+          I&apos;m Ayush, a software engineer in <b>Noida, India</b>. I build <Ring><b>backend systems</b></Ring> that stay fast under
           load, and I care about the small details that make them dependable.
         </p>
         <p className="jt-reveal">
-          I enjoy designing <b>distributed architectures</b>, tuning APIs until they are quick, and shipping features
+          I enjoy designing <Mark><b>distributed architectures</b></Mark>, tuning APIs until they are quick, and shipping features
           that make real workflows simpler.
         </p>
         <p className="jt-reveal">

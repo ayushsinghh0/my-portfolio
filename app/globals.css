@@ -6450,8 +6450,8 @@ html:not(.dark) .mnav-bar .mnav-music.mnav-music[aria-pressed="true"] {
 
 /* ---------------------------------------------------------------- touch: a card answers the finger
    Pressed, a card sinks at once; let go, it comes back a little past where it was and settles. The icon
-   takes the card's own colour and leans, and the card warms by a shade. All of it hangs on :active, which
-   ends with the touch, so nothing can stay behind. */
+   takes the card's own colour and leans, and the card warms by a shade. All of it hangs on :active, held a little
+   longer by a class (components/touch-hold.tsx), so even a quick tap shows it. */
 @media (hover: none), (pointer: coarse) {
   .home-grid .tile.tile,
   .about-grid .tile.tile {
@@ -6460,8 +6460,8 @@ html:not(.dark) .mnav-bar .mnav-music.mnav-music[aria-pressed="true"] {
       background-color 0.5s ease;
   }
 
-  .home-grid .tile.tile:active,
-  .about-grid .tile.tile:active {
+  .home-grid .tile.tile:is(:active, .is-held),
+  .about-grid .tile.tile:is(:active, .is-held) {
     scale: 0.965;
     opacity: 1;
     transition:
@@ -6474,18 +6474,18 @@ html:not(.dark) .mnav-bar .mnav-music.mnav-music[aria-pressed="true"] {
   }
 
   .home-grid .tile.tile > a:active,
-  .home-grid .tile.tile:active > a {
+  .home-grid .tile.tile:is(:active, .is-held) > a {
     opacity: 1;
     transition: background-color 0.08s ease-out;
   }
 
-  html:not(.dark) .home-grid .tile.tile:active > a,
-  html:not(.dark) .home-grid .bento-tile.tile:active {
+  html:not(.dark) .home-grid .tile.tile:is(:active, .is-held) > a,
+  html:not(.dark) .home-grid .bento-tile.tile:is(:active, .is-held) {
     background-color: color-mix(in srgb, var(--tint) 13%, rgba(255, 255, 255, 0.8));
   }
 
-  .dark .home-grid .tile.tile:active > a,
-  .dark .home-grid .bento-tile.tile:active {
+  .dark .home-grid .tile.tile:is(:active, .is-held) > a,
+  .dark .home-grid .bento-tile.tile:is(:active, .is-held) {
     background-color: color-mix(in srgb, var(--tint) 15%, rgba(13, 13, 14, 0.6));
   }
 
@@ -6499,28 +6499,28 @@ html:not(.dark) .mnav-bar .mnav-music.mnav-music[aria-pressed="true"] {
       color 0.4s ease;
   }
 
-  .home-grid .tile:active > a svg.size-5 {
+  .home-grid .tile:is(:active, .is-held) > a svg.size-5 {
     translate: 1px -2px;
     rotate: -8deg;
     color: var(--tint);
     transition-duration: 0.08s;
   }
 
-  html:not(.dark) .home-grid .tile:active > a svg.size-5 {
+  html:not(.dark) .home-grid .tile:is(:active, .is-held) > a svg.size-5 {
     color: color-mix(in srgb, var(--tint) 62%, #1c1826);
   }
 
-  .home-grid .tile:active > a .ml-auto svg {
+  .home-grid .tile:is(:active, .is-held) > a .ml-auto svg {
     translate: 4px 0;
     transition-duration: 0.08s;
   }
 
-  .home-grid .bento-stat:active .bento-stat-value {
+  .home-grid .bento-stat:is(:active, .is-held) .bento-stat-value {
     translate: 0 -2px;
     transition-duration: 0.08s;
   }
 
-  .home-grid .bento-map:active .bento-map-pin {
+  .home-grid .bento-map:is(:active, .is-held) .bento-map-pin {
     translate: 0 -3px;
     transition-duration: 0.08s;
   }
@@ -9723,4 +9723,598 @@ html:not(.dark) .page-sub.page-sub.page-sub {
     clip-path: inset(50%);
     white-space: nowrap;
   }
+}
+
+/* ================================================================ round 16: phone fixes
+   The sound switch's label stood out past the right edge of a phone (the switch is fixed, so nothing clipped
+   it), which let the whole page slide sideways. The label is for a mouse only; on touch it is gone. And the
+   root clips sideways overflow too, so nothing else can start that slide. */
+html {
+  overflow-x: clip;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ctl-tip {
+    display: none;
+  }
+
+  /* a long press on a card is a press, not a request for the browser's link menu or a text selection */
+  .home-grid .tile,
+  .about-grid .tile {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* ---- round 16: Experience, the résumé and About sit straight on the scenery, with no plate. In light a veil
+   with no edge (a pale wash that fades out on every side) and a pale halo round the letters keep every line
+   readable over the hill, the tree and the meadow. Dark already reads on its own halo. */
+html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet {
+  position: relative;
+  isolation: isolate;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet::before {
+  content: "";
+  position: absolute;
+  inset: -1.75rem -2.75rem;
+  z-index: -1;
+  pointer-events: none;
+  background: rgba(255, 253, 250, 0.5);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(transparent, #000 1.75rem, #000 calc(100% - 1.75rem), transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(transparent, #000 1.75rem, #000 calc(100% - 1.75rem), transparent);
+  mask-composite: intersect;
+}
+
+html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet :is(.jt-body, .jt-h, .jt-rows, .exp-way, .exp-status, .jt-row-label, .jt-row-value, .ct-hint) {
+  text-shadow:
+    0 0 2px rgba(255, 253, 250, 0.95),
+    0 0 9px rgba(255, 253, 250, 0.85),
+    0 0 20px rgba(255, 253, 250, 0.6);
+}
+
+html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet .jt-rows {
+  border-top-color: rgba(30, 24, 20, 0.14);
+}
+
+html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet .jt-rows > li {
+  border-bottom-color: rgba(30, 24, 20, 0.12);
+}
+
+@media (max-width: 639px) {
+  html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet::before {
+    inset: -1.25rem -1rem;
+    background: rgba(255, 253, 250, 0.58);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent), linear-gradient(transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent), linear-gradient(transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+  }
+}
+
+/* About: a loop of ink round a word, and a swipe of highlighter behind another */
+.jt-ring {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.jt-ring svg {
+  position: absolute;
+  left: -0.45em;
+  top: -0.32em;
+  width: calc(100% + 0.9em);
+  height: calc(100% + 0.64em);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.jt-ring path {
+  fill: none;
+  stroke: #d8432f;
+  stroke-width: 1.6px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.85;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+html:not(.dark) .jt-ring path {
+  stroke: #c8372b;
+}
+
+[data-reveal] .jt-reveal:not(.is-in) .jt-ring path {
+  stroke-dashoffset: 1;
+}
+
+.jt-reveal.is-in .jt-ring path {
+  transition: stroke-dashoffset 1.1s cubic-bezier(0.65, 0, 0.35, 1) 0.5s;
+}
+
+.jt-mark {
+  color: inherit;
+  padding: 0 0.12em;
+  margin: 0 -0.12em;
+  border-radius: 0.2em 0.35em 0.25em 0.3em;
+  background-image: linear-gradient(100deg, rgba(167, 139, 250, 0.3), rgba(167, 139, 250, 0.22) 60%, rgba(167, 139, 250, 0.32));
+  background-repeat: no-repeat;
+  background-position: 0 62%;
+  background-size: 100% 62%;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+html:not(.dark) .jt-mark {
+  background-image: linear-gradient(100deg, rgba(255, 205, 86, 0.62), rgba(255, 214, 102, 0.48) 60%, rgba(255, 198, 76, 0.66));
+}
+
+[data-reveal] .jt-reveal:not(.is-in) .jt-mark {
+  background-size: 0% 62%;
+}
+
+.jt-reveal.is-in .jt-mark {
+  transition: background-size 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.55s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] .jt-reveal:not(.is-in) .jt-ring path {
+    stroke-dashoffset: 0;
+  }
+
+  [data-reveal] .jt-reveal:not(.is-in) .jt-mark {
+    background-size: 100% 62%;
+  }
+}
+
+/* ---- round 16: AyushGPT on a phone is one screen that never scrolls. The page is held to the window's
+   height; the name, the face and the pills keep their size, the field sits at the foot, and only the
+   conversation between them scrolls, inside itself. */
+@media (max-width: 767.98px) {
+  html:has(.chat-compose),
+  html:has(.chat-compose) body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  html:has(.chat-compose) body > div.isolate:has(.site-main) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  html:has(.chat-compose) .site-main {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding-bottom: 0;
+  }
+
+  html:has(.chat-compose) .site-main > section:has(.chat) {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    padding-top: 0.75rem;
+  }
+
+  html:has(.chat-compose) .chat {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding-top: 0.25rem;
+  }
+
+  html:has(.chat-compose) .chat-log {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0.85rem -0.25rem 0.7rem;
+    padding: 0.25rem 0.25rem 0.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(transparent, #000 0.9rem, #000 calc(100% - 0.6rem), transparent);
+    mask-image: linear-gradient(transparent, #000 0.9rem, #000 calc(100% - 0.6rem), transparent);
+  }
+
+  html:has(.chat-compose) .chat-log::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ---- Contact: the note is a postcard. Clear glass over the scenery, who it is from on dashed lines, a stamp
+   that can be shuffled under a postmark, ruled lines for the hello in handwriting, and a strip to sign on. The
+   hello grows as it is written, so the card never shows a scrollbar. */
+.pc {
+  --pc-line: 2rem;
+  --pc-rule: color-mix(in oklab, var(--foreground) 15%, transparent);
+  position: relative;
+  margin-top: 0.9rem;
+  padding: 1.25rem 1.3rem 1.15rem;
+  border-radius: 1.15rem;
+  border: 1px solid color-mix(in oklab, var(--foreground) 11%, transparent);
+  background: color-mix(in oklab, var(--foreground) 2.5%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+html:not(.dark) .pc {
+  --pc-rule: rgba(40, 30, 22, 0.16);
+  border-color: rgba(40, 28, 18, 0.12);
+  background: rgba(255, 253, 250, 0.4);
+  box-shadow: 0 1px 2px rgba(40, 28, 18, 0.05);
+}
+
+/* dark: the roots pass behind the card, not through the writing */
+.dark .pc {
+  background: color-mix(in oklab, color-mix(in oklab, var(--foreground) 3.5%, var(--background)) 88%, transparent);
+}
+
+.pc-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: start;
+}
+
+.pc-from {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 0.2rem;
+}
+
+.pc-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.pc-label {
+  flex: none;
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--foreground) 55%, transparent);
+}
+
+.pc-line input {
+  min-width: 0;
+  flex: 1;
+  padding: 0.1rem 0.15rem 0.15rem;
+  border: 0;
+  border-bottom: 1px dashed color-mix(in oklab, var(--foreground) 26%, transparent);
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-kalam), cursive;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: var(--foreground);
+  outline: none;
+  transition: border-color 0.2s ease;
+}
+
+.pc-line input::placeholder,
+.pc-note textarea::placeholder {
+  color: color-mix(in oklab, var(--foreground) 40%, transparent);
+}
+
+.pc-line input:focus {
+  border-bottom-style: solid;
+  border-bottom-color: color-mix(in oklab, var(--foreground) 50%, transparent);
+}
+
+.pc-stamp {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: 5.4rem;
+}
+
+.pc-stamp-frame {
+  width: 4.5rem;
+  rotate: 3deg;
+  filter: drop-shadow(0 1px 1.2px rgba(20, 14, 8, 0.22));
+  animation: pc-stamp-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+
+.pc-stamp-frame[data-turn="a"] {
+  rotate: -2.5deg;
+}
+
+.pc-stamp-art {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@keyframes pc-stamp-in {
+  from {
+    opacity: 0;
+    scale: 0.82;
+    translate: 0 -6px;
+  }
+}
+
+.pc-postmark {
+  position: absolute;
+  top: 1.35rem;
+  left: -2.4rem;
+  width: 5rem;
+  rotate: -12deg;
+  pointer-events: none;
+  fill: none;
+  stroke: color-mix(in oklab, var(--foreground) 34%, transparent);
+  stroke-width: 1.1;
+}
+
+.pc-postmark text {
+  fill: color-mix(in oklab, var(--foreground) 42%, transparent);
+  stroke: none;
+  font-size: 6px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.pc-shuffle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 1.9rem;
+  margin-top: 0.5rem;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--foreground) 15%, transparent);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--foreground) 78%, transparent);
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease,
+    scale 0.15s ease;
+}
+
+.pc-shuffle svg {
+  transition: rotate 0.4s ease;
+}
+
+.pc-shuffle:hover {
+  color: var(--foreground);
+  border-color: color-mix(in oklab, var(--foreground) 30%, transparent);
+}
+
+.pc-shuffle:hover svg {
+  rotate: 180deg;
+}
+
+.pc-shuffle:active {
+  scale: 0.94;
+}
+
+.pc-note {
+  display: block;
+  margin-top: 1.1rem;
+}
+
+.pc-note textarea {
+  display: block;
+  width: 100%;
+  min-height: calc(var(--pc-line) * 4);
+  padding: 0 0.2rem;
+  border: 0;
+  background-color: transparent;
+  background-image: linear-gradient(transparent calc(var(--pc-line) - 1px), var(--pc-rule) calc(var(--pc-line) - 1px), var(--pc-rule) var(--pc-line));
+  background-size: 100% var(--pc-line);
+  background-position: 0 -0.2rem;
+  background-attachment: local;
+  font-family: var(--font-kalam), cursive;
+  font-size: 1.125rem;
+  line-height: var(--pc-line);
+  color: var(--foreground);
+  outline: none;
+  resize: none;
+  overflow: hidden;
+}
+
+.pc-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.2rem;
+  margin-top: 1rem;
+}
+
+.pc-sign {
+  position: relative;
+  flex: 1;
+  max-width: 19rem;
+}
+
+.pc-sign-pad {
+  display: block;
+  width: 100%;
+  height: 4.25rem;
+  margin-top: 0.2rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--foreground) 28%, transparent);
+  color: #e9e4da;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+html:not(.dark) .pc-sign-pad {
+  color: #1f2c52;
+}
+
+.pc-sign-hint {
+  position: absolute;
+  right: 0.2rem;
+  bottom: 0.35rem;
+  font-family: var(--font-kalam), cursive;
+  font-size: 0.9rem;
+  color: color-mix(in oklab, var(--foreground) 34%, transparent);
+  pointer-events: none;
+}
+
+.pc-clear {
+  position: absolute;
+  top: -0.15rem;
+  right: 0;
+  padding: 0.2rem 0.3rem;
+  font-size: 0.6875rem;
+  color: color-mix(in oklab, var(--foreground) 60%, transparent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pc-clear:hover {
+  color: var(--foreground);
+}
+
+.pc-send {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.6rem;
+  padding: 0 1.2rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--background);
+  background: var(--foreground);
+  transition:
+    background-color 0.2s ease,
+    scale 0.15s ease,
+    opacity 0.2s ease;
+}
+
+.pc-send:hover {
+  background: color-mix(in oklab, var(--foreground) 86%, var(--background));
+}
+
+.pc-send:active {
+  scale: 0.96;
+}
+
+.pc-send:disabled {
+  opacity: 0.6;
+}
+
+.pc-status {
+  margin-top: 0.7rem;
+  font-size: 0.8125rem;
+  color: #e5484d;
+}
+
+.pc-status[data-ok] {
+  color: #22a55b;
+}
+
+/* once it has gone: a red "sent" mark struck across the stamp */
+.pc-sent {
+  position: absolute;
+  top: 2.4rem;
+  right: 1.1rem;
+  padding: 0.05rem 0.5rem;
+  border: 2px solid #c8372b;
+  border-radius: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #c8372b;
+  opacity: 0.85;
+  rotate: -14deg;
+  pointer-events: none;
+  animation: pc-sent-in 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+@keyframes pc-sent-in {
+  from {
+    opacity: 0;
+    scale: 1.6;
+  }
+}
+
+@media (max-width: 639px) {
+  .pc {
+    padding: 1rem 0.95rem 1rem;
+    border-radius: 1rem;
+  }
+
+  .pc-top {
+    gap: 0.6rem;
+  }
+
+  /* 16px and up, so the phone does not zoom in on a field */
+  .pc-line input {
+    font-size: 1rem;
+  }
+
+  .pc-line {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.1rem;
+  }
+
+  .pc-stamp {
+    width: 4.4rem;
+  }
+
+  .pc-stamp-frame {
+    width: 3.8rem;
+  }
+
+  .pc-postmark {
+    top: 1rem;
+    left: -1.9rem;
+    width: 4rem;
+  }
+
+  .pc-note textarea {
+    font-size: 1.0625rem;
+  }
+
+  .pc-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.85rem;
+  }
+
+  .pc-sign {
+    max-width: none;
+  }
+
+  .pc-send {
+    justify-content: center;
+  }
+
+  .pc-sent {
+    top: 1.8rem;
+    right: 0.7rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-stamp-frame,
+  .pc-sent {
+    animation: none;
+  }
+}
+
+/* (the old form's phone rules reach the postcard's fields by id; the card's own lines win) */
+#contact .pc-line input {
+  padding: 0.1rem 0.15rem 0.15rem;
+  border-radius: 0;
+}
+
+#contact .pc-note textarea {
+  padding: 0 0.2rem;
+  border-radius: 0;
 }

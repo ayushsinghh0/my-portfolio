@@ -1,30 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FiArrowUp, FiCheck, FiCopy, FiMail } from "react-icons/fi";
+import { FiCheck, FiCopy, FiMail } from "react-icons/fi";
 import { profile, socialLinks } from "@/data/portfolio";
 import { Heading } from "@/components/ui/jt-type";
 import { useReveal } from "@/components/ui/use-reveal";
+import { Postcard } from "@/components/postcard";
 
 /*
   Contact, in the site's quiet type. The address sits on one tile with a copy button (and with a keyboard,
   "E" copies it, a note in handwriting says so); the profiles are small rounded squares beside an "available"
-  pill; the form is plain fields with their labels above them, 16px so a phone does not zoom into them.
+  pill; the note is a postcard (components/postcard.tsx) with a stamp, a few ruled lines and a signature.
 */
-
-const fields = [
-  { id: "name", label: "Name", type: "text", placeholder: "Your name", required: true, auto: "name" },
-  { id: "email", label: "Email", type: "email", placeholder: "you@example.com", required: true, auto: "email" },
-  { id: "company", label: "Company", type: "text", placeholder: "Optional", required: false, auto: "organization" },
-] as const;
 
 export function ContactSection() {
   const ref = useRef<HTMLElement | null>(null);
   useReveal(ref);
 
-  const [formData, setFormData] = useState({ name: "", email: "", company: "", message: "" });
-  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
-  const [errorMessage, setErrorMessage] = useState("");
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef(0);
 
@@ -53,31 +45,6 @@ export function ContactSection() {
       window.clearTimeout(copyTimer.current);
     };
   }, []);
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setFormData((prev) => ({ ...prev, [e.target.id]: e.target.value }));
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setStatus("loading");
-    setErrorMessage("");
-    try {
-      const res = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to send message");
-      setStatus("success");
-      setFormData({ name: "", email: "", company: "", message: "" });
-    } catch (err: unknown) {
-      console.error(err);
-      setStatus("error");
-      setErrorMessage(err instanceof Error ? err.message : "An unexpected error occurred.");
-    }
-  };
 
   return (
     <section id="contact" ref={ref} className="ct jt-sheet mx-auto w-full max-w-[36rem]">
@@ -121,52 +88,7 @@ export function ContactSection() {
       </div>
 
       <Heading muted="Leave a" hand="note" />
-      <form onSubmit={handleSubmit} className="ct-form jt-reveal">
-        {fields.map((field) => (
-          <label key={field.id} className={`ct-field ct-field-${field.id}`} htmlFor={field.id}>
-            <span>{field.label}</span>
-            <input
-              id={field.id}
-              type={field.type}
-              placeholder={field.placeholder}
-              required={field.required}
-              autoComplete={field.auto}
-              value={formData[field.id]}
-              onChange={handleChange}
-              disabled={status === "loading"}
-            />
-          </label>
-        ))}
-        <label className="ct-field ct-field-message" htmlFor="message">
-          <span>Message</span>
-          <textarea
-            id="message"
-            rows={4}
-            placeholder="Tell me about the role or the project…"
-            required
-            value={formData.message}
-            onChange={handleChange}
-            disabled={status === "loading"}
-          />
-        </label>
-
-        <div className="ct-submit-row">
-          <button type="submit" disabled={status === "loading"} className="ct-submit">
-            {status === "loading" ? <span className="ct-spin" aria-hidden /> : <FiArrowUp aria-hidden />}
-            {status === "loading" ? "Sending…" : "Send message"}
-          </button>
-          {status === "success" ? (
-            <p className="ct-status" data-ok="" role="status">
-              Sent. I will write back soon.
-            </p>
-          ) : null}
-          {status === "error" ? (
-            <p className="ct-status" role="alert">
-              {errorMessage}
-            </p>
-          ) : null}
-        </div>
-      </form>
+      <Postcard />
     </section>
   );
 }

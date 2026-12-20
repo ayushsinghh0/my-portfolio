@@ -4,10 +4,17 @@ import { Resend } from 'resend';
 // Only instantiate Resend if the API key is available
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
+// what a visitor typed goes into the mail as text, never as markup
+const escape = (v: unknown) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+
+// the postcard's drawn signature, a small PNG, comes along as an attachment
+const SIGN = 'data:image/png;base64,';
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { name, email, company, message } = body;
+    const { name, email, company, message, signature, stamp } = body;
 
     // 1. Validate required fields
     if (!name || !email || !message) {
@@ -26,6 +33,8 @@ export async function POST(req: Request) {
       );
     }
 
+    const signed = typeof signature === 'string' && signature.startsWith(SIGN) && signature.length < 400_000;
+
     // 3. Send the email
     const { data, error } = await resend.emails.send({
       from: 'Portfolio Contact <onboarding@resend.dev>', // standard resend testing email
@@ -34,14 +43,17 @@ export async function POST(req: Request) {
       replyTo: email,
       html: `
         <h2>New Contact Form Submission</h2>
-        <p><strong>Name:</strong> ${name}</p>
-        <p><strong>Email:</strong> ${email}</p>
-        <p><strong>Company:</strong> ${company || 'Not provided'}</p>
+        <p><strong>Name:</strong> ${escape(name)}</p>
+        <p><strong>Email:</strong> ${escape(email)}</p>
+        <p><strong>Company:</strong> ${escape(company) || 'Not provided'}</p>
+        ${stamp ? `<p><strong>Stamp:</strong> ${escape(stamp)}</p>` : ''}
         <p><strong>Timestamp:</strong> ${new Date().toISOString()}</p>
         <br/>
         <p><strong>Message:</strong></p>
-        <p>${message.replace(/\n/g, '<br/>')}</p>
+        <p>${escape(message).replace(/\n/g, '<br/>')}</p>
+        ${signed ? '<p><em>Signed (signature.png attached)</em></p>' : ''}
       `,
+      attachments: signed ? [{ filename: 'signature.png', content: Buffer.from(signature.slice(SIGN.length), 'base64') }] : undefined,
     });
 
     if (error) {

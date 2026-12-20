@@ -452,8 +452,10 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       if (gap > 4) quickest = Math.min(quickest, gap);
     }
     offered = now;
-    // draw no more often than the cap allows; far less while the reader is typing or scrolling on a touch screen
-    const want = env.busy ? (env.coarse ? 10 : 30) : fps;
+    // draw no more often than the cap allows; less while the reader types or scrolls on a touch screen. (On a
+    // desktop the scene runs in a worker and costs the page nothing, and halving its rate while the page scrolls
+    // made everything that sways judder against the page.)
+    const want = env.busy && env.coarse ? 15 : fps;
     if (last && now - last < 1000 / want - 4) return;
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
     last = now;

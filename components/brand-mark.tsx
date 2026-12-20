@@ -16,7 +16,7 @@ type Stroke = { d: string; line: string; w: number; at: number; t: number };
 
 /** d: the stroke's filled outline; line: its centre line, for the draw-in; w: how wide the draw-in brush is;
  *  at and t: when it starts and how long it takes, in seconds */
-const STROKES: Stroke[] = [
+export const STROKES: Stroke[] = [
   {
     d: "M44.1 15l.4 .4l.2 .5l.6 2l1 1.5l.9 3l1.6 3l1.1 .9l1.3 .4l1.4-.1l1.2-.7l.9-1.1l.4-1.3l-.2-1.3l-.7-2.8l-.6-1l-.7-.9l-1-1.1l-3-2.3l-.6-.2l-2.5-.2l-1.5-.3l-.3 .2l-.4 .6l.1 .3z",
     line: "M44.5 14.3C47.6 16 50.2 18.7 51.6 23.2",

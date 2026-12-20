@@ -63,6 +63,28 @@ void main(){
   vec3 cloud = mix(vec3(0.74, 0.8, 0.915), vec3(0.975, 0.98, 1.0), clamp(0.35 + (c1 - 0.5) * 1.6 + glow * 0.7, 0.0, 1.0));
   col = mix(col, cloud, cover * 0.62);
   col += vec3(1.0, 0.7, 0.52) * uWarm * 0.1 * exp(-up * 5.0);
+  // the polar sun, low and high on the left behind thin cloud: a soft white disc, a wide warm glow, the faint
+  // ring that ice in the air draws round it (the 22 degree halo) with its two sun dogs, and long soft rays
+  // through the cloud. A warmer band lies along the horizon under it.
+  float asp = uRes.x / uRes.y;
+  vec2 sunP = vec2(-min(0.62, 0.36 * asp) + uView * 0.6, 0.9);
+  vec2 sd = s - sunP;
+  float sr = length(sd);
+  float above = smoothstep(HOR - 0.01, HOR + 0.05, s.y);
+  col += vec3(1.0, 0.84, 0.64) * 0.085 * exp(-sr * 3.4) * above;
+  col += vec3(1.0, 0.94, 0.84) * 0.16 * exp(-sr * sr * 320.0) * above;
+  col = mix(col, vec3(1.0, 0.985, 0.95), smoothstep(0.032, 0.02, sr) * (0.85 - 0.45 * cover) * above);
+  float ang = atan(sd.y, sd.x);
+  float ray = nz(vec2(ang * 9.0, 7.0)) * nz(vec2(ang * 23.0 + 3.0, 1.0 + uTime * 0.01));
+  col += vec3(1.0, 0.93, 0.8) * 0.055 * ray * exp(-sr * 1.6) * above * (0.45 + 0.55 * cover);
+  float halo = 0.47;
+  float ring = exp(-pow((sr - halo) / 0.02, 2.0));
+  vec3 spec = mix(vec3(1.0, 0.6, 0.46), vec3(0.62, 0.8, 1.0), smoothstep(halo - 0.025, halo + 0.03, sr));
+  col += spec * ring * 0.045 * above * (0.6 + 0.4 * cover);
+  vec2 dog = vec2(abs(sd.x) - halo - 0.01, sd.y);
+  float dogs = exp(-dog.y * dog.y * 1800.0) * exp(-max(dog.x, 0.0) * 26.0 - max(-dog.x, 0.0) * 160.0);
+  col += mix(vec3(1.0, 0.58, 0.42), vec3(0.9, 0.94, 1.0), smoothstep(-0.01, 0.06, dog.x)) * dogs * 0.16 * above;
+  col += vec3(1.0, 0.82, 0.62) * 0.06 * exp(-up * 6.0) * smoothstep(0.9, -0.9, s.x - sunP.x * 0.5) * above;
 
   // the mountains: read from their painting, sharper or softer as the focus slides
   float blur = 0.0025 + 0.012 * uSoft;
@@ -224,12 +246,12 @@ float vnz(vec2 p){
   return texture(uNoise, (i + f + 0.5) / 256.0).r;
 }
 // the wind over the field: broad gusts rolling across it, and a small tremble of each plant's own
-vec2 breeze(vec2 p, float seed){
+vec2 breeze(vec2 p, float seed, float calm){
   float g = vnz(p * 0.5 - WIND * uTime * 0.3);
   float g2 = vnz(p * 1.7 + 7.3 - WIND * uTime * 0.65);
   float roll = 0.5 + 0.5 * sin(dot(p, WIND) * 1.5 - uTime * 1.2 + g * 4.0);
-  float s = 0.02 + 0.3 * g * g + 0.07 * g2 + 0.12 * roll * g + uGust * 0.22 * g;
-  float fl = sin(uTime * (2.3 + fract(seed * 7.0) * 1.7) + seed * 40.0) * 0.028;
+  float s = 0.02 + 0.3 * g * g + 0.07 * g2 + 0.12 * roll * g + uGust * 0.1 * g;
+  float fl = sin(uTime * mix(2.3 + fract(seed * 7.0) * 1.7, 0.7 + 0.4 * fract(seed * 7.0), calm) + seed * 40.0) * 0.028 * (1.0 - 0.75 * calm);
   return WIND * s + vec2(-WIND.y, WIND.x) * fl;
 }
 // a stem bent by b: where it is at t, and which way it runs there
@@ -250,6 +272,8 @@ layout(location = 2) in vec4 aB;      // the stem's own lean (x, d), how easily 
 layout(location = 3) in vec4 aC;      // angle round the head, length, half width, opening angle
 layout(location = 4) in vec4 aD;      // curl along the part, cupping, kind, species
 layout(location = 5) in vec4 aE;      // which way the head faces, how far it tips that way, tint, nod
+layout(location = 6) in vec4 aF;      // a petal that can fall: its number (-1 for none), its flower, colour
+uniform highp sampler2D uFall;        // when each petal was knocked loose (0: still on), in the scene's seconds
 uniform float uTime;
 uniform float uView;
 uniform float uAsp;
@@ -265,6 +289,7 @@ out vec3 vN;
 out vec3 vP;
 out vec4 vK;
 out vec3 vFade;
+out float vHue;
 ${LENS_GLSL}
 ${SWAY_GLSL}
 // the pointer's wind: a plant whose stem a stroke crossed leans along the stroke and away from it, then
@@ -278,12 +303,19 @@ vec3 pushed(float qx, float yb, float yt){
     if (v.z <= 0.001) continue;
     vec2 dd = vec2(qx - a.x, clamp(a.y, yb, yt) - a.y);
     float f = exp(-dot(dd, dd) / (a.z * a.z));
-    float env = exp(-a.w * 1.5) * (1.0 + 0.55 * sin(a.w * 7.5));
+    float env = i == 0 ? 0.6 : (1.0 - exp(-a.w * 4.5)) * exp(-a.w * 0.85);
     float away = dd.x / (abs(dd.x) + 0.02);
-    acc.xy += (vec2(v.x, -v.y * 0.7) * 0.85 + vec2(away * (0.22 + 0.3 * length(v.xy)), 0.12)) * (f * env * v.z);
-    acc.z += f * exp(-a.w * 1.2) * v.z;
+    acc.xy += (vec2(v.x, -v.y * 0.7) * 0.42 + vec2(away * (0.09 + 0.1 * length(v.xy)), 0.04)) * (f * env * v.z);
+    acc.z += f * env * v.z * 0.35;
   }
   return acc;
+}
+// turns a point and its normal about an axis through the origin
+void turn(inout vec3 q, inout vec3 n, vec3 ax, float a){
+  float c = cos(a);
+  float s = sin(a);
+  q = q * c + cross(ax, q) * s + ax * dot(ax, q) * (1.0 - c);
+  n = n * c + cross(ax, n) * s + ax * dot(ax, n) * (1.0 - c);
 }
 float swerve(float t, float x, float h){ return sign(x) * 0.034 * h * sin(6.2832 * t) * (1.0 - 0.4 * t); }
 void main(){
@@ -297,7 +329,8 @@ void main(){
   float yb = HOR - 0.5 * CAMY / (root.y * TANV);
   float yt = HOR + 0.5 * (h - CAMY) / (root.y * TANV);
   vec3 ps = pushed(qx, yb, yt);
-  vec2 b = aB.xy + (breeze(root, seed) + ps.xy) * aB.z;
+  // (a flower's stem is the stiffest thing in the field, under 0.4: it trembles slowly, as a heavy head does)
+  vec2 b = aB.xy + (breeze(root, seed, step(aB.z, 0.4)) + ps.xy) * aB.z;
   float bl = length(b);
   if (bl > 1.3) b *= 1.3 / bl;
   vec3 cam = vec3(0.0, CAMY, 0.0);
@@ -339,10 +372,13 @@ void main(){
     p = P + vec3(across.x, 0.0, across.y) * (w * u);
     n = normalize(normalize(cam - P) * sqrt(max(1.0 - u * u, 0.0)) + vec3(side.x, 0.0, side.y) * (u * 0.9) + vec3(0.0, 0.25, 0.0));
   } else {
-    // a part that grows from a point on the stem, set in a frame that follows the stem as it bends
+    // a part that grows from a point on the stem, set in a frame that follows the stem as it bends. (A petal
+    // that has fallen keeps to where the flower stands at rest: the wind on the stem no longer moves it.)
+    float t0 = aF.x >= 0.0 ? texelFetch(uFall, ivec2(int(mod(aF.x, 256.0)), int(aF.x / 256.0)), 0).r : 0.0;
+    float age = t0 > 0.0 ? max(uTime - t0, 0.0) : -1.0;
     vec3 P0;
     vec3 T;
-    stemAt(aA.w, root, h, b, P0, T);
+    stemAt(aA.w, root, h, age >= 0.0 && age < 120.0 ? aB.xy : b, P0, T);
     if (kind > 2.5 && kind < 3.5 || kind < 2.5 && aD.w > 4.5) P0.x += swerve(aA.w, root.x, h);
     vec3 F = vec3(cos(aE.x), 0.0, sin(aE.x));
     vec3 A = normalize(T + F * aE.y - vec3(0.0, aE.w, 0.0));
@@ -360,8 +396,10 @@ void main(){
       vec3 R = cos(phi) * U + sin(phi) * V;
       vec3 S = cross(A, R);
       float petal = kind < 2.5 ? 1.0 : 0.45;
-      float wig = sin(uTime * (1.7 + fract(seed * 5.0)) + seed * 31.0 + phi * 2.0);
-      float th0 = aC.w + (wig * 0.03 * (1.0 + 3.0 * uGust) + ps.z * (0.3 + 0.3 * wig) + length(b - aB.xy) * 0.22) * petal;
+      // (a bloom's petals are heavy silk: they lift and settle slowly together, never shiver)
+      float silk = step(0.5, aD.w) * step(aD.w, 1.5) * step(kind, 2.5);
+      float wig = sin(uTime * mix(1.7 + fract(seed * 5.0), 0.5 + 0.25 * fract(seed * 5.0), silk) + seed * 31.0 + phi * mix(2.0, 0.4, silk));
+      float th0 = aC.w + (wig * mix(0.025, 0.01, silk) * (1.0 + 1.2 * uGust) + ps.z * (0.22 + 0.16 * wig) + length(b - aB.xy) * 0.16) * petal;
       float k = aD.x;
       float th = th0 + k * t;
       vec2 c = aC.y * vec2(cos(th0) - cos(th), sin(th) - sin(th0)) / k;
@@ -376,6 +414,42 @@ void main(){
       float wave = sin(wv) * ruf * t * t;
       p = P0 + R * c.x + A * c.y + S * (us * w) + nn * (w * (aD.y * us * us + wave));
       n = normalize(nn - S * (2.0 * aD.y * us + 3.6 * ruf * t * t * cos(wv)));
+      // knocked loose: the petal lets go with a little lift and swings down like a falling leaf, side to side
+      // across a line of its own, rocking with each swing and turning slowly about itself (some tumble over and
+      // over), drifting downwind. It comes to rest on the tops of the grass, pressed half flat, and lies there
+      // where it can be seen. Two minutes on, a new one opens on the head in its place.
+      if (age >= 0.0) {
+        if (age >= 120.0) {
+          float gb = smoothstep(120.0, 128.0, age);
+          p = P0 + (p - P0) * gb;
+          fade *= gb;
+        } else {
+          vec2 cm = aC.y * vec2(cos(th0) - cos(th0 + k * 0.5), sin(th0 + k * 0.5) - sin(th0)) / k;
+          vec3 piv = P0 + R * cm.x + A * cm.y;
+          float rest = 0.13 + 0.12 * fract(seed * 3.7);
+          float vt = 0.42 + 0.18 * fract(seed * 5.3);
+          float fallH = max(piv.y - rest, 0.0);
+          float aL = fallH / vt + 0.4;
+          float ae = min(age, aL);
+          float drop = min(vt * (ae - (1.0 - exp(-ae * 2.5)) / 2.5), fallH);
+          float landed = smoothstep(aL - 0.3, aL + 0.05, age);
+          float ang0 = seed * 6.2832;
+          vec3 dir = vec3(cos(ang0), 0.0, sin(ang0));
+          float beat = 2.4 + 1.3 * fract(seed * 9.1);
+          float sway = 1.0 - exp(-ae * 2.2);
+          float ph = ae * beat + seed * 7.0;
+          vec3 q = p - piv;
+          vec3 nq = n;
+          turn(q, nq, vec3(0.0, 1.0, 0.0), ae * (0.8 + 0.9 * fract(seed * 4.3)));
+          turn(q, nq, normalize(cross(dir, vec3(0.0, 1.0, 0.0))), 0.75 * cos(ph) * sway);
+          turn(q, nq, dir, step(0.55, fract(seed * 2.9)) * ae * (2.2 + 2.0 * fract(seed * 6.1)));
+          q.y *= mix(1.0, 0.45, landed);
+          vec3 drift = vec3(WIND.x, 0.0, WIND.y) * (0.13 * ae) + R * 0.08 * (1.0 - exp(-ae * 3.0)) + dir * (0.12 * sin(ph) * sway);
+          float lift = 0.03 * exp(-ae * 4.0) * (1.0 - exp(-ae * 12.0));
+          p = piv + q + drift + vec3(0.0, lift - drop, 0.0);
+          n = normalize(mix(nq, vec3(0.0, 1.0, 0.0), landed * 0.45));
+        }
+      }
     }
   }
   vUV = vec2(u, t);
@@ -383,6 +457,7 @@ void main(){
   vP = p;
   vK = vec4(kind, aD.w, aE.z, seed);
   vFade = vec3(fade, soft, grow);
+  vHue = aF.z;
   gl_Position = vec4((p.x / (2.0 * TANV) - uView * p.z) * 2.0 / uAsp, (2.0 * HOR - 1.0) * p.z + (p.y - CAMY) / TANV, p.z - 0.2, p.z);
 }`;
 
@@ -393,6 +468,7 @@ in vec3 vN;
 in vec3 vP;
 in vec4 vK;
 in vec3 vFade;
+in float vHue;
 uniform sampler2D uNoise;
 uniform vec3 uMul;
 uniform vec3 uAdd;
@@ -402,6 +478,16 @@ uniform float uDusk;
 out vec4 outColor;
 ${LENS_GLSL}
 const vec3 SUN = vec3(-0.497, 0.616, 0.611);
+// the flowers' colours, each a heart, a body and a rim: apricot (the two big ones), violet, ice blue, gold,
+// and a snow white blushed with lilac. Warm against the cold field, and cool ones to answer them.
+void palette(float hue, out vec3 heart, out vec3 body, out vec3 rim){
+  int i = int(hue + 0.5);
+  if (i == 1) { heart = vec3(0.38, 0.24, 0.68); body = vec3(0.75, 0.66, 0.96); rim = vec3(0.985, 0.975, 1.0); }
+  else if (i == 2) { heart = vec3(0.2, 0.38, 0.78); body = vec3(0.62, 0.78, 0.98); rim = vec3(0.97, 0.99, 1.0); }
+  else if (i == 3) { heart = vec3(0.86, 0.5, 0.08); body = vec3(1.0, 0.82, 0.42); rim = vec3(1.0, 0.98, 0.88); }
+  else if (i == 4) { heart = vec3(0.62, 0.52, 0.76); body = vec3(0.93, 0.9, 0.97); rim = vec3(1.0, 1.0, 1.0); }
+  else { heart = vec3(0.88, 0.26, 0.1); body = vec3(1.0, 0.6, 0.34); rim = vec3(1.0, 0.92, 0.82); }
+}
 vec2 sn(vec2 p){
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -428,14 +514,15 @@ void main(){
   if (dot(N, view) < 0.0) { N = -N; back = 1.0; }
 
   if (kind < 0.5) {
-    // frosted grass: steel blue down in the roots, silver in the blade, rimed white at the tip
+    // frosted grass: deep green down in the roots, sage in the blade, rimed white toward the tip (some blades
+    // a colder blue-green)
     e = 1.0 - au;
-    c = mix(vec3(0.25, 0.32, 0.5), vec3(0.6, 0.69, 0.85), smoothstep(0.0, 0.55, t));
-    c = mix(c, vec3(0.74, 0.72, 0.85) * (0.72 + 0.4 * t), step(0.5, pal) * 0.7);
-    c = mix(c, vec3(0.96, 0.98, 1.0), smoothstep(0.35, 1.0, t) * (0.6 + 0.4 * tint));
+    c = mix(vec3(0.1, 0.3, 0.19), vec3(0.42, 0.7, 0.44), smoothstep(0.0, 0.55, t));
+    c = mix(c, vec3(0.42, 0.66, 0.62) * (0.72 + 0.4 * t), step(0.5, pal) * 0.6);
+    c = mix(c, vec3(0.95, 0.98, 0.97), smoothstep(0.45, 1.0, t) * (0.45 + 0.45 * tint));
     c *= 0.86 + 0.26 * fract(seed * 13.7);
     ao = 0.55 + 0.45 * smoothstep(0.0, 0.4, t);
-    thin = 0.35;
+    thin = 0.5;
   } else if (kind < 1.5) {
     e = 1.0 - au;
     if (pal < 1.5) {
@@ -460,18 +547,33 @@ void main(){
       // at the claw and the light coming through them
       // (tint: 0 for the outermost whorl .. 1 for the heart; the inner petals stand in the others' shade)
       pr = 1.16 * pow(t, 0.4) * sqrt(max(1.0 - pow(t, 7.0), 0.0)) * (1.0 + (0.05 * sin(t * 23.0 + seed * 50.0) + 0.025 * sin(t * 51.0 + seed * 90.0)) * t);
-      c = mix(vec3(0.74, 0.76, 0.94), vec3(0.975, 0.985, 1.0), smoothstep(0.0, 0.62, t));
-      c = mix(c, vec3(0.86, 0.93, 1.0), tint * 0.3);
-      c = mix(c, vec3(0.86, 0.85, 0.97), back * 0.35 * (1.0 - 0.5 * t));
+      vec3 hHeart;
+      vec3 hBody;
+      vec3 hRim;
+      palette(vHue, hHeart, hBody, hRim);
+      c = mix(hHeart, hBody, smoothstep(0.0, 0.42, t));
+      c = mix(c, hRim, smoothstep(0.36, 0.95, t) * (1.0 - 0.72 * tint));
+      c = mix(c, mix(c, hHeart, 0.55), tint * 0.6 * (1.0 - 0.3 * t));
+      float rel = au / (pr + 0.15);
+      float crum = sn(vec2(rel * 7.0 + seed * 37.0, t * 11.0 + seed * 13.0)).r;
+      float streak = sn(vec2(rel * 46.0 + seed * 21.0, t * 2.5 + seed * 5.0)).g;
+      c *= 0.92 + 0.12 * crum;
+      c *= 1.0 - 0.07 * smoothstep(0.5, 0.85, streak) * (1.0 - 0.5 * t);
+      c = mix(c, hBody * 0.92, back * 0.3 * (1.0 - 0.5 * t));
       // a bright silken rim
       c += vec3(0.05) * smoothstep(0.3, 0.0, pr - au) * smoothstep(0.3, 0.8, t);
       ao = 0.5 + 0.5 * smoothstep(0.0, 0.58 + 0.3 * tint, t);
-      body = 0.8 + 0.14 * smoothstep(0.35, 0.0, t);
+      body = 0.86 + 0.1 * smoothstep(0.4, 0.0, t);
     } else if (pal < 4.5) {
-      // a stamen: a pale thread with a grain of gold at its end
+      // a stamen: a thread, deep violet at its foot and paling up it, with a grain of gold at its end
       float an = (t - 0.86) / 0.14;
       pr = t < 0.72 ? 0.34 : sqrt(max(1.0 - an * an, 0.0));
-      c = mix(vec3(0.93, 0.92, 0.8), vec3(1.0, 0.76, 0.24), smoothstep(0.66, 0.76, t));
+      vec3 hHeart;
+      vec3 hBody;
+      vec3 hRim;
+      palette(vHue, hHeart, hBody, hRim);
+      c = mix(hHeart * 0.7, mix(hBody, hRim, 0.4), smoothstep(0.0, 0.7, t));
+      c = mix(c, vec3(1.0, 0.78, 0.26), smoothstep(0.66, 0.76, t));
       thin = 0.3;
     } else {
       // a bud, still shut in its green
@@ -483,14 +585,33 @@ void main(){
     e = pr - au;
     // veins fanning from the claw
     float vv = au / (pr + 0.2);
-    c *= 1.0 - (pal > 0.5 ? 0.085 : 0.06) * pow(abs(sin(vv * (pal > 0.5 ? 12.0 : 8.0) + seed * 9.0)), 6.0) * (1.0 - 0.5 * t) * step(pal, 1.5);
+    c *= 1.0 - (pal > 0.5 ? 0.13 : 0.06) * pow(abs(sin(vv * (pal > 0.5 ? 14.0 : 8.0) + seed * 9.0)), 6.0) * (1.0 - 0.5 * t) * step(pal, 1.5);
   } else if (kind < 3.5) {
     thin = 0.45;
-    // a slender toothed leaf, dark against the snow, rimed at its edge
-    float pr = 1.5 * pow(t, 0.55) * pow(max(1.0 - t, 0.0), 0.6) * (0.8 + 0.2 * abs(sin(t * 13.0 + seed * 6.0)));
-    c = mix(vec3(0.11, 0.22, 0.19), vec3(0.3, 0.44, 0.38), t);
+    float pr;
+    if (pal < 1.5) {
+      // a slender toothed leaf, dark against the snow, rimed at its edge
+      pr = 1.5 * pow(t, 0.55) * pow(max(1.0 - t, 0.0), 0.6) * (0.8 + 0.2 * abs(sin(t * 13.0 + seed * 6.0)));
+      c = mix(vec3(0.11, 0.22, 0.19), vec3(0.3, 0.44, 0.38), t);
+      c += 0.07 * smoothstep(0.12, 0.0, au);
+      c *= 0.9 + 0.18 * sn(vec2(au * 8.0 + seed * 23.0, t * 16.0)).r;
+    } else {
+      // a broad leaf of the bush: an oval blade drawn out to a tip, finely toothed, a pale midrib and veins
+      // that sweep out from it toward the tip; each leaf a slightly different green, a sheen from the sky
+      pr = 1.16 * pow(sin(3.1416 * pow(t, 0.7)), 0.8) * (0.95 + 0.05 * abs(sin(t * 44.0 + seed * 9.0)));
+      float rel = au / max(pr, 0.05);
+      c = mix(vec3(0.19, 0.31, 0.3), vec3(0.47, 0.6, 0.57), smoothstep(0.0, 0.85, t)) * (0.88 + 0.24 * tint);
+      c = mix(c, vec3(0.58, 0.7, 0.66), smoothstep(0.05, 0.0, au) * (1.0 - 0.5 * t));
+      float vein = abs(fract((t - rel * 0.3) * 8.0 + seed * 3.0) - 0.5);
+      c = mix(c, c * 1.32 + 0.035, smoothstep(0.07, 0.0, vein) * smoothstep(0.06, 0.18, rel) * smoothstep(1.0, 0.55, rel) * 0.6);
+      c += 0.06 * smoothstep(0.25, 0.95, rel) * (1.0 - t) * (1.0 - back);
+      float mot = sn(vec2(rel * 6.0 + seed * 31.0, t * 9.0 + seed * 7.0)).r;
+      float net = sn(vec2(rel * 34.0 + seed * 11.0, t * 48.0)).g;
+      c *= (0.88 + 0.2 * mot) * (0.95 + 0.08 * net);
+      c = mix(c, c * vec3(1.05, 0.95, 1.12), smoothstep(0.6, 0.9, mot) * 0.4);
+      thin = 0.6;
+    }
     e = pr - au;
-    c += 0.07 * smoothstep(0.12, 0.0, au);
     float rime = smoothstep(0.3, 0.0, e) * 0.55 + smoothstep(0.6, 0.85, texture(uNoise, vUV * vec2(0.09, 0.3) + seed).g) * 0.3;
     c = mix(c, vec3(0.86, 0.92, 0.96), clamp(rime, 0.0, 0.8) * (0.4 + 0.6 * t));
     ao = 0.62 + 0.38 * smoothstep(0.0, 0.4, t);
@@ -501,8 +622,16 @@ void main(){
     float dots = sin(ang * 13.0 + seed * 20.0) * sin(r * 15.0 + seed * 9.0);
     e = 0.9 + 0.1 * sin(ang * 13.0 + seed * 20.0) - r;
     // a pale green heart in a ring of gold
-    c = mix(vec3(0.8, 0.58, 0.2), vec3(1.0, 0.86, 0.42), smoothstep(-0.3, 0.6, dots));
-    c = mix(vec3(0.66, 0.78, 0.5), c, max(smoothstep(0.25, 0.45, r), step(pal, 0.5)));
+    float grain = sn(vec2(ang * 9.0 + seed * 20.0, r * 18.0)).r;
+    c = mix(vec3(0.76, 0.5, 0.16), vec3(1.0, 0.86, 0.4), smoothstep(-0.3, 0.6, dots) * (0.6 + 0.5 * grain));
+    c = mix(vec3(0.6, 0.72, 0.42) * (0.85 + 0.3 * grain), c, max(smoothstep(0.25, 0.45, r), step(pal, 0.5)));
+    {
+      vec3 hHeart;
+      vec3 hBody;
+      vec3 hRim;
+      palette(vHue, hHeart, hBody, hRim);
+      c = mix(c, hHeart * 0.6, smoothstep(0.78, 0.96, r) * step(0.5, pal) * 0.7);
+    }
     c *= 1.0 - 0.2 * r;
     N = normalize(N + view * 0.8);
   } else {
@@ -554,7 +683,7 @@ const FLAKE_VS = /* glsl */ `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 aVert;
 layout(location = 1) in vec4 aP;      // x, y on the screen (scene units), radius, alpha
-layout(location = 2) in vec4 aM;      // turn, squash, softness (0 a crisp flake .. 1 a blur near the lens), petal
+layout(location = 2) in vec4 aM;      // turn, squash, softness (0 a crisp flake .. 1 a blur near the lens), seed
 uniform float uView;
 uniform float uAsp;
 out vec2 vQ;
@@ -575,18 +704,24 @@ in vec2 vQ;
 in vec3 vM;
 uniform vec3 uMul;
 uniform vec3 uAdd;
+uniform float uTime;
 out vec4 outColor;
 void main(){
   float r = length(vQ);
   if (r > 1.0) discard;
-  // a crisp flake has a bright core; one near the lens is a flat soft disc
-  float core = exp(-r * r * 3.2) * (1.0 - r * r);
-  float disc = smoothstep(1.0, 0.45, r);
+  float seed = vM.z;
+  // a crisp flake is a ragged little star of ice with a bright core; one near the lens is a soft disc, a
+  // shade brighter at its rim, as a lens draws it
+  float ang = atan(vQ.y, vQ.x);
+  float rag = 0.8 + 0.12 * sin(ang * 6.0 + seed * 40.0) + 0.08 * sin(ang * 3.0 + seed * 17.0);
+  float rr = r / mix(rag, 1.0, vM.y);
+  float core = exp(-rr * rr * 3.4) * max(1.0 - rr * rr, 0.0);
+  float disc = smoothstep(1.0, 0.5, r) * (0.82 + 0.3 * smoothstep(0.55, 0.92, r));
   float a = mix(core, disc, vM.y) * vM.x;
-  vec3 c = mix(vec3(1.0, 1.0, 1.0), vec3(0.9, 0.94, 1.0), vM.y);
-  // a loose petal: white with a cool fold
-  c = mix(c, mix(vec3(0.8, 0.86, 0.98), vec3(1.0), smoothstep(-0.6, 0.5, vQ.y)), vM.z);
-  a = mix(a, smoothstep(1.0, 0.8, r) * vM.x, vM.z);
+  // now and then a crisp one catches the sun and flashes, like the ice dust of a polar morning
+  float flash = step(0.86, seed) * pow(max(0.0, sin(uTime * (1.3 + seed * 2.0) + seed * 70.0)), 24.0) * (1.0 - vM.y);
+  a = min(1.0, a + flash * exp(-rr * rr * 2.0) * 0.8 * vM.x);
+  vec3 c = mix(vec3(1.0, 0.99, 0.97), vec3(0.88, 0.93, 1.0), vM.y);
   c = c * uMul + uAdd;
   outColor = vec4(c * a, a);
 }`;
@@ -599,7 +734,7 @@ void main(){
   and closing while it rests are all worked out here from the time and a seed of its own. One that has
   settled rides the stem it sits on: the same wind bends both.
 */
-const FLIES = 12;
+const FLIES = 14;
 
 const FLY_VS = /* glsl */ `#version 300 es
 precision highp float;
@@ -636,7 +771,7 @@ void main(){
   vec3 c = A.xyz;
   if (s > 0.0) {
     // at rest it is wherever the wind has carried the flower it sits on
-    vec2 b = D.xy + breeze(C.xy, B.w) * C.w;
+    vec2 b = D.xy + breeze(C.xy, B.w, step(C.w, 0.4)) * C.w;
     float bl = length(b);
     if (bl > 1.3) b *= 1.3 / bl;
     vec3 P;
@@ -717,12 +852,30 @@ void main(){
   float fw = fwidth(e) + 1e-4;
   float wing = smoothstep(-0.5 * sf, 0.5 * sf + fw, e);
   // white, ice blue or a faint lavender; fine veins fanning from the root, a dusky rim, paler toward the body
-  vec3 c = mix(vec3(0.975, 0.985, 1.0), vec3(0.76, 0.87, 1.0), smoothstep(0.4, 0.6, tint));
-  c = mix(c, vec3(0.87, 0.82, 0.99), smoothstep(0.76, 0.86, tint));
+  // five kinds: a morpho blue that shimmers as it turns, a lilac with an eye on each hind wing, an apricot
+  // with inky veins, a lemon, and a snow white tipped with blue. Deeper at the root, an inky rim, white flecks
+  vec3 base;
+  vec3 deep;
+  float kind5 = tint < 0.3 ? 0.0 : tint < 0.5 ? 1.0 : tint < 0.72 ? 2.0 : tint < 0.86 ? 3.0 : 4.0;
+  if (kind5 < 0.5) { base = vec3(0.3, 0.62, 1.0); deep = vec3(0.1, 0.2, 0.6); }
+  else if (kind5 < 1.5) { base = vec3(0.74, 0.56, 0.99); deep = vec3(0.34, 0.2, 0.62); }
+  else if (kind5 < 2.5) { base = vec3(1.0, 0.62, 0.24); deep = vec3(0.7, 0.26, 0.06); }
+  else if (kind5 < 3.5) { base = vec3(1.0, 0.88, 0.4); deep = vec3(0.78, 0.52, 0.1); }
+  else { base = vec3(0.97, 0.98, 1.0); deep = vec3(0.7, 0.8, 0.96); }
+  vec3 c = mix(deep, base, smoothstep(0.0, 0.6, rho));
+  vec3 eye = normalize(vec3(0.0, CAMY, 0.0) - vP);
+  float sheen = pow(1.0 - abs(dot(normalize(vN), eye)), 2.0);
+  c += (kind5 < 0.5 ? vec3(0.12, 0.3, 0.32) : vec3(0.08)) * sheen;
   float vein = pow(abs(sin(t * 3.1416 * (hind < 0.5 ? 7.0 : 6.0))), 10.0) * smoothstep(0.1, 0.4, rho) / (1.0 + 6.0 * sf);
-  float rim = smoothstep(0.16, 0.0, e);
-  c = mix(c, vec3(0.4, 0.46, 0.63), clamp(vein * 0.27 + rim * 0.4, 0.0, 0.6));
-  c *= 0.9 + 0.1 * smoothstep(0.0, 0.5, rho);
+  float rim = smoothstep(kind5 > 3.5 ? 0.12 : 0.2, 0.0, e);
+  vec3 ink = kind5 > 3.5 ? vec3(0.22, 0.32, 0.6) : vec3(0.1, 0.08, 0.16);
+  c = mix(c, ink, clamp(vein * (kind5 > 1.5 && kind5 < 2.5 ? 0.6 : 0.3) + rim * 0.78, 0.0, 0.85));
+  float fleck = hind < 0.5 ? smoothstep(0.07, 0.03, length(vUV - vec2(0.42, 0.62) * 0.98)) + smoothstep(0.05, 0.02, length(vUV - vec2(0.26, 0.74))) : 0.0;
+  c = mix(c, vec3(0.99, 0.99, 1.0), clamp(fleck, 0.0, 1.0) * 0.9);
+  // the lilac's eye
+  float ocel = hind > 0.5 && kind5 > 0.5 && kind5 < 1.5 ? length(vUV - vec2(0.42, -0.42)) : 9.0;
+  c = mix(c, vec3(0.12, 0.08, 0.2), smoothstep(0.1, 0.075, ocel));
+  c = mix(c, vec3(1.0, 0.82, 0.4), smoothstep(0.055, 0.035, ocel));
   vec2 bq = vec2(vUV.x / 0.06, (vUV.y + 0.05) / 0.46);
   float body = smoothstep(1.0, 0.55 - sf, length(bq));
   c = mix(c, vec3(0.3, 0.33, 0.43), body);
@@ -770,6 +923,8 @@ const sstep = (a: number, b: number, x: number) => {
 const bandOf = (d: number) => Math.min(BANDS - 1, Math.max(0, Math.floor((Math.log(Math.max(d, NEAR) / NEAR) / Math.log(FAR / NEAR)) * BANDS)));
 
 const STRIDE = 20;
+// a part carries four more numbers than a blade: its petal number (-1 for none), its flower, colour, spare
+const PSTRIDE = 24;
 // kinds, as the shader reads them
 const BLADE = 0;
 const STEM = 1;
@@ -791,7 +946,12 @@ type Hero = { sx: number; foot: number; top: number; d: number; hx: number; tall
     top (up, and toward the eye), and where that is on the screen when the air is still */
 type Perch = { x: number; d: number; h: number; lx: number; lz: number; stiff: number; seed: number; lift: number; fwd: number; hero: number; sx: number; sy: number; sd: number };
 
+/** a flower whose petals a click can knock loose: its petals by whorl, outermost first, and its head on the screen */
+type Pluck = { rows: number[][]; all: number; sx: number; sy: number; r: number; d: number; clicks: number };
+
 type Field = {
+  plucks: Pluck[];
+  petals: number;
   blades: Float32Array;
   parts: Float32Array;
   /** per band, far to near: first blade, blades, first part, parts */
@@ -834,10 +994,10 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     // between the two (a narrow window on a desktop) the flowers are small and low, their heads in the strip
     // of field under the last card
     const foot0 = -0.06 + 0.25 * wide + (sgn > 0 ? 0.025 * wide : 0);
-    const top0 = 0.112 + 0.518 * wide + (sgn > 0 ? -0.035 * wide : 0.006 * (1 - wide));
+    const top0 = 0.112 + 0.47 * wide + (sgn > 0 ? -0.03 * wide : 0.006 * (1 - wide));
     // the tall shape, in pixels as the page is laid out: how far in from the edge the head sits, how far down,
     // and how wide it is (about a sixth of a phone's width)
-    const across = bar ? Math.min(76, Math.max(46, 0.135 * winW)) : sgn < 0 ? 84 : 74;
+    const across = bar ? Math.min(130, Math.max(70, 0.25 * winW)) : sgn < 0 ? 116 : 104;
     const inPx = bar ? Math.min(0.17 * winW, Math.max(34, (winW - 210) / 4)) : sgn < 0 ? Math.min(104, (winW - 472) / 2 - 56) : 74;
     const downPx = bar ? (sgn < 0 ? 118 : 184) : sgn < 0 ? 96 : 160;
     const leanPx = Math.min(inPx - 5, 76);
@@ -876,8 +1036,8 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     // thinner right under the lens, where a blade out of focus covers a great deal of the screen
     if (d < 1.3 && r5 < 0.45) continue;
     const tuft = 0.75 + 0.25 * Math.sin(x * 3.1 + 1.7 * Math.sin(d * 2.3)) * Math.sin(d * 2.7 + 1.3 * Math.sin(x * 2.1 + 1.0));
-    let h = (0.1 + 0.24 * r * r) * tuft;
-    if (r2 < 0.06) h = 0.3 + 0.2 * r;
+    let h = (0.075 + 0.18 * r * r) * tuft;
+    if (r2 < 0.06) h = 0.225 + 0.15 * r;
     // a flower that stands low (on a phone) keeps a little clearing in front of it
     for (const hr of heroes) {
       const hh = CAM_Y + (hr.top - HOR) * 2 * TAN * hr.d;
@@ -894,15 +1054,21 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
   const pk: number[] = [];
   const pb: number[] = [];
   const camDist = (x: number, y: number, d: number) => Math.hypot(x, y - CAM_Y, d);
-  const part = (key: number, band: number, row: number[]) => {
+  // the flower being built: its number among the ones that can lose petals (-1 if it cannot), and its colour
+  let fid = -1;
+  let hue = 0;
+  const plucks: Pluck[] = [];
+  let petals = 0;
+  const part = (key: number, band: number, row: number[], id = -1) => {
     for (let i = 0; i < STRIDE; i++) pt.push(row[i]);
+    pt.push(id, fid, hue, 0);
     pk.push(key);
     pb.push(band);
   };
 
   // plume grasses: tall ones beside the page, short ones through the middle where the cards sit, and none
   // standing in front of a flower (they lean downwind, so the clear space reaches further upwind)
-  const nPlumes = Math.round(84 * Math.sqrt(dens) * Math.max(0.6, span));
+  const nPlumes = Math.round(150 * Math.sqrt(dens) * Math.max(0.6, span));
   let plumes = 0;
   for (let i = 0; i < nPlumes; i++) {
     yield;
@@ -928,22 +1094,28 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
   }
 
   // bend: for a tall flower, the lean (x, d) and stiffness it takes instead of its own, and how much of them (k)
-  type Bloom = { tiny: boolean; x: number; d: number; h: number; len: number; bend?: { x: number; z: number; stiff: number; k: number } };
+  // (lite: one of the field's flowers, built with fewer parts; pluck: its petals can be knocked loose; hue: its colour)
+  type Bloom = { tiny: boolean; x: number; d: number; h: number; len: number; bush?: boolean; rows?: number; lite?: boolean; stamens?: number; pluck?: boolean; bed?: boolean; hue?: number; bend?: { x: number; z: number; stiff: number; k: number } };
   const flower = (f: Bloom) => {
     const { tiny, x, d, h, len } = f;
+    hue = f.hue ?? 0;
+    fid = f.pluck ? plucks.length : -1;
+    const rec: Pluck | null = f.pluck ? { rows: [], all: 0, sx: 0, sy: 0, r: 0, d, clicks: 0 } : null;
+    const lite = !!f.lite;
     const k = f.bend ? f.bend.k : 0;
     const seed = rand();
     const band = bandOf(d);
     const tintV = rand();
     // the two flowers look out at the reader, turned a little toward the page between them
-    const fa = Math.atan2(-d, -x) + (tiny ? (rand() - 0.5) * 2.4 : (x < 0 ? -0.4 : 0.4) + (rand() - 0.5) * 0.2);
+    const fa = Math.atan2(-d, -x) + (tiny ? (rand() - 0.5) * 2.4 : f.bed ? (rand() - 0.5) * 1.5 : (x < 0 ? -0.4 : 0.4) + (rand() - 0.5) * 0.2);
     // each of the two flowers arches a little away from the page, and looks back toward it
     const la = tiny ? rand() * Math.PI * 2 : (x < 0 ? Math.PI : 0) + (rand() - 0.5) * 1.0;
     const lm = tiny ? 0.05 + 0.3 * rand() : 0.1 + 0.06 * rand();
     const lx = f.bend ? mix(Math.cos(la) * lm, f.bend.x, k) : Math.cos(la) * lm;
     const lz = f.bend ? mix(Math.sin(la) * lm, f.bend.z, k) : Math.sin(la) * lm;
     const stiff = tiny ? 0.5 + 0.3 * rand() : f.bend ? mix(0.36, f.bend.stiff, k) : 0.36;
-    const tilt = tiny ? 0.4 + 0.8 * rand() : 1.05 + 0.15 * rand();
+    // (the two flowers turned three quarters to the reader, so the cup and its heart show)
+    const tilt = tiny ? 0.4 + 0.8 * rand() : f.bed ? 0.5 + 0.5 * rand() : 0.74 + 0.12 * rand();
     const nod = tiny ? -0.1 + 0.3 * rand() : 0.12;
     const A4 = (at: number) => [x, d, h, at];
     const B4 = [lx, lz, stiff, seed];
@@ -987,14 +1159,15 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     const head = frame(1, fa, tilt, nod);
     const headKey = camDist(head.P[0], head.P[1], head.P[2]);
     part(headKey + len * 1.2, band, [...A4(0), ...B4, 0, 0, len * (tiny ? 0.07 : 0.042), 0, 0, 0, STEM, tiny ? 0 : 1, fa, tilt, tintV, nod]);
-    const petal = (phi: number, l: number, w: number, th0: number, k: number, cup: number, cut: number, depth = tintV) => {
-      part(grown(head, phi, l, th0, k), band, [...A4(1), ...B4, phi, l, w, th0, k, cup, PETAL, cut, fa, tilt, depth, nod]);
+    const petal = (phi: number, l: number, w: number, th0: number, k: number, cup: number, cut: number, depth = tintV, id = -1) => {
+      part(grown(head, phi, l, th0, k), band, [...A4(1), ...B4, phi, l, w, th0, k, cup, PETAL, cut, fa, tilt, depth, nod], id);
     };
     const p0 = rand() * 6.283;
     const fwd = len * 0.9;
     const centreKey = camDist(head.P[0] + head.A[0] * fwd, head.P[1] + head.A[1] * fwd, head.P[2] + head.A[2] * fwd);
 
     if (tiny) {
+      fid = -1;
       const n = d > 8 ? 5 : 6;
       const open = 0.95 + 0.4 * rand();
       for (let i = 0; i < n; i++) petal(p0 + (i / n) * 6.283, len * (0.9 + 0.2 * rand()), len * 0.31, open, 0.3 + 0.3 * rand(), 0.3, TINY);
@@ -1002,19 +1175,42 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
       return { lx, lz, stiff, seed, A: head.A };
     }
 
-    // three slender leaves on the stem, and a bud on the far side of it
-    const leaf = (t: number, face: number, l: number, w: number, th0: number, k: number) => {
+    // slender leaves on the stem, broad ones in a bush about it, and a bud on the far side
+    // (behind: how much further back to draw it than its middle says, so the bowl stays behind the bloom)
+    const leaf = (t: number, face: number, l: number, w: number, th0: number, k: number, broad = false, behind = 0) => {
       const fr = frame(t, face, 0, 0);
-      part(grown(fr, 0, l, th0, k), band, [...A4(t), ...B4, 0, l, w, th0, k, 0.4, LEAF, 1, face, 0, rand(), 0]);
+      part(grown(fr, 0, l, th0, k) + behind, band, [...A4(t), ...B4, 0, l, w, th0, k, broad ? 0.22 : 0.4, LEAF, broad ? 2 : 1, face, 0, rand(), 0]);
     };
     const out = Math.atan2(-d, -x);
-    leaf(0.42 + 0.06 * rand(), out + 1.2, len * 1.2, len * 0.18, 0.95, 0.7);
+    leaf(0.42 + 0.06 * rand(), out + 1.2, len * 1.2, len * 0.18, 0.95, 0.7, lite);
     // (on a tall stem the upper leaves and the bud sit higher, in the part the cards leave in view)
-    leaf(0.58 + 0.06 * rand() + 0.2 * k, out - 1.5, len * 1.0, len * 0.15, 0.8, 0.9);
-    leaf(0.24, out - 1.1, len * 1.3, len * 0.18, 1.05, 0.6);
-    leaf(0.33 + 0.04 * rand(), out + 2.6, len * 0.95, len * 0.14, 0.9, 0.8);
-    leaf(0.68 + 0.05 * rand() + 0.15 * k, out + 0.4, len * 0.8, len * 0.12, 0.75, 1.0);
-    {
+    leaf(0.58 + 0.06 * rand() + 0.2 * k, out - 1.5, len * 1.0, len * 0.15, 0.8, 0.9, lite);
+    if (!lite) {
+      leaf(0.24, out - 1.1, len * 1.3, len * 0.18, 1.05, 0.6);
+      leaf(0.33 + 0.04 * rand(), out + 2.6, len * 0.95, len * 0.14, 0.9, 0.8);
+      leaf(0.68 + 0.05 * rand() + 0.15 * k, out + 0.4, len * 0.8, len * 0.12, 0.75, 1.0);
+    }
+    if (f.bush) {
+      // the bowl: broad leaves fanned out under the head on every side, the far ones standing up behind it,
+      // so the bloom sits in a cup of green
+      // (none on the near side, where they would cross the face of the bloom)
+      const nb = 11;
+      const toEye = Math.atan2(-d, -x);
+      for (let i = 0; i < nb; i++) {
+        const face = toEye + Math.PI + ((i / (nb - 1)) * 2 - 1) * 2.15 + (rand() - 0.5) * 0.25;
+        const back = Math.max(0, -Math.cos(face - toEye));
+        leaf(0.86 + 0.05 * rand(), face, len * (1.5 + 0.5 * rand()), len * (0.44 + 0.1 * rand()), 1.4 - 0.65 * back + 0.15 * rand(), 0.45 + 0.35 * rand(), true, len * 3);
+      }
+      // and the stem leafy all the way up, so it reads as a branch of a bush rather than a bare thread
+      const ns = 11;
+      for (let i = 0; i < ns; i++) {
+        const t = 0.2 + (0.68 * i) / (ns - 1) + 0.03 * rand();
+        leaf(t, out + (i % 2 ? 1.9 : -1.9) + (rand() - 0.5) * 1.1, len * (0.9 + 0.4 * rand()) * (1.15 - 0.3 * t), len * (0.3 + 0.07 * rand()), 0.85 + 0.4 * rand(), 0.6 + 0.3 * rand(), true, t > 0.7 ? len * 2 : 0);
+      }
+      // a low rosette of leaves round its foot
+      for (let i = 0; i < 8; i++) leaf(0.015 + 0.03 * rand(), p0 + (i / 8) * 6.283 + rand() * 0.4, len * (1.35 + 0.45 * rand()), len * (0.36 + 0.08 * rand()), 1.0 + 0.3 * rand(), 0.6, true);
+    }
+    if (!lite) {
       // the bud: five petals still furled to a point, in a cup of small green sepals
       const t = 0.82 + 0.07 * k;
       const face = out - 1.35;
@@ -1029,32 +1225,56 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
       }
     }
     // sepals under the head, turned back along the stem
-    for (let i = 0; i < 5; i++) {
-      const phi = p0 + (i / 5) * 6.283;
+    const nsep = lite ? 3 : 5;
+    for (let i = 0; i < nsep; i++) {
+      const phi = p0 + (i / nsep) * 6.283;
       part(grown(head, phi, len * 0.36, 1.95, 0.5) + len * 0.4, band, [...A4(1), ...B4, phi, len * 0.36, len * 0.09, 1.95, 0.5, 0.5, LEAF, 1, fa, tilt, rand(), nod]);
     }
     // the bloom, whorl on whorl: the outermost petals broad and thrown right back, then wide open ones, then
     // smaller and more and more cupped, down to a few half-open at the heart
-    const rows: [number, number, number, number, number, number][] = [
-      [11, 1.06, 0.42, 1.36, 0.6, 0.3],
-      [10, 1.0, 0.43, 1.08, 0.56, 0.35],
-      [9, 0.9, 0.42, 0.82, 0.5, 0.4],
-      [8, 0.78, 0.4, 0.6, 0.45, 0.42],
-      [7, 0.65, 0.37, 0.42, 0.39, 0.46],
-      [5, 0.51, 0.33, 0.25, 0.33, 0.54],
-      [3, 0.38, 0.27, 0.12, 0.28, 0.62],
+    const allRows: [number, number, number, number, number, number][] = [
+      [16, 1.12, 0.42, 1.58, 0.5, 0.24],
+      [15, 1.06, 0.43, 1.42, 0.5, 0.26],
+      [14, 0.99, 0.44, 1.24, 0.48, 0.3],
+      [12, 0.9, 0.43, 1.05, 0.46, 0.33],
+      [11, 0.8, 0.41, 0.86, 0.43, 0.37],
+      [10, 0.69, 0.39, 0.67, 0.4, 0.42],
+      [8, 0.57, 0.35, 0.49, 0.36, 0.48],
+      [6, 0.46, 0.31, 0.32, 0.31, 0.55],
+      [4, 0.36, 0.26, 0.17, 0.27, 0.62],
     ];
+    // (a smaller bloom beside a big one is younger: its outer whorls not yet thrown open)
+    const rows = allRows.slice(allRows.length - (f.rows ?? allRows.length));
+    const last = rows.length - 1;
     rows.forEach(([n, l, w, open, curl, cup], row) => {
+      const ids: number[] = [];
       for (let i = 0; i < n; i++) {
-        petal(p0 + row * 0.45 + (i / n) * 6.283 + (rand() - 0.5) * 0.2, len * l * (0.93 + 0.14 * rand()), len * w * (0.94 + 0.12 * rand()), open + (rand() - 0.5) * 0.16, curl + (rand() - 0.5) * 0.18, cup + 0.1 * rand(), BLOOM, Math.min(1, row / 6 + 0.1 * rand()));
+        const id = rec ? petals++ : -1;
+        if (rec) ids.push(id);
+        petal(p0 + row * 0.45 + (i / n) * 6.283 + (rand() - 0.5) * 0.2, len * l * (0.93 + 0.14 * rand()), len * w * (0.94 + 0.12 * rand()), open + (rand() - 0.5) * 0.16, curl + (rand() - 0.5) * 0.18, cup + 0.1 * rand(), BLOOM, Math.min(1, row / Math.max(1, last) + 0.1 * rand()), id);
+      }
+      if (rec) {
+        rec.rows.push(ids);
+        rec.all += ids.length;
       }
     });
-    for (let i = 0; i < 22; i++) {
-      const phi = (i / 22) * 6.283 + rand() * 0.3;
-      const th0 = 0.2 + 0.5 * rand();
-      part(grown(head, phi, len * 0.3, th0, 0.25) - len * 0.25, band, [...A4(1), ...B4, phi, len * (0.24 + 0.1 * rand()), len * 0.022, th0, 0.25, 0, PETAL, STAMEN, fa, tilt, rand(), nod]);
+    if (rec) {
+      // where the head is on the screen, and how far round it a click still lands on it
+      const z = head.P[2] - head.A[2] * len * 0.3;
+      rec.sx = (head.P[0] + head.A[0] * len * 0.3) / (2 * TAN * z);
+      rec.sy = HOR + (head.P[1] + head.A[1] * len * 0.3 - CAM_Y) / (2 * TAN * z);
+      rec.r = (len * 1.15) / (2 * TAN * z);
+      rec.d = z;
+      plucks.push(rec);
     }
-    part(centreKey + len * 0.6, band, [x, d, h, 1, ...B4, 0, len * 0.11, len * 0.05, 0, 0, 0, CENTRE, BLOOM, fa, tilt, tintV, nod]);
+    const ns = f.stamens ?? (lite ? 14 : 46);
+    for (let i = 0; i < ns; i++) {
+      const phi = (i / ns) * 6.283 + rand() * 0.3;
+      const th0 = 0.15 + 0.6 * rand();
+      part(grown(head, phi, len * 0.3, th0, 0.25) - len * 0.25, band, [...A4(1), ...B4, phi, len * (0.26 + 0.13 * rand()), len * (tiny ? 0.022 : 0.026), th0, 0.25, 0, PETAL, STAMEN, fa, tilt, rand(), nod]);
+    }
+    part(centreKey + len * 0.6, band, [x, d, h, 1, ...B4, 0, len * (tiny ? 0.11 : 0.135), len * 0.05, 0, 0, 0, CENTRE, BLOOM, fa, tilt, tintV, nod]);
+    fid = -1;
     return { lx, lz, stiff, seed, A: head.A };
   };
   // where a butterfly would sit on the plant just made
@@ -1071,8 +1291,10 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
   // ---- the two flowers, each with tiny blossoms gathered about its foot
   let blossoms = 0;
   // a head about a tenth of the window's width beside the page; smaller in a phone's corner
-  const lenS = 0.04 + (Math.min(0.086, 0.047 * aspect) - 0.04) * wide;
+  const lenS = 0.06 + (Math.min(0.17, 0.094 * aspect) - 0.06) * wide;
   let bloom = 0.1;
+  // the first big flower, as the measure the garden behind is planted to
+  let garden = { len: 0.1, d: 3, h: 0.9 };
   for (let hi = 0; hi < heroes.length; hi++) {
     yield;
     const hr = heroes[hi];
@@ -1082,10 +1304,12 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     const x = sx * 2 * TAN * d;
     const len = (hi < 2 ? mix(lenS * (sgn > 0 ? 0.94 : 1), shape[hi].len, tall) : shape[hi].len) * 2 * TAN * d;
     // a tall stem arcs in toward the page from the corner, and nods a little toward the reader
-    const made = flower({ tiny: false, x, d, h, len, bend: { x: ((hr.hx - sx) * 2 * TAN * d) / h, z: -0.035, stiff: shape[hi].stiff, k: hr.tall } });
+    const bendX = ((hr.hx - sx) * 2 * TAN * d) / h;
+    const made = flower({ tiny: false, x, d, h, len, bush: hi < 2, pluck: true, bend: { x: bendX, z: -0.035, stiff: shape[hi].stiff, k: hr.tall } });
     hr.hx = perch(made, x, d, h, len * (0.45 + 0.3 * made.A[1]), -len * 0.3 * made.A[2], hi);
     if (hi < 2) bloom = hi ? Math.min(bloom, len) : len;
-    const n = Math.round((hi < 2 ? 92 : 40) * (0.5 + 0.5 * dens));
+    if (hi === 0) garden = { len, d, h };
+    const n = Math.round((hi < 2 ? 48 : 28) * (0.5 + 0.5 * dens));
     for (let i = 0; i < n; i++) {
       if (i % 6 === 5) yield;
       const a = rand() * 6.283;
@@ -1094,14 +1318,47 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
       const bx = x + Math.cos(a) * r * (0.8 + 0.4 * wide);
       const bh = Math.min(0.14 + 0.24 * rand(), h * 0.6);
       const bl = (0.016 + 0.013 * rand()) * (0.7 + 0.3 * wide);
-      const tiny = flower({ tiny: true, x: bx, d: dd, h: bh, len: bl });
-      // the taller blossoms in front of the flower, where the page leaves them in view, are somewhere to settle
-      if ((tall < 0.5 || hi >= 2) && bh > 0.22 && dd < d - 0.1 && dd > 0.62 * d && Math.abs(bx / (2 * TAN * dd)) < edge - 0.04 && perches.length < 28) perch(tiny, bx, dd, bh, bl * 0.35, bl * 0.3, -1);
+      flower({ tiny: true, x: bx, d: dd, h: bh, len: bl });
       blossoms++;
     }
   }
-  // and a thin scatter of them over the rest of the field
-  const loose = Math.round(230 * dens * span);
+  // ---- a garden behind the two, the way a bed of flowers looks from its edge: the same flower in rows going
+  // back, each row smaller to the eye. Eight about seven tenths the size of the big two, then ten at half, then
+  // a row at a tenth to a quarter, then the far rows, a twentieth to a fifth. Near rows are built in full; far
+  // ones, a few pixels across, with fewer parts. Each can lose its petals, and the nearer ones are somewhere a
+  // butterfly can land.
+  const few = tall > 0.5;
+  const gScale = Math.max(0.5, dens);
+  const beds: { n: number; lo: number; hi: number; rows: number; lite: boolean; stamens: number }[] = [
+    { n: few ? 4 : 8, lo: 0.66, hi: 0.74, rows: 8, lite: false, stamens: 22 },
+    { n: few ? 6 : 10, lo: 0.46, hi: 0.54, rows: 7, lite: true, stamens: 14 },
+    { n: few ? 9 : 16, lo: 0.1, hi: 0.25, rows: 6, lite: true, stamens: 12 },
+    { n: few ? 11 : 20, lo: 0.05, hi: 0.2, rows: 5, lite: true, stamens: 8 },
+  ];
+  const hues = [0, 0, 0, 0, 0, 3, 3, 1, 1, 4, 2];
+  const refH = Math.min(garden.h, 0.95);
+  for (const bed of beds) {
+    const n = Math.max(2, Math.round(bed.n * gScale));
+    for (let i = 0; i < n; i++) {
+      if (i % 2 === 1) yield;
+      // how big it looks next to the big two, and so how far back it stands (the far rows end where the
+      // grass does, and are made smaller there instead)
+      // (no two in a row at quite the same depth, spacing or height: a bed, not a fence)
+      const look = bed.lo + (bed.hi - bed.lo) * rand();
+      const d = Math.min(20, (garden.d / look) * (0.84 + 0.32 * rand()));
+      const phys = (look * d) / garden.d;
+      const slot = (i + 0.5 + (rand() - 0.5) * 0.95) / n;
+      const sx = (slot * 2 - 1) * (edge + 0.04);
+      const len = garden.len * phys;
+      const h = Math.max(0.26, refH * Math.min(1, phys) * (0.55 + 0.38 * rand()));
+      const x = sx * 2 * TAN * d;
+      const made = flower({ tiny: false, x, d, h, len, rows: bed.rows, lite: bed.lite, stamens: bed.stamens, pluck: true, bed: true, hue: hues[Math.floor(rand() * hues.length)] });
+      if (d < 14 && perches.length < 64) perch(made, x, d, h, len * 0.45, -len * 0.25 * made.A[2], -2);
+    }
+  }
+  yield;
+  // and a thin scatter of blossoms over the rest of the field
+  const loose = Math.round(110 * dens * span);
   for (let i = 0; i < loose; i++) {
     if (i % 6 === 5) yield;
     const d = 1 / (1 / 1.4 + (1 / 14 - 1 / 1.4) * Math.pow(rand(), 0.8));
@@ -1117,7 +1374,7 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
   const pOrder = Array.from({ length: pk.length }, (_, i) => i).sort((a, b) => pb[b] - pb[a] || pk[b] - pk[a]);
   yield;
   const blades = new Float32Array(bOrder.length * STRIDE);
-  const parts = new Float32Array(pOrder.length * STRIDE);
+  const parts = new Float32Array(pOrder.length * PSTRIDE);
   const bands = new Int32Array(BANDS * 4);
   let cur = BANDS;
   for (let i = 0; i < bOrder.length; i++) {
@@ -1138,8 +1395,8 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
   cur = BANDS;
   for (let i = 0; i < pOrder.length; i++) {
     if (i % 2000 === 1999) yield;
-    const o = pOrder[i] * STRIDE;
-    for (let k = 0; k < STRIDE; k++) parts[i * STRIDE + k] = pt[o + k];
+    const o = pOrder[i] * PSTRIDE;
+    for (let k = 0; k < PSTRIDE; k++) parts[i * PSTRIDE + k] = pt[o + k];
     const b = pb[pOrder[i]];
     while (cur > b) {
       cur--;
@@ -1151,7 +1408,7 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     cur--;
     bands[(BANDS - 1 - cur) * 4 + 2] = pOrder.length;
   }
-  return { blades, parts, bands, heroes, perches, bloom, plumes, blossoms };
+  return { blades, parts, bands, heroes, perches, bloom, plumes, blossoms, plucks, petals };
 }
 
 // ---------------------------------------------------------------- building and drawing
@@ -1171,6 +1428,20 @@ const PATCH = (() => {
   }
   return new Float32Array(v);
 })();
+// the same patch, coarser, for parts so far off that they are a few pixels across
+const PATCH_LO = (() => {
+  const us = [-1, -0.5, 0, 0.5, 1];
+  const ts = [0, 0.14, 0.32, 0.52, 0.72, 0.88, 1];
+  const v: number[] = [];
+  for (let c = 0; c < us.length - 1; c++) {
+    if (c > 0) v.push(us[c], ts[0]);
+    for (let r = 0; r < ts.length; r++) v.push(us[c], ts[r], us[c + 1], ts[r]);
+    if (c < us.length - 2) v.push(us[c + 1], ts[ts.length - 1]);
+  }
+  return new Float32Array(v);
+})();
+// bands from here back (about 7.5 m and beyond) use it
+const LO_BAND = 9;
 const QUAD = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
 
 const FLAKES = 620;
@@ -1201,7 +1472,8 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
   yield;
 
   // one mesh and one buffer of instances each for the grass and for the flowers' parts
-  const mesh = (shape: Float32Array) => {
+  const mesh = (shape: Float32Array, stride = STRIDE) => {
+    const attrs = stride / 4;
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -1210,16 +1482,42 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const buf = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < attrs; i++) {
       gl.enableVertexAttribArray(1 + i);
-      gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, STRIDE * 4, i * 16);
+      gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, stride * 4, i * 16);
       gl.vertexAttribDivisor(1 + i, 1);
     }
     gl.bindVertexArray(null);
-    return { vao, buf, verts: shape.length / 2 };
+    return { vao, buf, verts: shape.length / 2, stride, attrs };
   };
   const bladeMesh = mesh(RIBBON);
-  const partMesh = mesh(PATCH);
+  const partMesh = mesh(PATCH, PSTRIDE);
+  // (the coarse patch reads the same instances: its own vertex array, the fine one's buffer of parts)
+  const partLo = { ...mesh(PATCH_LO, PSTRIDE), buf: partMesh.buf };
+  // when each petal was knocked loose, one float a petal, read by the plants' program from texture unit 4
+  const fallTex = gl.createTexture();
+  let fallAt = new Float32Array(0);
+  const fallW = 256;
+  const makeFall = (n: number) => {
+    fallAt = new Float32Array(Math.max(1, Math.ceil(n / fallW)) * fallW);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, fallTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, fallW, fallAt.length / fallW, 0, gl.RED, gl.FLOAT, fallAt);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE0);
+  };
+  const setFall = (id: number, t: number) => {
+    fallAt[id] = t;
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, fallTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, id % fallW, Math.floor(id / fallW), 1, 1, gl.RED, gl.FLOAT, fallAt, id);
+    gl.activeTexture(gl.TEXTURE0);
+  };
+  void fallW;
   let field: Field | null = null;
   let hatch: (f: Field) => void = () => {};
   let builtFor = 0;
@@ -1232,6 +1530,7 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     gl.bufferData(gl.ARRAY_BUFFER, f.blades, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, partMesh.buf);
     gl.bufferData(gl.ARRAY_BUFFER, f.parts, gl.STATIC_DRAW);
+    makeFall(f.petals);
     field = f;
     builtFor = aspect;
     hatch(f);
@@ -1244,7 +1543,9 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
   const nFlakes = Math.round(FLAKES * (0.45 + 0.55 * dens));
   const fl = Array.from({ length: nFlakes }, () => {
     const d = 0.55 * Math.pow(45, Math.pow(rand(), 0.75));
-    return { x: (rand() * 2 - 1) * 1.4, y: rand() * 1.2 - 0.1, d, vx: 0, vy: 0, r: 0.0055 + 0.006 * rand(), ph: rand() * 6.283, sp: 0.75 + 0.5 * rand() };
+    // (most flakes small, a few big soft clumps; each turns as it falls, at its own pace)
+    const clump = rand() < 0.07;
+    return { x: (rand() * 2 - 1) * 1.4, y: rand() * 1.2 - 0.1, d, vx: 0, vy: 0, r: clump ? 0.009 + 0.005 * rand() : 0.0038 + 0.0068 * Math.pow(rand(), 1.6), ph: rand() * 6.283, sp: 0.75 + 0.5 * rand(), spin: (rand() - 0.5) * 3.2, seed: rand() };
   }).sort((a, b) => b.d - a.d);
   const nFar = fl.findIndex((f) => f.d < 3);
   type Loose = { x: number; y: number; vx: number; vy: number; a: number; va: number; f: number; r: number; life: number; petal: number };
@@ -1275,6 +1576,7 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
   let slot = 1;
   const last = { x: 0, y: 0, t: 0, ok: false, dx: 0, dy: 0 };
   let gust = 0;
+  let hover = 0;
   // one over the distance in focus, and where the light sits between ice (0), pearl (0.5) and dawn (1)
   let focus = 1 / 3;
   let tone = 0.5;
@@ -1285,8 +1587,10 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     slot = slot + 1 >= TRAIL ? 1 : slot + 1;
   };
 
+  let now = 0;
   const frame = (ctx: FrameContext) => {
     const dt = ctx.dt;
+    now = ctx.time;
     for (let i = 1; i < TRAIL; i++) {
       trailP[i * 4 + 3] += dt;
       if (trailP[i * 4 + 3] > 3.4) trailV[i * 4 + 2] = 0;
@@ -1299,7 +1603,7 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
           last.dx = (p.x - last.x) / moved;
           last.dy = (p.y - last.y) / moved;
           if (p.push > 0.04) {
-            const k = Math.min(1.4, p.push * 1.9);
+            const k = Math.min(0.9, p.push * 1.25);
             emit(p.x, p.y, 0.1, last.dx * k, last.dy * k, 1);
           }
         }
@@ -1309,7 +1613,8 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
         last.ok = true;
       }
       trailP.set([p.x, p.y, 0.075, 0], 0);
-      trailV.set([0, 0, 0.3 * Math.min(1, p.push * 3), 0], 0);
+      hover += (Math.min(1, p.push * 3) - hover) * (1 - Math.exp(-dt * 2.5));
+      trailV.set([0, 0, 0.25 * hover, 0], 0);
     } else {
       trailV[2] = 0;
       last.ok = false;
@@ -1331,11 +1636,11 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     let wantF = rest;
     let wantT = 0.5 + 0.4 * Math.sin(ctx.time * 0.06);
     if (p.here) {
-      wantF = p.y < 0.42 ? 1 / 1.4 + (rest - 1 / 1.4) * sstep(0.02, 0.42, p.y) : rest + (1 / 18 - rest) * sstep(0.42, 0.9, p.y);
+      wantF = rest + ((p.y < 0.42 ? 1 / 1.4 + (rest - 1 / 1.4) * sstep(0.02, 0.42, p.y) : rest + (1 / 18 - rest) * sstep(0.42, 0.9, p.y)) - rest) * 0.3;
       const asp = ctx.width / Math.max(1, ctx.height);
       wantT = clamp01((p.x - ctx.view) / asp + 0.5);
     }
-    focus += (wantF - focus) * (1 - Math.exp(-dt * 2.4));
+    focus += (wantF - focus) * (1 - Math.exp(-dt * 1.3));
     tone += (wantT - tone) * (1 - Math.exp(-dt * 0.9));
     // the light drifts with the pointer's travel: ice blue at the left, pearl in the middle, a faint lavender
     // dawn at the right. It rides on the time of day, so every pass takes it.
@@ -1358,13 +1663,14 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     const p = ctx.pointer;
     const half = ctx.width / Math.max(1, ctx.height) / 2 + 0.08;
     const px = 1 / Math.max(1, ctx.height);
-    const blow = 0.1 + 0.07 * Math.sin(t * 0.23) + 0.05 * Math.sin(t * 0.61 + 1.3) + gust * 0.25;
+    const blow = 0.1 + 0.07 * Math.sin(t * 0.23) + 0.05 * Math.sin(t * 0.61 + 1.3) + gust * 0.12;
     let n = 0;
     for (let i = 0; i < fl.length; i++) {
       const f = fl[i];
       const k = 1 / (2 * TAN * Math.pow(f.d, 0.85));
-      const wantX = (blow + 0.05 * Math.sin(t * 0.9 * f.sp + f.ph)) * k;
-      const wantY = -(0.2 + 0.05 * Math.sin(t * 0.7 + f.ph * 1.7)) * f.sp * k;
+      // drifting on the wind, side to side as it sinks, a big clump a touch quicker
+      const wantX = (blow + 0.05 * Math.sin(t * 0.9 * f.sp + f.ph) + 0.03 * Math.sin(t * 1.9 * f.sp + f.ph * 3.0)) * k;
+      const wantY = -(0.18 + 0.05 * Math.sin(t * 0.7 + f.ph * 1.7) + f.r * 4.0) * f.sp * k;
       f.vx += (wantX - f.vx) * Math.min(1, dt * 1.6);
       f.vy += (wantY - f.vy) * Math.min(1, dt * 1.6);
       if (p.here && p.push > 0.03) {
@@ -1404,10 +1710,10 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
       flakeData[o + 1] = f.y;
       flakeData[o + 2] = r;
       flakeData[o + 3] = Math.min(1, a);
-      flakeData[o + 4] = Math.atan2(f.vy, f.vx);
-      flakeData[o + 5] = 0.85;
+      flakeData[o + 4] = f.ph + t * f.spin;
+      flakeData[o + 5] = 0.7 + 0.3 * Math.abs(Math.sin(t * f.spin * 0.6 + f.ph));
       flakeData[o + 6] = near;
-      flakeData[o + 7] = 0;
+      flakeData[o + 7] = f.seed;
       n++;
     }
     // sparks of light drifting up about each flower's foot, each winking in its own time
@@ -1456,24 +1762,56 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
       flakeData[o + 2] = l.r;
       flakeData[o + 3] = Math.min(1, l.life * 3) * (l.petal ? 0.95 : 0.9);
       flakeData[o + 4] = l.a;
-      flakeData[o + 5] = l.petal ? 0.25 + 0.5 * Math.abs(Math.cos(l.f)) : 1;
+      flakeData[o + 5] = 1;
       flakeData[o + 6] = 0;
-      flakeData[o + 7] = l.petal;
+      flakeData[o + 7] = 0.5;
       n++;
     }
     return n;
   };
 
+  // a petal is free to fall if it never has, or if the one that grew back in its place has opened
+  const free = (id: number) => fallAt[id] === 0 || now - fallAt[id] > 128;
   const press = (x: number, y: number) => {
-    // a sharp puff that rocks every plant near it, and a small flurry
-    emit(x, y, 0.17, 0, 0.35, 1.7);
-    for (let i = 0; i < 26 && loose.length < LOOSE; i++) {
+    // the flower under the click, the nearest if heads overlap, loses a few petals: the outer whorls first,
+    // so about thirty clicks leave only its heart of stamens and seed
+    const f = field;
+    let hit = -1;
+    let best = 1e9;
+    if (f) {
+      for (let i = 0; i < f.plucks.length; i++) {
+        const q = f.plucks[i];
+        if (Math.hypot(x - q.sx, y - q.sy) < q.r * 1.1 && q.d < best) {
+          best = q.d;
+          hit = i;
+        }
+      }
+    }
+    if (f && hit >= 0) {
+      const q = f.plucks[hit];
+      let left = 0;
+      for (const r of q.rows) for (const id of r) if (free(id)) left++;
+      // (a head that has grown back whole starts counting again)
+      if (left === q.all) q.clicks = 0;
+      q.clicks++;
+      // an even share of what is left each click, and on the eighth all the rest, outer whorls first, a
+      // shower of them a few hundredths of a second apart
+      const n = q.clicks >= 8 ? left : Math.ceil(left / (9 - q.clicks));
+      for (let k = 0; k < n; k++) {
+        const row = q.rows.find((r) => r.some(free));
+        if (!row) break;
+        const ids = row.filter(free);
+        setFall(ids[Math.floor(rand() * ids.length)], now + 0.001 + k * Math.min(0.05, 0.6 / n));
+      }
+    }
+    // a soft nod for what was touched, and a breath of powder snow shaken off it
+    emit(x, y, 0.1, 0, 0.18, hit >= 0 ? 0.35 : 0.5);
+    for (let i = 0; i < 7 && loose.length < LOOSE; i++) {
       const a = rand() * 6.283;
-      const s = 0.08 + 0.3 * rand();
-      const petal = i % 3 === 0 ? 0 : 1;
+      const sp = 0.04 + 0.1 * rand();
       loose.push({
-        x: x + Math.cos(a) * 0.02, y: y + Math.sin(a) * 0.02, vx: Math.cos(a) * s, vy: Math.sin(a) * s + 0.12, a: rand() * 6.283, va: (rand() - 0.5) * 6,
-        f: rand() * 6.283, r: petal ? 0.006 + 0.007 * rand() : 0.003 + 0.004 * rand(), life: 0.6 + 0.4 * rand(), petal,
+        x: x + Math.cos(a) * 0.012, y: y + Math.sin(a) * 0.012, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp + 0.05, a: rand() * 6.283, va: (rand() - 0.5) * 3,
+        f: rand() * 6.283, r: 0.0025 + 0.003 * rand(), life: 0.5 + 0.4 * rand(), petal: 0,
       });
     }
   };
@@ -1486,7 +1824,7 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     /** 0 in the air, 1 coming in to land, 2 at rest */
     mode: number; t: number; age: number; wx: number; wy: number; wd: number; perch: number; held: number; home: number; seed: number; speed: number; route: number[];
   };
-  const nFly = dens >= 0.95 ? 10 : dens >= 0.7 ? 8 : dens >= 0.45 ? 6 : dens >= 0.4 ? 5 : 4;
+  const nFly = dens >= 0.95 ? 14 : dens >= 0.7 ? 11 : dens >= 0.45 ? 8 : dens >= 0.4 ? 6 : 5;
   let flyOk = true;
   let wentDown = false;
   const flies: Fly[] = Array.from({ length: nFly }, (_, i) => ({
@@ -1501,7 +1839,7 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     const v: number[] = [];
     for (const hind of [1, 0]) for (const side of [-1, 1]) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) v.push(a, b, side, hind);
     const each = new Float32Array(FLIES * 4);
-    flies.forEach((b, i) => each.set([0.82 + 0.36 * rand(), b.seed, rand(), 0], i * 4));
+    flies.forEach((b, i) => each.set([0.55 + 1.1 * Math.pow(rand(), 1.4), b.seed, (i + 0.15 + 0.7 * rand()) / flies.length, 0], i * 4));
     gl.bindVertexArray(flyVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
@@ -1552,13 +1890,25 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     const at = down ? b.home + 2 : b.home;
     const hr = hs[at];
     const taken = (i: number) => flies.some((o) => o !== b && o.perch === i);
-    const r = rand();
-    const head = f.perches.findIndex((p) => p.hero === at);
-    if (r < (tall ? 0.42 : 0.3) && head >= 0 && !taken(head)) return land(b, f, head);
-    if (r < 0.6 && !tall) {
-      const i = Math.floor(rand() * f.perches.length);
-      const p = f.perches[i];
-      if (p && p.hero < 0 && p.sx * hr.sx > 0 && !taken(i)) return land(b, f, i);
+    // every trip ends on a flower: one of the two big heads most often, else one of the field's, nearer and
+    // same-side ones likelier. On a phone only those the page leaves in view.
+    const topY = 1 - 300 / Math.max(1, viewport.height);
+    let sum = 0;
+    const wts = f.perches.map((p, i) => {
+      if (taken(i)) return 0;
+      if (tall && p.hero !== 0 && p.hero !== 1 && p.sy < topY) return 0;
+      if (down && p.hero >= 0 && p.hero < 2) return 0;
+      let w = p.hero >= 0 ? 5 : 1.6 / (0.6 + 0.3 * p.sd);
+      if (p.sx * hs[b.home].sx > 0) w *= 1.8;
+      sum += w;
+      return w;
+    });
+    if (sum > 0 && rand() < 0.86) {
+      let r = rand() * sum;
+      for (let i = 0; i < wts.length; i++) {
+        r -= wts[i];
+        if (r <= 0 && wts[i] > 0) return land(b, f, i);
+      }
     }
     b.wd = hr.d * (0.64 + 0.34 * rand());
     if (tall) {
@@ -1701,12 +2051,15 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
   const range = (m: typeof bladeMesh, first: number, count: number) => {
     gl.bindVertexArray(m.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, m.buf);
-    for (let i = 0; i < 5; i++) gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, STRIDE * 4, first * STRIDE * 4 + i * 16);
+    for (let i = 0; i < m.attrs; i++) gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, m.stride * 4, first * m.stride * 4 + i * 16);
+    // (a blade has no sixth attribute: it reads as "no petal")
+    if (m.attrs < 6) gl.vertexAttrib4f(6, -1, -1, 0, 0);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, m.verts, count);
   };
   const flakes = (ctx: FrameContext, first: number, count: number) => {
     if (count <= 0) return;
     gl.useProgram(flakeP.prog);
+    gl.uniform1f(flakeP.u("uTime"), ctx.time);
     gl.uniform1f(flakeP.u("uView"), ctx.view);
     gl.uniform1f(flakeP.u("uAsp"), ctx.width / Math.max(1, ctx.height));
     gl.uniform3fv(flakeP.u("uMul"), ctx.grade.mul);
@@ -1771,10 +2124,14 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     gl.uniform4fv(plantP.u("uTrailP"), trailP);
     gl.uniform4fv(plantP.u("uTrailV"), trailV);
     gl.uniform4fv(plantP.u("uTrailBox"), trailBox);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, fallTex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(plantP.u("uFall"), 4);
     for (let b = 0; b < BANDS; b++) {
       const o = b * 4;
       if (f.bands[o + 1] > 0) range(bladeMesh, f.bands[o], f.bands[o + 1]);
-      if (f.bands[o + 3] > 0) range(partMesh, f.bands[o + 2], f.bands[o + 3]);
+      if (f.bands[o + 3] > 0) range(BANDS - 1 - b >= LO_BAND ? partLo : partMesh, f.bands[o + 2], f.bands[o + 3]);
     }
 
     // the butterflies, over the plants and under the nearest snow
@@ -1787,7 +2144,7 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
       gl.uniform1f(flyP.u("uGust"), gust);
       gl.uniform1f(flyP.u("uFocus"), focus);
       gl.uniform1f(flyP.u("uDusk"), dusk);
-      gl.uniform1f(flyP.u("uWing"), Math.min(0.05, Math.max(0.02, 0.25 * f.bloom)));
+      gl.uniform1f(flyP.u("uWing"), Math.min(0.08, Math.max(0.022, 0.2 * f.bloom)));
       gl.uniform2f(flyP.u("uRes"), ctx.width, ctx.height);
       gl.uniform1i(flyP.u("uNoise"), 0);
       gl.uniform3fv(flyP.u("uMul"), ctx.grade.mul);
