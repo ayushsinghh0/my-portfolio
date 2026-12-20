@@ -6,7 +6,6 @@ import { useHydratedReducedMotion } from "@/components/ui/use-hydrated-reduced-m
 
 const easeOut = [0.22, 1, 0.36, 1] as const;
 const rotatingRoles = ["Software Engineer", "Full Stack Engineer", "Backend Developer"] as const;
-const headingText = "Ayush Raj";
 
 type HeroSectionProps = {
   chatMode?: boolean;
@@ -39,25 +38,17 @@ export function HeroSection({ chatMode = false }: HeroSectionProps) {
   const roleTransitionDuration = reduceMotion ? 0.25 : 0.45;
 
   return (
-    <section id="hero" className={chatMode ? "pt-7 md:pt-9" : "pt-5 md:pt-7"}>
+    <section id="hero" className={chatMode ? "pt-7 md:pt-9" : "pt-3 md:pt-4"}>
       <div className="mx-auto w-fit max-w-5xl text-center">
         <motion.h1
           initial={false}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 1.3, ease: easeOut }}
-          className="font-display whitespace-pre-wrap text-[clamp(2.6rem,5.4vw,4.1rem)] leading-[0.95]"
+          className="signature"
           style={{ y: reduceMotion ? 0 : headingDepth }}
         >
-          <span className="inline-flex flex-wrap justify-center">
-            {Array.from(headingText).map((char, index) => (
-              <span
-                key={`hero-char-${char}-${index}`}
-                className={char === " " ? "hero-char mx-[0.08em]" : "hero-char"}
-                style={{ animationDelay: `${0.1 + index * 0.06}s` }}
-              >
-                {char === " " ? "\u00A0" : char}
-              </span>
-            ))}
+          <span className="signature-ink">
+            <em>Ayush</em> Raj
           </span>
         </motion.h1>
 

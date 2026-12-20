@@ -30,7 +30,7 @@ export function PageTitle({ subtitle = "Backend Engineer" }: PageTitleProps) {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        className="font-display text-[clamp(2.6rem,5.4vw,4.1rem)] leading-[0.95] text-[var(--foreground)]"
+        className="signature text-[var(--foreground)]"
         style={{ y: reduceMotion ? 0 : headingDepth }}
       >
         <CinematicRevealText className="inline-block" duration={1}>

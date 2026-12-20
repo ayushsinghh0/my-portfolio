@@ -32,7 +32,7 @@ export function AboutSection() {
   });
 
   return (
-    <section id="about" ref={sectionRef} className="pt-10 md:pt-14">
+    <section id="about" ref={sectionRef} className="pt-8 md:pt-10">
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -119,21 +119,19 @@ export function AboutSection() {
               delay: 0.12,
               ease: [0.22, 1, 0.36, 1],
             }}
-            className="mt-3.5 list-disc space-y-1.5 pl-6 text-[clamp(0.96rem,0.95vw,1.1rem)] leading-[1.5] tracking-[-0.004em] text-[var(--foreground)]"
+            className="about-list mt-3 text-[0.95rem] leading-[1.5]"
           >
             <li>
-              <span className="text-[var(--foreground)]">Location:</span> Noida,
-              Uttar Pradesh, India
+              <span>Location</span>
+              <span>Noida, Uttar Pradesh, India</span>
             </li>
             <li>
-              <span className="text-[var(--foreground)]">Education:</span>{" "}
-              B.Tech Computer Science - Jaypee Institute of Information
-              Technology (2022-2026)
+              <span>Education</span>
+              <span>B.Tech Computer Science, Jaypee Institute of Information Technology (2022-2026)</span>
             </li>
             <li>
-              <span className="text-[var(--foreground)]">Core Focus:</span>{" "}
-              Backend engineering, microservices, system design, and full stack
-              delivery
+              <span>Core focus</span>
+              <span>Backend engineering, microservices, system design, and full stack delivery</span>
             </li>
           </motion.ul>
         </div>
@@ -157,14 +155,16 @@ export function AboutSection() {
               delay: 0.12,
               ease: [0.22, 1, 0.36, 1],
             }}
-            className="mt-3.5 list-disc space-y-1.5 pl-6 text-[clamp(0.96rem,0.95vw,1.1rem)] leading-[1.5] tracking-[-0.004em] text-[var(--foreground)]"
+            className="about-list mt-3 text-[0.95rem] leading-[1.5]"
           >
             {skillGroups.map((group) => (
               <li key={group.title}>
-                <span className="font-semibold text-[var(--foreground)]">
-                  {group.title}:
-                </span>{" "}
-                {group.skills.join(", ")}
+                <span>{group.title}</span>
+                <span className="about-chips">
+                  {group.skills.map((skill) => (
+                    <span key={skill}>{skill}</span>
+                  ))}
+                </span>
               </li>
             ))}
           </motion.ul>
@@ -189,10 +189,10 @@ export function AboutSection() {
               delay: 0.12,
               ease: [0.22, 1, 0.36, 1],
             }}
-            className="mt-3.5 list-disc space-y-1.5 pl-6 text-[clamp(0.96rem,0.95vw,1.1rem)] leading-[1.5] tracking-[-0.004em] text-[var(--foreground)]"
+            className="about-list mt-3 text-[0.95rem] leading-[1.5]"
           >
             {achievements.map((item) => (
-              <li key={item}>{item}</li>
+              <li key={item} className="!grid-cols-1">{item}</li>
             ))}
           </motion.ul>
         </div>

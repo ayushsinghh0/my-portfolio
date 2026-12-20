@@ -17,6 +17,22 @@ const links = [
 ];
 
 export function HomeIntro() {
+  return (
+    <section className="intro mx-auto mt-2.5 w-full max-w-3xl px-1 text-center">
+      <p className="intro-lead">
+        I build <span className="intro-strong">backend systems</span> that stay fast under load, and{" "}
+        <span className="intro-hand">ship them.</span>
+      </p>
+      <span className="intro-status mt-2.5">
+        <span className="intro-dot" aria-hidden />
+        Available for work
+      </span>
+    </section>
+  );
+}
+
+/** Social links, résumé and copy-email. Lives on the About page. */
+export function ProfileLinks() {
   const [copied, setCopied] = useState(false);
 
   const copyEmail = useCallback(async () => {
@@ -41,41 +57,32 @@ export function HomeIntro() {
   }, [copyEmail]);
 
   return (
-    <section className="intro mx-auto mt-6 w-full max-w-3xl px-1 text-center sm:mt-8">
-      <p className="intro-lead">
-        I build <span className="intro-strong">backend systems</span> that stay fast under load, and{" "}
-        <span className="intro-hand">ship them.</span>
-      </p>
-
-      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-        <div className="intro-icons">
-          {links.map((link) => (
-            <a
-              key={link.label}
-              href={link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={link.label}
-              title={link.label}
-              className="intro-icon"
-            >
-              <link.icon aria-hidden />
-            </a>
-          ))}
-          <button type="button" onClick={copyEmail} aria-label="Copy email address" title={profile.email} className="intro-icon">
-            <FiMail aria-hidden />
-          </button>
-        </div>
-
-        <span className="intro-status">
-          <span className="intro-dot" aria-hidden />
-          Available for work
-        </span>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="intro-icons">
+        {links.map((link) => (
+          <a
+            key={link.label}
+            href={link.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={link.label}
+            title={link.label}
+            className="intro-icon"
+          >
+            <link.icon aria-hidden />
+          </a>
+        ))}
+        <button type="button" onClick={copyEmail} aria-label="Copy email address" title={profile.email} className="intro-icon">
+          <FiMail aria-hidden />
+        </button>
       </div>
-
+      <span className="intro-status">
+        <span className="intro-dot" aria-hidden />
+        Available for work
+      </span>
       <p className="intro-hint" aria-live="polite">
         {copied ? "email copied!" : <>press <kbd>E</kbd> to copy my email</>}
       </p>
-    </section>
+    </div>
   );
 }

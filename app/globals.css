@@ -2307,3 +2307,1127 @@ html:not(.dark) .bento-map-tiles {
 .gpt-bar button[type="button"]:not([aria-label]) {
   min-height: 2.75rem;
 }
+
+/* ---------- butterflies (light theme) ---------- */
+
+.sky-flock {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.dark .sky-flock {
+  display: none;
+}
+
+.bfly {
+  position: absolute;
+  left: -20px;
+  top: -16px;
+  will-change: transform;
+  color: #f59e0b;
+  filter: drop-shadow(0 6px 6px rgba(80, 40, 60, 0.22));
+}
+
+.bfly svg {
+  display: block;
+  overflow: visible;
+}
+
+.bfly-wing {
+  fill: currentColor;
+  stroke: rgba(60, 28, 20, 0.7);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  transform-origin: 20px 16px;
+  animation: bfly-flap 0.26s ease-in-out infinite alternate;
+}
+
+.bfly-body {
+  fill: none;
+  stroke: rgba(50, 26, 20, 0.85);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.bfly-1 { color: #38bdf8; }
+.bfly-2 { color: #fb7185; }
+.bfly-3 { color: #fde68a; }
+.bfly-1 .bfly-wing { animation-duration: 0.31s; }
+.bfly-2 .bfly-wing { animation-duration: 0.22s; }
+
+@keyframes bfly-flap {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0.22); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bfly-wing { animation: none; }
+}
+
+/* ================= round 3: one-screen home, card colours, signature, bulb ================= */
+
+/* ---------- signed name ---------- */
+
+.signature {
+  position: relative;
+  display: inline-block;
+  font-family: var(--font-sign), var(--font-kalam), cursive !important;
+  font-weight: 400 !important;
+  font-size: clamp(4.4rem, 8vw, 6.6rem);
+  line-height: 0.82;
+  letter-spacing: 0 !important;
+  padding: 0.12em 0.18em 0.02em;
+  white-space: nowrap;
+}
+
+.signature-ink {
+  display: inline-block;
+  padding: 0.1em 0.12em 0.16em;
+  margin: -0.1em -0.12em -0.16em;
+  animation: sign-write 1.5s cubic-bezier(0.65, 0, 0.35, 1) 0.15s both;
+}
+
+.signature-line {
+  position: absolute;
+  left: 6%;
+  bottom: -0.02em;
+  width: 88%;
+  height: 0.16em;
+  overflow: visible;
+}
+
+.signature-line path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0.55;
+  stroke-dasharray: 320;
+  stroke-dashoffset: 320;
+  animation: sign-line 0.8s cubic-bezier(0.65, 0, 0.35, 1) 1.45s forwards;
+  vector-effect: non-scaling-stroke;
+}
+
+@keyframes sign-write {
+  from {
+    clip-path: inset(-10% 100% -10% 0);
+  }
+  to {
+    clip-path: inset(-10% -5% -10% 0);
+  }
+}
+
+@keyframes sign-line {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---------- home intro, compact ---------- */
+
+.intro .intro-lead {
+  font-size: clamp(0.98rem, 1.25vw, 1.15rem);
+}
+
+.intro .intro-status {
+  height: 2rem;
+  padding: 0 0.85rem;
+  font-size: 0.8rem;
+}
+
+/* ---------- home grid: every card on one screen ---------- */
+
+.home-grid {
+  --row: 7.25rem;
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas:
+    "about exp"
+    "proj proj"
+    "leet contact"
+    "map map"
+    "graph graph";
+}
+
+.hg-about { grid-area: about; --tint: #a78bfa; --i: 0; }
+.hg-exp { grid-area: exp; --tint: #34d399; --i: 1; }
+.hg-proj { grid-area: proj; --tint: #facc15; --i: 2; }
+.hg-map { grid-area: map; --tint: #fb7185; --i: 3; }
+.hg-leet { grid-area: leet; --tint: #ffa116; --i: 4; }
+.hg-contact { grid-area: contact; --tint: #38bdf8; --i: 5; }
+.hg-graph { grid-area: graph; --tint: #39d353; --i: 6; }
+
+.home-grid > * {
+  min-height: var(--row);
+  min-width: 0;
+}
+
+.home-grid .hg-proj { min-height: 8.5rem; }
+.home-grid .hg-map { min-height: 11.5rem; }
+.home-grid .hg-graph { min-height: 0; }
+
+@media (min-width: 1024px) {
+  .home-grid {
+    --row: clamp(7.5rem, calc((100dvh - 21.5rem) / 3), 10rem);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(3, var(--row));
+    grid-template-areas:
+      "about exp proj proj"
+      "map leet contact contact"
+      "map graph graph graph";
+  }
+
+  .home-grid > *,
+  .home-grid .hg-proj,
+  .home-grid .hg-map {
+    min-height: 0;
+  }
+}
+
+/* cards arrive one after another */
+.home-grid > * {
+  animation: tile-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 0.15s);
+}
+
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+    scale: 0.97;
+  }
+}
+
+/* ---------- every card has its own colour ---------- */
+
+.tile {
+  position: relative;
+  --tint: var(--primary);
+}
+
+.tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 0.75rem;
+  pointer-events: none;
+  background:
+    radial-gradient(15rem circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--tint) 30%, transparent), transparent 72%),
+    linear-gradient(135deg, color-mix(in srgb, var(--tint) 12%, transparent), transparent 60%);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tint) 60%, transparent),
+    0 14px 40px -18px color-mix(in srgb, var(--tint) 70%, transparent);
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile {
+    transition:
+      filter 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      translate 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      scale 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tile:hover {
+    --primary: var(--tint);
+    translate: 0 -4px;
+    scale: 1.015;
+    z-index: 2;
+  }
+
+  .tile:hover::after {
+    opacity: 1;
+  }
+
+  .tile:hover h3 {
+    color: color-mix(in srgb, var(--tint) 55%, var(--foreground));
+  }
+}
+
+.tile h3 {
+  transition: color 0.35s ease;
+}
+
+/* the card icons breathe a little so the page never sits dead still */
+.home-grid .tile h3 ~ *,
+.home-grid .tile svg.size-5 {
+  will-change: auto;
+}
+
+.home-grid .tile a > div:nth-child(2) svg {
+  animation: tile-bob 5.5s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * -0.8s);
+}
+
+@keyframes tile-bob {
+  50% {
+    translate: 0 -3px;
+    rotate: -3deg;
+  }
+}
+
+/* résumé chip inside the contact card */
+.tile-chip {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.25rem;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--foreground) 9%, var(--background));
+  border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    translate 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tile-chip svg {
+  transition: translate 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tile-chip:hover {
+  translate: 0 -2px;
+  border-color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 22%, var(--background));
+}
+
+.tile-chip:hover svg {
+  translate: 2px -2px;
+}
+
+@media (min-width: 1024px) {
+  /* wide, short Projects card: copy on the left, logos run along the right */
+  .hg-proj .logo-strip {
+    inset: 0 0 0 34%;
+    height: auto;
+  }
+
+  /* wide, short Contact card: bubbles sit in the middle, chip on the right */
+  .hg-contact .home-card-layer > div {
+    height: 100%;
+    inset-inline: 30% 22%;
+  }
+
+  .hg-contact .home-card-layer > div > div {
+    width: 100%;
+    margin: 0;
+  }
+}
+
+/* LeetCode tile, now tall enough to show what is behind the number */
+.home-grid .bento-stat,
+.about-grid .bento-stat {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+}
+
+.bento-stat-top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.home-grid .bento-stat-more,
+.about-grid .bento-stat-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  position: relative;
+  z-index: 1;
+}
+
+.bento-stat-more span {
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--foreground) 70%, transparent);
+  border: 1px solid color-mix(in oklab, var(--foreground) 13%, transparent);
+  transition:
+    color 0.3s ease,
+    border-color 0.3s ease;
+}
+
+.bento-stat:hover .bento-stat-more span {
+  color: var(--foreground);
+  border-color: color-mix(in srgb, #ffa116 60%, transparent);
+}
+
+/* contribution graph sized to the row it sits in */
+.home-grid .bento-graph {
+  --cell: clamp(5px, calc((var(--row) - 4.9rem) / 7 - 3px), 11px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.7rem 1rem 0.6rem;
+}
+
+.home-grid .bento-graph-day {
+  width: var(--cell);
+  height: var(--cell);
+}
+
+.home-grid .bento-graph-month {
+  width: var(--cell);
+  height: 0.9rem;
+}
+
+.home-grid .bento-graph-foot {
+  margin-top: 0.45rem;
+}
+
+.home-grid .bento-map-time {
+  font-size: 1.8rem;
+}
+
+@media (max-width: 1023px) {
+  .home-grid .bento-graph {
+    --cell: 10px;
+  }
+}
+
+/* ---------- about page: at a glance ---------- */
+
+.about-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 1.25rem;
+}
+
+.about-grid > * {
+  min-width: 0;
+  animation: tile-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 0.1s);
+}
+
+.about-stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.2rem;
+  min-height: 6.25rem;
+  padding: 0.9rem 1rem;
+}
+
+.about-stat b {
+  font-size: 1.7rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.about-stat b i {
+  font-style: normal;
+  color: var(--tint);
+}
+
+.about-stat span {
+  font-size: 0.8rem;
+  line-height: 1.3;
+  color: color-mix(in oklab, var(--foreground) 55%, transparent);
+}
+
+.about-grid .bento-map {
+  grid-column: 1 / -1;
+  min-height: 12rem;
+  --tint: #fb7185;
+}
+
+.about-grid .bento-graph {
+  grid-column: 1 / -1;
+  --tint: #39d353;
+}
+
+@media (min-width: 768px) {
+  .about-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .about-grid .bento-map {
+    grid-column: span 1;
+    min-height: 12.5rem;
+  }
+
+  .about-grid .bento-graph {
+    grid-column: span 3;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+}
+
+.about-list {
+  display: grid;
+  gap: 0.1rem;
+  list-style: none;
+  padding: 0;
+}
+
+.about-list li {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+  color: color-mix(in oklab, var(--foreground) 78%, transparent);
+}
+
+.about-list li > span:first-child {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--foreground) 48%, transparent) !important;
+}
+
+.about-list.is-plain li {
+  grid-template-columns: 1fr;
+}
+
+.about-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.about-chips span {
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
+  transition:
+    translate 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.3s ease;
+}
+
+.about-chips span:hover {
+  translate: 0 -2px;
+  border-color: color-mix(in oklab, var(--primary) 70%, transparent);
+}
+
+@media (max-width: 520px) {
+  .about-list li {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+}
+
+/* ---------- the light bulb ---------- */
+
+.bulb-toggle {
+  width: 2.75rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bulb-swing {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: 50% 0;
+  animation: bulb-sway 6s ease-in-out infinite;
+}
+
+.bulb-toggle:hover .bulb-swing {
+  animation-duration: 1.6s;
+}
+
+@keyframes bulb-sway {
+  0%,
+  100% {
+    rotate: -2.2deg;
+  }
+  50% {
+    rotate: 2.2deg;
+  }
+}
+
+.bulb-cord {
+  width: 2px;
+  height: 4.75rem;
+  border-radius: 2px;
+  background: linear-gradient(180deg, transparent, color-mix(in oklab, var(--foreground) 55%, transparent) 30%);
+}
+
+.bulb-svg {
+  display: block;
+  overflow: visible;
+  transition: filter 0.5s ease;
+}
+
+.bulb-socket {
+  fill: #6b7280;
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 0.8;
+}
+
+.bulb-thread {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 1;
+}
+
+.bulb-glass {
+  fill: rgba(255, 255, 255, 0.05);
+  stroke: rgba(255, 255, 255, 0.42);
+  stroke-width: 1.2;
+  transition:
+    fill 0.5s ease,
+    stroke 0.5s ease;
+}
+
+.bulb-filament {
+  fill: none;
+  stroke: rgba(255, 190, 90, 0.45);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.5s ease;
+}
+
+.bulb-shine {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.5);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.bulb-halo {
+  position: absolute;
+  left: 50%;
+  bottom: -1.6rem;
+  width: 7rem;
+  height: 7rem;
+  margin-left: -3.5rem;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 205, 90, 0.5), transparent 65%);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+/* off, but hovering lets a little current through */
+.bulb-toggle:hover .bulb-filament {
+  stroke: rgba(255, 200, 100, 0.95);
+}
+
+.bulb-toggle:hover .bulb-halo {
+  opacity: 0.35;
+}
+
+/* on */
+.bulb-toggle[data-on="true"] .bulb-glass {
+  fill: url(#bulb-fill);
+  stroke: rgba(180, 110, 20, 0.7);
+}
+
+.bulb-toggle[data-on="true"] .bulb-filament {
+  stroke: #fff7d6;
+}
+
+.bulb-toggle[data-on="true"] .bulb-svg {
+  filter: drop-shadow(0 0 10px rgba(255, 196, 70, 0.95)) drop-shadow(0 0 28px rgba(255, 170, 40, 0.6));
+}
+
+.bulb-toggle[data-on="true"] .bulb-halo {
+  opacity: 1;
+  animation: bulb-breathe 3.2s ease-in-out infinite;
+}
+
+.bulb-toggle[data-on="true"] .bulb-socket {
+  fill: #57534e;
+}
+
+@keyframes bulb-breathe {
+  50% {
+    scale: 1.12;
+    opacity: 0.8;
+  }
+}
+
+.bulb-hint {
+  position: absolute;
+  right: 115%;
+  bottom: 0.6rem;
+  white-space: nowrap;
+  font-family: var(--font-kalam), cursive;
+  font-size: 0.95rem;
+  color: color-mix(in oklab, var(--foreground) 70%, transparent);
+  opacity: 0;
+  translate: 6px 0;
+  rotate: -4deg;
+  transition:
+    opacity 0.3s ease,
+    translate 0.3s ease;
+  pointer-events: none;
+}
+
+.bulb-toggle:hover .bulb-hint {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signature-ink,
+  .signature-line path,
+  .home-grid > *,
+  .about-grid > *,
+  .bulb-swing,
+  .bulb-halo,
+  .home-grid .tile a > div:nth-child(2) svg {
+    animation: none !important;
+  }
+
+  .signature-line path {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* home: nothing below the fold on desktop */
+@media (min-width: 1024px) {
+  main:has(.home-grid) {
+    padding-bottom: 4.25rem;
+  }
+}
+
+/* phone: keep the two small cards clean and the contact card readable */
+@media (max-width: 639px) {
+  .hg-about .home-card-layer,
+  .hg-exp .home-card-layer,
+  .hg-contact .home-card-layer {
+    display: none;
+  }
+
+  .hg-about .ml-auto,
+  .hg-exp .ml-auto,
+  .hg-contact .ml-auto {
+    display: none;
+  }
+
+  .hg-contact > a > div {
+    justify-content: flex-start;
+    padding-top: 0.9rem;
+  }
+
+  .hg-contact .tile-chip {
+    left: 0.75rem;
+    right: auto;
+  }
+
+  .home-grid .tile h3 {
+    font-size: 0.95rem;
+    line-height: 1.2;
+  }
+}
+
+.gpt-bar textarea {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ================= round 4: branches, desert, neon cards ================= */
+
+/* ---------- dark backdrop: branches ---------- */
+
+.scene-branches {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.35) 0%, #000 72%);
+  mask-image: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.35) 0%, #000 72%);
+}
+
+.scene-branches-glow {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+html:not(.dark) .scene-branches {
+  display: none;
+}
+
+/* ---------- butterflies, redrawn ---------- */
+
+.bfly {
+  left: -28px;
+  top: -22px;
+  --wing: #f08a1c;
+  --wing-2: #ffc45e;
+  filter: drop-shadow(0 8px 6px rgba(70, 36, 10, 0.28));
+}
+
+.bfly-1 { --wing: #2f7fe0; --wing-2: #8fd3ff; }
+.bfly-2 { --wing: #d9466f; --wing-2: #ffb1c8; }
+.bfly-3 { --wing: #e7b521; --wing-2: #fff2a8; }
+
+.bfly-wing {
+  fill: none;
+  stroke: none;
+  transform-origin: 28px 22px;
+  animation: bfly-flap 0.3s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+
+.bfly-fore,
+.bfly-hind {
+  stroke: #1d120c;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.bfly-fore { fill: var(--wing); }
+.bfly-hind { fill: var(--wing-2); }
+
+.bfly-vein {
+  fill: none;
+  stroke: rgba(29, 18, 12, 0.7);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+}
+
+.bfly-spot {
+  fill: none;
+  stroke: #fff8ea;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.bfly-body {
+  stroke: #1d120c;
+  stroke-width: 3;
+}
+
+.bfly-feeler {
+  fill: none;
+  stroke: #1d120c;
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+
+@keyframes bfly-flap {
+  from { transform: scaleX(1) skewY(0deg); }
+  to { transform: scaleX(0.16) skewY(-8deg); }
+}
+
+/* ---------- the name ---------- */
+
+.signature {
+  font-family: var(--font-sign), Georgia, serif !important;
+  font-size: clamp(3.3rem, 6.2vw, 5rem);
+  line-height: 0.95;
+  letter-spacing: -0.035em !important;
+  padding: 0.04em 0.1em 0.06em;
+  font-style: italic;
+  background: linear-gradient(180deg, var(--foreground) 30%, color-mix(in oklab, var(--foreground) 52%, transparent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.signature-ink {
+  font-style: normal;
+}
+
+.signature-ink em {
+  font-style: italic;
+  padding-right: 0.04em;
+}
+
+.signature .cinematic-text-root {
+  -webkit-text-fill-color: currentColor;
+}
+
+/* ---------- home grid: narrower wide cards ---------- */
+
+.hg-about .home-card-layer,
+.hg-exp .home-card-layer {
+  display: none;
+}
+
+.hg-proj .project-strip-track > div {
+  width: 3rem;
+  height: 3rem;
+}
+
+.hg-proj .project-strip-track img {
+  width: 4.25rem;
+  height: 4.25rem;
+  margin-block: -0.6rem;
+}
+
+@media (min-width: 1024px) {
+  .home-grid {
+    --row: clamp(7.5rem, calc((100dvh - 21.8rem) / 3), 10rem);
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    grid-template-areas:
+      "about about about exp exp exp proj proj proj proj"
+      "map map map map leet leet contact contact contact contact"
+      "map map map map graph graph graph graph graph graph";
+  }
+
+  .hg-proj > a > div:last-of-type > div,
+  .hg-proj h3 + * {
+    max-width: 46%;
+  }
+}
+
+/* ---------- cards: each one its own neon ---------- */
+
+.tile {
+  --tint: initial;
+}
+
+.hg-about { --tint: #a78bfa; }
+.hg-exp { --tint: #34d399; }
+.hg-proj { --tint: #facc15; }
+.hg-map { --tint: #fb7185; }
+.hg-leet { --tint: #ffa116; }
+.hg-contact { --tint: #38bdf8; }
+.hg-graph { --tint: #39d353; }
+
+@property --spark {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* tinted fill that follows the pointer, plus the outer glow */
+.tile.tile::after {
+  border-radius: 0.75rem;
+  background:
+    radial-gradient(13rem circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--tint, var(--primary)) 34%, transparent), transparent 70%),
+    linear-gradient(135deg, color-mix(in srgb, var(--tint, var(--primary)) 14%, transparent), transparent 62%);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tint, var(--primary)) 55%, transparent),
+    inset 0 0 26px -12px var(--tint, var(--primary)),
+    0 0 18px -4px color-mix(in srgb, var(--tint, var(--primary)) 75%, transparent),
+    0 0 56px -14px var(--tint, var(--primary));
+}
+
+/* a bright current running round the edge */
+.tile.tile::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  padding: 1.5px;
+  border-radius: 0.75rem;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--spark),
+    transparent 0 62%,
+    var(--tint, var(--primary)) 78%,
+    #fff 86%,
+    var(--tint, var(--primary)) 92%,
+    transparent 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  filter: drop-shadow(0 0 6px var(--tint, var(--primary)));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile.tile:hover {
+    --primary: initial;
+  }
+
+  .tile.tile:hover::before {
+    opacity: 1;
+    animation: tile-spark 2.4s linear infinite;
+  }
+
+  .tile:hover svg,
+  .tile:hover .bento-stat-mark {
+    color: var(--tint, currentColor);
+    filter: drop-shadow(0 0 8px color-mix(in srgb, var(--tint, transparent) 80%, transparent));
+  }
+
+  .tile .tile-chip svg,
+  .tile .bento-map-zoom svg {
+    color: inherit;
+    filter: none;
+  }
+}
+
+@keyframes tile-spark {
+  to {
+    --spark: 360deg;
+  }
+}
+
+html:not(.dark) .tile.tile::after {
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--tint, var(--primary)) 80%, transparent),
+    0 14px 40px -14px var(--tint, var(--primary));
+}
+
+/* ---------- LeetCode tile fits its row ---------- */
+
+.home-grid .bento-stat {
+  gap: 0.35rem;
+  padding: 0.7rem 0.9rem;
+}
+
+.home-grid .bento-stat-value {
+  font-size: 1.45rem;
+}
+
+/* ---------- contribution graph: fills its card and answers the pointer ---------- */
+
+.bento-graph {
+  display: block;
+  color: inherit;
+  cursor: pointer;
+}
+
+.home-grid .bento-graph {
+  --cell: clamp(5px, calc((var(--row) - 4.5rem) / 7 - 3px), 11px);
+  display: flex;
+}
+
+.home-grid .bento-graph-grid,
+.about-grid .bento-graph-grid {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.bento-graph-day {
+  transition:
+    scale 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.bento-graph-grid .bento-graph-day:hover {
+  scale: 1.7;
+  position: relative;
+  z-index: 1;
+  box-shadow:
+    0 0 0 1px #fff,
+    0 0 10px 2px #39d353;
+}
+
+.bento-graph:hover .bento-graph-day[data-level="3"],
+.bento-graph:hover .bento-graph-day[data-level="4"] {
+  box-shadow: 0 0 7px #39d353;
+}
+
+.bento-graph-read {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bento-graph-read strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.bento-graph-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+  color: #39d353;
+  opacity: 0;
+  translate: -6px 0;
+  transition:
+    opacity 0.3s ease,
+    translate 0.3s ease;
+}
+
+.bento-graph:hover .bento-graph-open,
+.bento-graph:focus-visible .bento-graph-open {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.bento-graph-scroll {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 1.25rem);
+  mask-image: linear-gradient(90deg, transparent, #000 1.25rem);
+}
+
+@media (min-width: 1024px) {
+  .home-grid .bento-graph-scroll,
+  .about-grid .bento-graph-scroll {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .about-grid .bento-map {
+    min-height: 10.5rem;
+  }
+}
+
+/* light theme: readable muted text on the white cards */
+html:not(.dark) .home-grid .tile p,
+html:not(.dark) .bento-stat-label {
+  color: #5b6472;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile.tile:hover::before {
+    animation: none;
+  }
+}
+
+.home-grid .bento-stat {
+  gap: 0.3rem;
+  padding: 0.55rem 0.9rem;
+}
+
+.home-grid .bento-stat-value {
+  font-size: 1.35rem;
+}
+
+.home-grid .bento-stat-more {
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+}
+
+.home-grid .bento-stat-more span {
+  padding: 0.08rem 0.4rem;
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 639px) {
+  .hg-contact p {
+    display: none;
+  }
+}

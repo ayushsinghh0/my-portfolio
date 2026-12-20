@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { FaGithub } from "react-icons/fa";
 import { FiArrowUpRight, FiMinus, FiPlus } from "react-icons/fi";
 import { SiLeetcode } from "react-icons/si";
 import { profile } from "@/data/portfolio";
@@ -20,7 +21,7 @@ function project(lat: number, lon: number, zoom: number) {
   };
 }
 
-function CityMap() {
+export function CityMap({ className = "" }: { className?: string }) {
   const [zoom, setZoom] = useState(11);
   const [time, setTime] = useState("");
 
@@ -47,7 +48,7 @@ function CityMap() {
   }
 
   return (
-    <div className="bento-tile bento-map focus-item group/map">
+    <div className={`bento-tile bento-map focus-item tile group/map ${className}`}>
       <div
         key={zoom}
         className="bento-map-tiles"
@@ -93,38 +94,60 @@ function CityMap() {
   );
 }
 
-function ContributionGraph({ data }: { data: Contributions }) {
+const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+export function ContributionGraph({ data, className = "" }: { data: Contributions; className?: string }) {
+  const [active, setActive] = useState<{ count: number; date: string } | null>(null);
   const monthLabels = data.weeks.map((week, i) => {
     const month = new Date(`${week[0].date}T00:00:00Z`).getUTCMonth();
     const prev = i > 0 ? new Date(`${data.weeks[i - 1][0].date}T00:00:00Z`).getUTCMonth() : -1;
     return month !== prev && week.length === 7 ? MONTHS[month] : "";
   });
+
+  const pick = (event: React.MouseEvent<HTMLElement>) => {
+    const day = (event.target as HTMLElement).closest<HTMLElement>("[data-date]");
+    if (day) setActive({ count: Number(day.dataset.count), date: day.dataset.date ?? "" });
+  };
+
   return (
-    <div className="bento-tile bento-graph focus-item">
+    <a
+      href={`https://github.com/${profile.githubUser}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${data.total} GitHub contributions in the past year. Open GitHub profile`}
+      className={`bento-tile bento-graph focus-item tile ${className}`}
+      onMouseOver={pick}
+      onMouseLeave={() => setActive(null)}
+    >
       <div className="bento-graph-scroll">
-        <div className="bento-graph-grid" role="img" aria-label={`${data.total} GitHub contributions in the past year`}>
-          {data.weeks.map((week, i) => {
-            const label = monthLabels[i];
-            return (
-              <div key={week[0].date} className="bento-graph-week" style={i === 0 ? { justifyContent: "flex-end" } : undefined}>
-                <span className="bento-graph-month">{label}</span>
-                {week.map((day) => (
-                  <span
-                    key={day.date}
-                    className="bento-graph-day"
-                    data-level={day.level}
-                    title={`${day.count} contribution${day.count === 1 ? "" : "s"} on ${day.date}`}
-                  />
-                ))}
-              </div>
-            );
-          })}
+        <div className="bento-graph-grid" aria-hidden>
+          {data.weeks.map((week, i) => (
+            <div key={week[0].date} className="bento-graph-week" style={i === 0 ? { justifyContent: "flex-end" } : undefined}>
+              <span className="bento-graph-month">{monthLabels[i]}</span>
+              {week.map((day) => (
+                <span key={day.date} className="bento-graph-day" data-level={day.level} data-count={day.count} data-date={day.date} />
+              ))}
+            </div>
+          ))}
         </div>
       </div>
       <div className="bento-graph-foot">
-        <a href={`https://github.com/${profile.githubUser}`} target="_blank" rel="noopener noreferrer">
-          <strong>{data.total.toLocaleString("en-US")}</strong> contributions in the past year
-        </a>
+        <span className="bento-graph-read">
+          <FaGithub aria-hidden />
+          {active ? (
+            <>
+              <strong>{active.count}</strong> contribution{active.count === 1 ? "" : "s"} on{" "}
+              {dayFormat.format(new Date(`${active.date}T00:00:00Z`))}
+            </>
+          ) : (
+            <>
+              <strong>{data.total.toLocaleString("en-US")}</strong> contributions in the past year
+            </>
+          )}
+        </span>
+        <span className="bento-graph-open">
+          Open GitHub <FiArrowUpRight aria-hidden />
+        </span>
         <span className="bento-graph-legend" aria-hidden>
           Less
           {[0, 1, 2, 3, 4].map((level) => (
@@ -133,36 +156,35 @@ function ContributionGraph({ data }: { data: Contributions }) {
           More
         </span>
       </div>
-    </div>
+    </a>
+  );
+}
+
+export function LeetCodeTile({ className = "" }: { className?: string }) {
+  return (
+    <a href={profile.leetcodeUrl} target="_blank" rel="noopener noreferrer" className={`bento-tile bento-stat focus-item tile ${className}`}>
+      <span className="bento-stat-top">
+        <span className="bento-stat-value">
+          400<span>+</span>
+        </span>
+        <span className="bento-stat-label">LeetCode solved</span>
+      </span>
+      <span className="bento-stat-more">
+        <span>C++</span>
+        <span>DSA</span>
+        <span>95th %ile JEE</span>
+      </span>
+      <SiLeetcode className="bento-stat-mark" aria-hidden />
+    </a>
   );
 }
 
 export function HomeBento({ contributions }: { contributions: Contributions | null }) {
   return (
-    <div className="bento focus-group">
-      <CityMap />
-
-      <a href={profile.leetcodeUrl} target="_blank" rel="noopener noreferrer" className="bento-tile bento-stat focus-item">
-        <span className="bento-stat-value">
-          400<span>+</span>
-        </span>
-        <span className="bento-stat-label">LeetCode solved</span>
-        <span className="bento-stat-more">
-          <span>C++</span>
-          <span>DSA</span>
-          <span>95th %ile JEE</span>
-        </span>
-        <SiLeetcode className="bento-stat-mark" aria-hidden />
-      </a>
-
-      <a href={profile.resumePath} target="_blank" rel="noopener noreferrer" className="bento-tile bento-resume focus-item">
-        <span className="bento-resume-title">
-          Résumé <FiArrowUpRight aria-hidden />
-        </span>
-        <span className="bento-resume-sub">B.Tech CSE · JIIT · 2026</span>
-      </a>
-
-      {contributions ? <ContributionGraph data={contributions} /> : null}
-    </div>
+    <>
+      <CityMap className="hg-map" />
+      <LeetCodeTile className="hg-leet" />
+      {contributions ? <ContributionGraph data={contributions} className="hg-graph" /> : null}
+    </>
   );
 }

@@ -7,8 +7,10 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { HomeBento } from "@/components/home-bento";
 import type { Contributions } from "@/lib/github";
+import { profile } from "@/data/portfolio";
 import {
   FiArrowRight,
+  FiArrowUpRight,
   FiBriefcase,
   FiFolder,
   FiMic,
@@ -169,6 +171,14 @@ function getAssistantReply(prompt: string) {
   };
 }
 
+function trackTile(event: React.PointerEvent<HTMLElement>) {
+  const tile = (event.target as HTMLElement).closest<HTMLElement>(".tile");
+  if (!tile) return;
+  const rect = tile.getBoundingClientRect();
+  tile.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+  tile.style.setProperty("--my", `${event.clientY - rect.top}px`);
+}
+
 const cardMotion = {
   initial: false as const,
   animate: { opacity: 1, y: 0 },
@@ -267,15 +277,15 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
       className={
         chatMode
           ? "pt-6 sm:pt-8"
-          : "pb-28 pt-4 sm:pb-32 sm:pt-6"
+          : "pb-6 pt-3 lg:pb-0"
       }
     >
       {!chatMode ? (
         <div className="mx-auto w-full max-w-full px-1 sm:px-3">
-          <div className="focus-group grid w-full grid-cols-1 gap-3 pt-2 sm:gap-4 sm:pt-3 lg:mt-6 lg:auto-rows-[9.25rem] lg:grid-cols-3 lg:grid-rows-[repeat(2,9.25rem)] lg:gap-4 lg:pt-0">
+          <div className="home-grid focus-group" onPointerMove={trackTile}>
             <motion.div
               {...cardMotion}
-              className="focus-item min-h-[5.75rem] lg:col-start-1 lg:col-end-2 lg:row-start-1 lg:row-end-2 lg:min-h-0"
+              className="focus-item tile hg-about"
             >
               <Link
                 href="/about"
@@ -303,7 +313,7 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
                 <div className="px-4 py-2 lg:py-4">
                   <div className="pointer-events-none z-10 flex transform-gpu flex-col gap-1 transition-all duration-300 lg:group-hover:-translate-y-2">
                     <div className="flex flex-row items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
-                      <FiUser className="size-5 origin-left transform-gpu text-neutral-700 transition-all duration-300 ease-in-out group-hover:text-[var(--primary)] dark:text-neutral-300 lg:size-12 lg:group-hover:scale-75" />
+                      <FiUser className="size-5 origin-left transform-gpu text-neutral-700 transition-all duration-300 ease-in-out group-hover:text-[var(--primary)] dark:text-neutral-300 lg:size-9 lg:group-hover:scale-90" />
                       <h3
                         data-premium-text
                         className="font-serif text-base font-semibold text-neutral-700 dark:text-neutral-300 sm:text-lg lg:text-xl"
@@ -326,7 +336,7 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
             <motion.div
               {...cardMotion}
               transition={{ ...cardMotion.transition, delay: 0.06 }}
-              className="focus-item min-h-[5.75rem] lg:col-start-1 lg:col-end-2 lg:row-start-2 lg:row-end-3 lg:min-h-0"
+              className="focus-item tile hg-exp"
             >
               <Link
                 href="/experience"
@@ -356,7 +366,7 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
                 <div className="px-4 py-2 lg:py-4">
                   <div className="pointer-events-none z-10 flex transform-gpu flex-col gap-1 transition-all duration-300 lg:group-hover:-translate-y-2">
                     <div className="flex flex-row items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
-                      <FiBriefcase className="size-5 origin-left transform-gpu text-neutral-700 transition-all duration-300 ease-in-out group-hover:text-[var(--primary)] dark:text-neutral-300 lg:size-12 lg:group-hover:scale-75" />
+                      <FiBriefcase className="size-5 origin-left transform-gpu text-neutral-700 transition-all duration-300 ease-in-out group-hover:text-[var(--primary)] dark:text-neutral-300 lg:size-9 lg:group-hover:scale-90" />
                       <h3
                         data-premium-text
                         className="font-serif text-base font-semibold text-neutral-700 dark:text-neutral-300 sm:text-lg lg:text-xl"
@@ -381,7 +391,7 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
             <motion.div
               {...cardMotion}
               transition={{ ...cardMotion.transition, delay: 0.1 }}
-              className="focus-item min-h-[12.4rem] lg:col-start-2 lg:col-end-3 lg:row-start-1 lg:row-end-3 lg:min-h-0"
+              className="focus-item tile hg-proj"
             >
               <Link
                 href="/projects"
@@ -420,7 +430,7 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
                 <div className="relative z-10 flex h-full flex-col justify-end px-4 py-2 lg:py-4">
                   <div className="pointer-events-none z-10 flex transform-gpu flex-col gap-1 transition-all duration-300 lg:group-hover:-translate-y-2">
                     <div className="flex flex-row items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
-                      <FiFolder className="size-5 origin-left transform-gpu text-neutral-700 transition-all duration-300 ease-in-out group-hover:text-[var(--primary)] dark:text-neutral-300 lg:size-12 lg:group-hover:scale-75" />
+                      <FiFolder className="size-5 origin-left transform-gpu text-neutral-700 transition-all duration-300 ease-in-out group-hover:text-[var(--primary)] dark:text-neutral-300 lg:size-9 lg:group-hover:scale-90" />
                       <h3
                         data-premium-text
                         className="font-serif text-base font-semibold text-neutral-700 dark:text-neutral-300 sm:text-lg lg:text-xl"
@@ -445,7 +455,7 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
             <motion.div
               {...cardMotion}
               transition={{ ...cardMotion.transition, delay: 0.14 }}
-              className="focus-item min-h-[12.4rem] lg:col-start-3 lg:col-end-4 lg:row-start-1 lg:row-end-3 lg:min-h-0"
+              className="focus-item tile hg-contact"
             >
               <Link
                 href="/contact"
@@ -493,7 +503,7 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
                 <div className="relative z-10 flex h-full flex-col justify-end px-4 py-2 lg:py-4">
                   <div className="pointer-events-none z-10 flex transform-gpu flex-col gap-1 transition-all duration-300 lg:group-hover:-translate-y-2">
                     <div className="flex flex-row items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
-                      <FiSend className="size-5 origin-left transform-gpu text-neutral-700 transition-all duration-300 ease-in-out group-hover:text-[var(--primary)] dark:text-neutral-300 lg:size-12 lg:group-hover:scale-75" />
+                      <FiSend className="size-5 origin-left transform-gpu text-neutral-700 transition-all duration-300 ease-in-out group-hover:text-[var(--primary)] dark:text-neutral-300 lg:size-9 lg:group-hover:scale-90" />
                       <h3
                         data-premium-text
                         className="font-serif text-base font-semibold text-neutral-700 dark:text-neutral-300 sm:text-lg lg:text-xl"
@@ -507,15 +517,18 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
                       </div>
                     </div>
                     <p className="max-w-lg text-[0.78rem] text-neutral-400 sm:text-xs lg:text-sm">
-                      Email, LinkedIn, carrier pigeon...
+                      Email, LinkedIn, résumé.
                     </p>
                   </div>
                 </div>
                 <div className="pointer-events-none absolute inset-0 transform-gpu transition-all duration-300" />
               </Link>
+              <a href={profile.resumePath} target="_blank" rel="noopener noreferrer" className="tile-chip">
+                Résumé <FiArrowUpRight aria-hidden />
+              </a>
             </motion.div>
+            <HomeBento contributions={contributions} />
           </div>
-          <HomeBento contributions={contributions} />
         </div>
       ) : null}
 

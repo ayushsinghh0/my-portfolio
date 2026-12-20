@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DM_Sans, Fraunces, JetBrains_Mono, Kalam, Unbounded } from "next/font/google";
+import { DM_Sans, Fraunces, JetBrains_Mono, Kalam, Instrument_Serif, Unbounded } from "next/font/google";
 import { HangingThemeToggle } from "@/components/hanging-theme-toggle";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import "./globals.css";
@@ -14,6 +14,14 @@ const kalam = Kalam({
   variable: "--font-kalam",
   subsets: ["latin"],
   weight: ["300", "400"],
+  display: "swap",
+});
+
+const signature = Instrument_Serif({
+  variable: "--font-sign",
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
   display: "swap",
 });
 
@@ -134,7 +142,7 @@ export default function RootLayout({
       </head>
       <body
         suppressHydrationWarning
-        className={`${dmSans.variable} ${kalam.variable} ${jetBrainsMono.variable} ${fraunces.variable} ${unbounded.variable} bg-background font-sans text-foreground antialiased`}
+        className={`${dmSans.variable} ${kalam.variable} ${signature.variable} ${jetBrainsMono.variable} ${fraunces.variable} ${unbounded.variable} bg-background font-sans text-foreground antialiased`}
       >
         <ThemeProvider
           attribute="class"
