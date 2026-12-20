@@ -4198,118 +4198,22 @@ html .signature .signature-ink {
   }
 }
 
-/* ---------- laptop, left: the dock ---------- */
+/* ---------- laptop, left: the dock (the first one, kept) ---------- */
 
-.dock {
-  position: fixed;
-  left: 0.75rem;
-  top: 50%;
-  z-index: 40;
-  translate: 0 -50%;
+/* in the evening scene the bar takes the sun's own colours instead of brown */
+html:not(.dark) .side-dock {
+  --primary: #ffae6e;
+  --primary-foreground: #3a1845;
 }
 
-.dock-shell {
-  display: block;
-  padding: 0.4rem;
-  border-radius: 1.6rem;
-  -webkit-backdrop-filter: blur(14px) saturate(1.3);
-  backdrop-filter: blur(14px) saturate(1.3);
-}
-
-.dock-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* each button swells as the pointer nears it */
-.dock-item {
-  --near: 0;
-  position: relative;
-  scale: calc(1 + var(--near) * 0.15);
-  translate: calc(var(--near) * 3px) 0;
-  transform-origin: 0% 50%;
-  transition:
-    scale 0.18s ease-out,
-    translate 0.18s ease-out;
-}
-
-.dock-active {
-  position: absolute;
-  inset: 0;
-  border-radius: 999px;
-  background: var(--primary);
-  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.5);
-}
-
-.dock-link {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: 999px;
-  font-size: 1.25rem;
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
-  transition:
-    color 0.25s ease,
-    background-color 0.25s ease;
-}
-
-.dock-link:hover,
-.dock-link:focus-visible {
-  color: var(--foreground);
-  background: color-mix(in oklab, var(--foreground) 8%, transparent);
-}
-
-.dock-link[data-active="true"] {
-  color: var(--primary-foreground);
-  background: transparent;
-}
-
-/* the name of the place, beside the button */
-.dock-tip,
-.rail-tip {
-  position: absolute;
-  top: 50%;
-  padding: 0.3rem 0.65rem;
-  border-radius: 0.6rem;
-  font-size: 0.78rem;
-  font-weight: 500;
-  line-height: 1.2;
-  white-space: nowrap;
-  color: var(--background);
-  background: var(--foreground);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 0.2s ease,
-    translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.dock-tip {
-  left: calc(100% + 0.75rem);
-  translate: -6px -50%;
-}
-
-.dock-item:hover .dock-tip,
-.dock-item:focus-within .dock-tip {
-  opacity: 1;
-  translate: 0 -50%;
-}
-
-/* the mark at the head of the dock: the two initials, drawn in a few strokes */
+/* the mark above the buttons: the two initials, drawn in a few strokes */
 .dock-mark {
   display: grid;
   place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  margin-bottom: 0.4rem;
-  border-radius: 0.95rem;
+  width: 3rem;
+  height: 3rem;
+  margin: 0 0 0.4rem;
+  border-radius: 1rem;
   color: var(--primary-foreground);
   background: linear-gradient(
     150deg,
@@ -4322,9 +4226,17 @@ html .signature .signature-ink {
   transition: rotate 0.5s cubic-bezier(0.34, 1.45, 0.64, 1);
 }
 
+html:not(.dark) .dock-mark {
+  color: #ffe9cf;
+  background: linear-gradient(150deg, #8a4a9c, #4b2a6e);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 10px 18px -10px rgba(75, 42, 110, 0.7);
+}
+
 .dock-mark svg {
-  width: 1.66rem;
-  height: 1.66rem;
+  width: 1.7rem;
+  height: 1.7rem;
 }
 
 .dock-mark:hover {
@@ -4970,5 +4882,128 @@ html .signature .signature-ink {
   .gpt-bar button.gpt-chip[type="button"]:not([aria-label]) {
     height: 1.8rem;
     font-size: 0.74rem;
+  }
+}
+
+/* ================= round 10: fire behind a hovered card ================= */
+
+/* dark: a hovered card thins, so the fire running through the twigs behind it shows */
+.dark .tile.tile {
+  transition:
+    background-color 0.45s ease,
+    border-color 0.4s ease,
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark .tile.tile:hover {
+  background-color: rgba(14, 14, 15, 0.38);
+}
+
+/* ================= round 10: the meadow behind About, light mode ================= */
+
+.meadow-stage {
+  background: linear-gradient(to bottom, #f2bccb, #fbe0e7 42%, #d99aa8 60%, #8f4455);
+}
+
+/* mist gathered behind the content column, so the text reads over the grass */
+.meadow-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 50% 72% at 50% 64%, rgba(255, 250, 248, 0.6), rgba(255, 250, 248, 0.32) 52%, transparent 82%);
+}
+
+html:not(.dark) body:has(.meadow-stage) {
+  --muted-foreground: oklch(38% 0.02 20);
+}
+
+html:not(.dark) body:has(.meadow-stage) main {
+  text-shadow: 0 0 6px rgba(255, 251, 248, 0.85), 0 0 16px rgba(255, 251, 248, 0.55);
+}
+
+.meadow-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* the sound switch: a small pill in the corner, four bars that move while it plays */
+.ambient-sound {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.95rem 0 0.8rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--background) 62%, transparent);
+  border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: 0 10px 24px -16px rgba(0, 0, 0, 0.5);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease;
+}
+
+.ambient-sound:hover {
+  transform: translateY(-1px);
+  background: color-mix(in oklab, var(--background) 78%, transparent);
+}
+
+.ambient-sound[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--background) 82%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 30%, transparent);
+}
+
+.ambient-sound[aria-pressed="true"] .ambient-sound-bars i {
+  opacity: 1;
+}
+
+.ambient-sound:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 3px;
+}
+
+.ambient-sound-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 0.85rem;
+}
+
+.ambient-sound-bars i {
+  display: block;
+  width: 2.5px;
+  height: 30%;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.75;
+  transition: height 0.4s ease;
+}
+
+.ambient-sound-bars[data-on="true"] i {
+  animation: ambient-bar 1.1s ease-in-out infinite;
+}
+
+.ambient-sound-bars[data-on="true"] i:nth-child(2) { animation-delay: -0.35s; }
+.ambient-sound-bars[data-on="true"] i:nth-child(3) { animation-delay: -0.7s; }
+.ambient-sound-bars[data-on="true"] i:nth-child(4) { animation-delay: -0.15s; }
+
+@keyframes ambient-bar {
+  0%, 100% { height: 25%; }
+  50% { height: 100%; }
+}
+
+@media (max-width: 639px) {
+  .ambient-sound {
+    right: 0.75rem;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    padding: 0 0.85rem;
   }
 }

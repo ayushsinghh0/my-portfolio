@@ -9,7 +9,7 @@ export default async function AboutPage() {
   const contributions = await getContributions(profile.githubUser);
 
   return (
-    <SiteShell>
+    <SiteShell backdrop="meadow">
       <PageTitle subtitle="Software Engineer" />
       <AboutGlance contributions={contributions} />
       <AboutSection />

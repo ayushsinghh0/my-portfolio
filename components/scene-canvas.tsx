@@ -163,7 +163,7 @@ float heap(vec2 c, float seed, vec2 warp, float field, float fine){
 vec4 cumulus(vec2 pc, float base, float size, float drift, float seed, vec2 toSun, float glow, float lift){
   vec2 c = vec2(pc.x + drift, pc.y - base) / size;
   if (c.y < -0.5 || c.y > 1.9) return vec4(0.0);
-  float w = fbm3(vec2(c.x * 0.6, c.y * 0.7) + seed + 4.7 + uTime * 0.004);
+  float w = fbm3(vec2(c.x * 0.6, c.y * 0.7) + seed + 4.7 + uTime * 0.002);
   vec2 warp = vec2(w, -w) * 0.5;
   float field = smoothstep(0.36, 0.62, nz(vec2(c.x * 0.2 + seed * 1.3, seed)));
   float d = heap(c, seed, warp, field, 1.0);
@@ -301,14 +301,14 @@ void main(){
   col += vec3(1.0, 0.82, 0.5) * exp(-sunD * 7.5) * 0.6;
   // soft shafts of light turning slowly around the sun
   vec2 sdir = (p - sun) / (sunD + 1e-4);
-  float shafts = nz(sdir * 2.4 + vec2(t * 0.03, 3.0)) * 0.6 + nz(sdir * 5.2 + vec2(9.0, -t * 0.04)) * 0.4;
-  col += vec3(1.0, 0.62, 0.32) * smoothstep(0.5, 0.9, shafts) * exp(-sunD * 1.8) * smoothstep(0.06, 0.3, sunD) * 0.2;
+  float shafts = nz(sdir * 2.4 + vec2(t * 0.015, 3.0)) * 0.6 + nz(sdir * 5.2 + vec2(9.0, -t * 0.02)) * 0.4;
+  col += vec3(1.0, 0.62, 0.32) * smoothstep(0.46, 0.88, shafts) * exp(-sunD * 1.5) * smoothstep(0.06, 0.3, sunD) * 0.26;
 
   // ---- cirrus: thin streaks of ice cloud very high up, combed out by the wind and lit from beneath
   float up = pc.y - 0.38;
   if (up > 0.0) {
     float d = 1.0 / (up + 0.07);
-    vec2 q = vec2(pc.x * d * 0.75, d * 1.2) + vec2(t * 0.03, t * 0.11);
+    vec2 q = vec2(pc.x * d * 0.75, d * 1.2) + vec2(t * 0.015, t * 0.055);
     q += (fbm3(q * 0.5 + 7.0) - 0.5) * 1.1;
     q.x *= 0.36;
     float n = fbm5(q);
@@ -317,14 +317,18 @@ void main(){
     cc = mix(cc, vec3(0.97, 0.74, 0.84), smoothstep(0.15, 0.6, up) * 0.7);
     col = mix(col, cc, dens * 0.55);
   }
-  col = mix(col, vec3(1.0, 0.96, 0.82), fall(0.04, 0.046, sunD));
-  col += vec3(1.0, 0.8, 0.5) * exp(-sunD * 14.0) * 0.35;
+  float breathe = 1.0 + 0.04 * sin(t * 0.45);
+  col = mix(col, vec3(1.0, 0.97, 0.86), fall(0.034 * breathe, 0.05 * breathe, sunD));
+  col += vec3(1.0, 0.8, 0.5) * exp(-sunD * 14.0) * 0.38;
+  // a faint ring of light some way out from the sun, and a low flare lying along the horizon
+  col += vec3(1.0, 0.72, 0.46) * exp(-pow((sunD - 0.19) * 10.0, 2.0)) * 0.06;
+  col += vec3(1.0, 0.7, 0.42) * exp(-abs(p.y - sun.y) * 75.0) * exp(-abs(p.x - sun.x) * 1.5) * 0.2;
 
   // ---- cumulus crossing in front of that: a far row low over the mountains, larger clouds nearer and faster
   vec2 toSun = (sun - p) / (sunD + 1e-4);
-  vec4 farRow = cumulus(pc, 0.565, 0.15, t * 0.016, 4.0, toSun, glow, 0.15);
+  vec4 farRow = cumulus(pc, 0.565, 0.15, t * 0.008, 4.0, toSun, glow, 0.15);
   col = mix(col, farRow.rgb, farRow.a * (1.0 - clear));
-  vec4 nearRow = cumulus(pc, 0.69, 0.3, t * 0.04, 9.0, toSun, glow, 0.6);
+  vec4 nearRow = cumulus(pc, 0.69, 0.3, t * 0.02, 9.0, toSun, glow, 0.6);
   col = mix(col, nearRow.rgb, nearRow.a * (1.0 - clear));
 
   // ---- birds: a flock in a loose V, a smaller flock coming the other way, and one gliding alone.
@@ -384,13 +388,21 @@ void main(){
     float xs = under(p.x, below, 7.0);
     float lit = facing(farRange(xs - 0.015, W, sun, 3), farRange(xs + 0.015, W, sun, 3), p.x, below, 3.0);
     vec3 rock = mix(vec3(0.5, 0.36, 0.62), vec3(0.99, 0.66, 0.55), lit);
-    // snow on the heights: rose where the last light reaches it, blue in the shade
+    // gullies run down the face, and fine grit gives the stone a grain
+    float gully = 1.0 - abs(2.0 * fbm3(vec2(p.x * 44.0 + below * 7.0, below * 6.0)) - 1.0);
+    float grain = nz(vec2(p.x * 230.0, p.y * 170.0));
+    rock *= 0.74 + 0.36 * gully + (grain - 0.5) * 0.12;
+    rock += vec3(1.0, 0.62, 0.42) * pow(gully, 3.0) * lit * 0.1;
+    // snow on the heights: rose where the last light reaches it, blue in the shade, lying on the ridges
     float grit = nz(vec2(p.x * 21.0, p.y * 17.0));
     float snow = smoothstep(0.585, 0.63, p.y + (grit - 0.5) * 0.07) * (0.55 + 0.45 * lit);
+    snow *= smoothstep(0.1, 0.6, gully + 0.32);
     rock = mix(rock, mix(vec3(0.66, 0.58, 0.86), vec3(1.0, 0.87, 0.78), lit), snow);
     // lower down, the range sinks into the haze of the valley
     rock = mix(rock, vec3(0.93, 0.68, 0.68), smoothstep(0.03, 0.32, below) * 0.55);
     rock += vec3(1.0, 0.55, 0.25) * exp(-sunD * 3.0) * 0.3;
+    // the sun lights the very edge of the ridge
+    rock += vec3(1.0, 0.74, 0.46) * fall(0.0, 0.011, below) * (0.3 + 0.7 * lit) * 0.34;
     col = mix(col, rock, covR);
   }
   if (nearer < 1.0 && p.y < 0.6) {
@@ -404,8 +416,14 @@ void main(){
     float xs = under(p.x, below, 17.0);
     float lit = facing(midRange(xs - 0.015, 2), midRange(xs + 0.015, 2), p.x, below, 23.0);
     vec3 rock = mix(vec3(0.4, 0.26, 0.5), vec3(0.88, 0.5, 0.48), lit * 0.55);
+    float gully = 1.0 - abs(2.0 * fbm3(vec2(p.x * 52.0 + below * 9.0, below * 8.0)) - 1.0);
+    rock *= 0.8 + 0.3 * gully;
+    // firs, a little darker than the rock they stand on, thicker toward the foot of the slope
+    float firs = smoothstep(0.52, 0.74, nz(vec2(p.x * 330.0, p.y * 250.0 + below * 40.0))) * smoothstep(0.02, 0.1, below);
+    rock = mix(rock, rock * vec3(0.56, 0.54, 0.66), firs * 0.5);
     rock = mix(rock, vec3(0.76, 0.5, 0.62), smoothstep(0.03, 0.28, below) * 0.5);
     rock += vec3(1.0, 0.5, 0.25) * exp(-sunD * 3.4) * 0.22;
+    rock += vec3(1.0, 0.66, 0.4) * fall(0.0, 0.009, below) * lit * 0.2;
     col = mix(col, rock, covM);
   }
   if (nearer < 1.0 && p.y < 0.5) {
@@ -418,6 +436,10 @@ void main(){
     float xs = under(p.x, below, 31.0);
     float lit = facing(nearRange(xs - 0.015, 2), nearRange(xs + 0.015, 2), p.x, below, 41.0);
     vec3 rock = mix(vec3(0.27, 0.17, 0.38), vec3(0.68, 0.36, 0.42), lit * 0.35);
+    float gully = 1.0 - abs(2.0 * fbm3(vec2(p.x * 60.0 + below * 10.0, below * 9.0)) - 1.0);
+    rock *= 0.78 + 0.3 * gully;
+    float firs = smoothstep(0.5, 0.72, nz(vec2(p.x * 250.0, p.y * 190.0 + below * 34.0))) * smoothstep(0.015, 0.08, below);
+    rock = mix(rock, rock * vec3(0.55, 0.54, 0.68), firs * 0.55);
     rock = mix(rock, vec3(0.52, 0.34, 0.52), smoothstep(0.03, 0.26, below) * 0.5);
     col = mix(col, rock, covN);
   }
@@ -428,6 +450,8 @@ void main(){
   }
   // the sun's glare lies over everything but the trees in front
   col += vec3(1.0, 0.45, 0.18) * exp(-sunD * 3.2) * 0.22;
+  float falling = smoothstep(0.5, 0.86, shafts) * exp(-sunD * 1.4) * smoothstep(0.1, 0.4, sunD) * smoothstep(0.62, 0.3, p.y);
+  col += vec3(1.0, 0.68, 0.36) * falling * 0.17;
   if (covF > 0.0) {
     vec3 wood = mix(vec3(0.21, 0.12, 0.27), vec3(0.11, 0.07, 0.17), smoothstep(-0.05, 0.25, ground - p.y));
     wood += vec3(0.5, 0.2, 0.1) * exp(-sunD * 3.0) * 0.2;
@@ -436,7 +460,7 @@ void main(){
 
   // ---- streamers of mist drifting through the mountain air, never up into the open sky
   if (pc.y > 0.1 && pc.y < 0.56) {
-    vec2 wq = vec2(pc.x * 0.9 - uMist * 0.2, pc.y * 3.4 - t * 0.008);
+    vec2 wq = vec2(pc.x * 0.9 - uMist * 0.2, pc.y * 3.4 - t * 0.004);
     float wn = fbm5(wq + (fbm3(wq * 0.55 + 5.0) - 0.5) * 1.6);
     float wisp = smoothstep(0.5, 0.82, wn) * (1.0 - clear) * smoothstep(0.1, 0.26, pc.y) * fall(0.42, 0.56, pc.y);
     col = mix(col, mix(vec3(1.0, 0.86, 0.84), vec3(1.0, 0.9, 0.72), glow), wisp * 0.62);
@@ -472,23 +496,29 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
     const gctx = glow?.getContext("2d");
     if (!base || !glow || !bctx || !gctx) return;
 
-    type Tree = { n: number; pending: number; tries: number; tuft: number; replant: () => void };
+    type Tree = { n: number; pending: number; tries: number; tuft: number; inner: boolean; replant: () => void };
     type Spark = { heads: number[]; up: number; from: number; gone: number; reach: number };
     type Ember = { x: number; y: number; vx: number; vy: number; life: number; span: number };
 
     const root = document.documentElement;
     const CELL = 80;
-    const MAX = 40000;
+    const MAX = 56000;
     const TREE_MAX = 3000;
     const R15 = Math.PI / 12;
     // hair-thin lines: the stems a little firmer than the tufts they end in
     const STEM = { width: 0.62, edge: "rgba(255, 255, 255, 0.2)", middle: "rgba(255, 255, 255, 0.085)" };
     const TUFT = { width: 0.45, edge: "rgba(255, 255, 255, 0.17)", middle: "rgba(255, 255, 255, 0.07)" };
+    // the bushes behind the cards: all but invisible until fire runs through them
+    const INNER = "rgba(255, 255, 255, 0.045)";
 
     let w = 0;
     let h = 0;
     let cols = 1;
     let count = 0;
+    // the twigs at the edges keep the budget they always had; the bushes behind the cards get their own
+    let innerCount = 0;
+    const EDGE_MAX = 40000;
+    const INNER_MAX = 16000;
     // every twig, and how the twigs join up: that is what lets fire follow the wood
     const segs = new Float32Array(MAX * 4);
     const parent = new Int32Array(MAX);
@@ -533,13 +563,14 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       const len = Math.random() * (tuft ? 3.6 : 6);
       const nx = x + len * Math.cos(rad);
       const ny = y + len * Math.sin(rad);
-      if (count < MAX && !nearLamp(nx, ny)) {
+      if (count < MAX && (tree.inner ? innerCount < INNER_MAX : count - innerCount < EDGE_MAX) && !nearLamp(nx, ny)) {
         tree.n += 1;
+        if (tree.inner) innerCount += 1;
         const mx = (x + nx) / 2;
         const my = (y + ny) / 2;
         const middle = inMiddle(mx, my);
         const kind = tuft ? TUFT : STEM;
-        const want = middle ? kind.middle : kind.edge;
+        const want = tree.inner ? INNER : middle ? kind.middle : kind.edge;
         if (want !== ink) {
           ink = want;
           bctx.strokeStyle = want;
@@ -575,7 +606,8 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
           // young trees branch freely; a tuft branches hard for a short way and then gives out;
           // behind the content, and once a tree is large, growth thins
           const rate =
-            tree.n <= 30 ? 0.8
+            tree.inner ? (tree.n > 1000 ? 0.1 : 0.6)
+            : tree.n <= 30 ? 0.8
             : tree.n > TREE_MAX ? 0.3
             : age > tree.tuft + 18 ? 0.2
             : tuft ? 0.56
@@ -597,8 +629,8 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       }
     };
 
-    const plant = (sx: () => number, sy: () => number, dir: () => number) => {
-      const tree: Tree = { n: 0, pending: 0, tries: 0, tuft: 0, replant: () => {} };
+    const plant = (sx: () => number, sy: () => number, dir: () => number, inner = false) => {
+      const tree: Tree = { n: 0, pending: 0, tries: 0, tuft: 0, inner, replant: () => {} };
       tree.replant = () => {
         tree.n = 0;
         tree.tuft = 46 + Math.random() * 34;
@@ -632,6 +664,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       ink = "";
       pen = 0;
       count = 0;
+      innerCount = 0;
       hot = [];
       sparks = [];
       embers = [];
@@ -677,6 +710,12 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
         plant(between(w * 0.56, w * 0.7), at(-5), down);
         plant(between(w * 0.4, w * 0.6), at(h + 5), up);
         plant(between(w * 0.22, w * 0.3), at(h * 0.2), turn);
+        // behind the cards, a loose grid of faint bushes for the fire to run along when one is hovered
+        for (let i = 0; i < 6; i++) {
+          for (let j = 0; j < 3; j++) {
+            plant(between(w * (0.2 + i * 0.1), w * (0.28 + i * 0.1)), between(h * (0.3 + j * 0.2), h * (0.42 + j * 0.2)), turn, true);
+          }
+        }
       } else {
         plant(between(w * 0.05, w * 0.5), at(-5), down);
         plant(at(-5), between(h * 0.3, h * 0.7), right);
@@ -685,34 +724,6 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
         plant(between(w * 0.1, w * 0.9), at(h + 5), up);
       }
       grownFor = w + "x" + h;
-    };
-
-    /** Stroke the twigs inside a rectangle that pass the test, as one path. */
-    const strokeTwigs = (
-      x0: number, y0: number, x1: number, y1: number,
-      pick: (mx: number, my: number, id: number) => boolean,
-      style: string, width: number,
-    ) => {
-      gctx.beginPath();
-      const c0 = Math.max(0, Math.floor(x0 / CELL));
-      const c1 = Math.min(cols - 1, Math.floor(x1 / CELL));
-      const r0 = Math.max(0, Math.floor(y0 / CELL));
-      const r1 = Math.floor(y1 / CELL);
-      for (let r = r0; r <= r1; r++) {
-        for (let c = c0; c <= c1; c++) {
-          const bucket = buckets.get(r * cols + c);
-          if (!bucket) continue;
-          for (const id of bucket) {
-            const i = id * 4;
-            if (!pick((segs[i] + segs[i + 2]) / 2, (segs[i + 1] + segs[i + 3]) / 2, id)) continue;
-            gctx.moveTo(segs[i], segs[i + 1]);
-            gctx.lineTo(segs[i + 2], segs[i + 3]);
-          }
-        }
-      }
-      gctx.strokeStyle = style;
-      gctx.lineWidth = width;
-      gctx.stroke();
     };
 
     const nearest = (x: number, y: number, reach: number) => {
@@ -774,19 +785,14 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       const id = nearest(x, y, touch);
       if (id < 0) return false;
       sparks.push({ heads: [id], up: parent[id], from: id, gone: 0, reach });
-      if (sparks.length > 12) sparks.shift();
+      if (sparks.length > 20) sparks.shift();
       return true;
     };
 
     let hovered: Element | null = null;
     let hoverAmt = 0;
-    let hoverTint = "255 200 60";
+    let lastBlaze = 0;
     let hoverBox = { left: 0, top: 0, right: 0, bottom: 0 };
-    const toRgb = (value: string) => {
-      const hex = value.trim().replace("#", "");
-      if (hex.length !== 6) return "255 200 60";
-      return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
-    };
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
@@ -811,10 +817,19 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       const card = document.querySelector(".tile:hover");
       if (card !== hovered) {
         hovered = card;
-        if (card) hoverTint = toRgb(getComputedStyle(card).getPropertyValue("--tint"));
+        lastBlaze = 0;
       }
       if (hovered) hoverBox = hovered.getBoundingClientRect();
       hoverAmt += ((hovered ? 1 : 0) - hoverAmt) * Math.min(1, dt * 7);
+      // while a card is hovered, fire keeps catching in the twigs behind it
+      if (hovered && now - lastBlaze > 450) {
+        lastBlaze = now;
+        const bw = hoverBox.right - hoverBox.left;
+        const bh = hoverBox.bottom - hoverBox.top;
+        for (let k = 0; k < 4; k++) {
+          strike(hoverBox.left + (0.08 + 0.84 * Math.random()) * bw, hoverBox.top + (0.1 + 0.8 * Math.random()) * bh, 90, 190);
+        }
+      }
 
       if (!sparks.length && !hot.length && !embers.length && hoverAmt < 0.01) {
         if (drawn) gctx.clearRect(0, 0, w, h);
@@ -824,21 +839,6 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       drawn = true;
       gctx.clearRect(0, 0, w, h);
       gctx.lineCap = "round";
-
-      // a hovered card wakes the twigs running under and around it, in its own colour
-      if (hoverAmt >= 0.01) {
-        const pad = 38;
-        const x0 = hoverBox.left - pad;
-        const y0 = hoverBox.top - pad;
-        const x1 = hoverBox.right + pad;
-        const y1 = hoverBox.bottom + pad;
-        const flow = now * 0.035;
-        const inside = (mx: number, my: number) => mx > x0 && mx < x1 && my > y0 && my < y1;
-        strokeTwigs(x0, y0, x1, y1, inside, "rgba(" + hoverTint + " / " + 0.16 * hoverAmt + ")", 1);
-        strokeTwigs(x0, y0, x1, y1,
-          (mx, my, id) => inside(mx, my) && (((depth[id] - flow) % 46) + 46) % 46 < 7,
-          "rgba(" + hoverTint + " / " + 0.62 * hoverAmt + ")", 1.2);
-      }
 
       // each fire moves on a few twigs, out toward the tips and back toward the root
       stepDebt += dt * 105;
@@ -984,6 +984,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
 
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerdown", onDown, { passive: true });
+    if (process.env.NODE_ENV !== "production") (window as unknown as { __twigs?: () => number[] }).__twigs = () => [count, innerCount];
     document.addEventListener("visibilitychange", onVisibility);
     raf = requestAnimationFrame(frame);
 
@@ -1114,7 +1115,7 @@ export function SceneCanvas() {
     const driftMist = (step: number) => {
       const inMist = pointer.here && pointer.y > 0.04 && pointer.y < 0.6;
       mist.rush += ((inMist ? 1 : 0) - mist.rush) * (1 - Math.exp(-step * (inMist ? 2.6 : 1.1)));
-      mist.clock += step * (1 + 3.4 * mist.rush);
+      mist.clock += step * 0.5 * (1 + 3.4 * mist.rush);
     };
     const random = (x: number, y: number, channel: number) => grain[((y & 255) * 256 + (x & 255)) * 4 + channel] / 255;
     const part = (v: number) => v - Math.floor(v);
