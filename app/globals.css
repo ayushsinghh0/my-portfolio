@@ -4902,7 +4902,7 @@ html:not(.dark) .dock-mark {
 /* ================= round 10: the meadow behind About, light mode ================= */
 
 .meadow-stage {
-  background: linear-gradient(to bottom, #f2bccb, #fbe0e7 42%, #d99aa8 60%, #8f4455);
+  background: linear-gradient(to bottom, #3f8fe0, #cfe7fa 42%, #6c9c48 60%, #0f3a1d);
 }
 
 /* mist gathered behind the content column, so the text reads over the grass */
@@ -4910,15 +4910,15 @@ html:not(.dark) .dock-mark {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 50% 72% at 50% 64%, rgba(255, 250, 248, 0.6), rgba(255, 250, 248, 0.32) 52%, transparent 82%);
+    radial-gradient(ellipse 50% 72% at 50% 64%, rgba(248, 252, 255, 0.6), rgba(248, 252, 255, 0.32) 52%, transparent 82%);
 }
 
 html:not(.dark) body:has(.meadow-stage) {
-  --muted-foreground: oklch(38% 0.02 20);
+  --muted-foreground: oklch(36% 0.025 250);
 }
 
 html:not(.dark) body:has(.meadow-stage) main {
-  text-shadow: 0 0 6px rgba(255, 251, 248, 0.85), 0 0 16px rgba(255, 251, 248, 0.55);
+  text-shadow: 0 0 6px rgba(250, 252, 255, 0.85), 0 0 16px rgba(250, 252, 255, 0.55);
 }
 
 .meadow-canvas {

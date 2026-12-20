@@ -397,26 +397,26 @@ const rgb = (hex: string) => {
 };
 
 const PALETTES: Palette[] = [
-  // rose morning
+  // clear summer noon: deep sky blue, fresh green grass
   {
-    zen: rgb("#f2bccb"), hor: rgb("#fbe0e7"), mist: rgb("#fde7ee"), sun: rgb("#fff3ef"), sunAmt: 0.55,
-    far: rgb("#eab0c2"), near: rgb("#dc93aa"),
-    base: rgb("#5e1f2e"), mid: rgb("#c46a7a"), tip: rgb("#f6bcc3"), dry: rgb("#8f3c47"),
-    stalk: rgb("#c99a92"), plume: rgb("#fff6f5"), bloom: rgb("#ff8fbf"), petal: rgb("#ff86b4"),
+    zen: rgb("#3f8fe0"), hor: rgb("#cfe7fa"), mist: rgb("#e6f2fb"), sun: rgb("#fffbea"), sunAmt: 0.7,
+    far: rgb("#93b8db"), near: rgb("#6f9cc0"),
+    base: rgb("#0f3a1d"), mid: rgb("#3c8b36"), tip: rgb("#b2df66"), dry: rgb("#6c8a2c"),
+    stalk: rgb("#a9bb79"), plume: rgb("#ffffff"), bloom: rgb("#fff7cf"), petal: rgb("#f2f9ff"),
   },
-  // golden afternoon
+  // golden hour: green and gold under a blue sky
   {
-    zen: rgb("#f8d7a8"), hor: rgb("#fff0d6"), mist: rgb("#fff3dc"), sun: rgb("#fff0c4"), sunAmt: 1.0,
-    far: rgb("#f0cfa2"), near: rgb("#e2b47c"),
-    base: rgb("#5a3510"), mid: rgb("#c78a3a"), tip: rgb("#f9d68c"), dry: rgb("#8c5a22"),
-    stalk: rgb("#d8b47c"), plume: rgb("#fffaf0"), bloom: rgb("#ffffff"), petal: rgb("#fff0d0"),
+    zen: rgb("#5d9bd6"), hor: rgb("#fde3b6"), mist: rgb("#fff0d9"), sun: rgb("#ffe7a6"), sunAmt: 1.0,
+    far: rgb("#a3b6cc"), near: rgb("#86a29a"),
+    base: rgb("#1c3912"), mid: rgb("#64972f"), tip: rgb("#e3d96e"), dry: rgb("#97802f"),
+    stalk: rgb("#cdbd7e"), plume: rgb("#fff9ea"), bloom: rgb("#fff3bf"), petal: rgb("#fff4d2"),
   },
-  // lilac evening
+  // after the rain: a washed, deep blue sky, cool sea-green grass
   {
-    zen: rgb("#d3c2ee"), hor: rgb("#f3e3f4"), mist: rgb("#f5ebfb"), sun: rgb("#fff0f6"), sunAmt: 0.5,
-    far: rgb("#cdb6e6"), near: rgb("#b497d6"),
-    base: rgb("#33204a"), mid: rgb("#8a6cb4"), tip: rgb("#dcc8f2"), dry: rgb("#5a3f78"),
-    stalk: rgb("#b9a2cc"), plume: rgb("#fdfaff"), bloom: rgb("#f0b6ff"), petal: rgb("#d3a8ff"),
+    zen: rgb("#2c6cc4"), hor: rgb("#c2e1f6"), mist: rgb("#dcecf8"), sun: rgb("#fff6dc"), sunAmt: 0.55,
+    far: rgb("#6189bb"), near: rgb("#4a74a5"),
+    base: rgb("#0a2d24"), mid: rgb("#2c7853"), tip: rgb("#9ed8a0"), dry: rgb("#48683c"),
+    stalk: rgb("#8fae9a"), plume: rgb("#f4faff"), bloom: rgb("#e3f1ff"), petal: rgb("#d6ebff"),
   },
 ];
 

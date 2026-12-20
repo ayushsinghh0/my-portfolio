@@ -99,6 +99,12 @@ void main(){
     col += vec3(0.8, 0.95, 1.0) * streak(uv, start + dir * sl * 0.8, dir, 0.24, 0.0026) * sin(sl * 3.1416);
   }
 
+  // thin smoke drifting slowly through the dark, low down, warmed a little from below by the embers
+  vec2 sq = vec2(uv.x * 1.4 + uTime * 0.01, uv.y * 2.6 - uTime * 0.016);
+  float sm = fbm(sq + (fbm(sq * 0.6 + vec2(uTime * 0.008, 3.0)) - 0.5) * 1.4);
+  float low = smoothstep(0.15, -0.5, uv.y);
+  col += mix(vec3(0.03, 0.03, 0.034), vec3(0.06, 0.034, 0.02), low) * smoothstep(0.48, 0.82, sm) * (0.25 + 0.75 * low);
+
   col *= 1.0 - 0.3 * dot(uv, uv);
   col += (hash(gl_FragCoord.xy + uTime) - 0.5) * 0.006;
   gl_FragColor = vec4(max(col, 0.0), 1.0);
@@ -117,6 +123,8 @@ uniform float uHaze;
 uniform vec3 uFlight;     // each flock's own clock: it runs ahead while that flock is frightened
 uniform float uMist;      // the mist's own clock: it runs ahead while the pointer rests in the mist
 uniform vec3 uScare[3];   // for each flock: where the pointer touched it (screen heights), and how frightened it still is
+uniform vec3 uWind;       // the pointer in scene units (x, y) and how hard its movement is blowing
+uniform vec2 uLook;       // where the eye has drifted with the pointer, -1 to 1: nearer layers shift further
 
 const mat2 ROT = mat2(0.8, 0.6, -0.6, 0.8);
 
@@ -142,50 +150,41 @@ float fbm5(vec2 p){
 }
 float fall(float a, float b, float x){ return 1.0 - smoothstep(a, b, x); }
 
-// Heaped cloud seen from the side. c is a place in a layer of it: x along the layer, y up
-// through it, 0 at the flat bases and about 1 at the highest tops. Returns how much cloud
-// stands there, before it is clamped. warp and field are worked out once and shared with
-// the sample taken toward the sun.
-float heap(vec2 c, float seed, vec2 warp, float field, float fine){
-  vec2 q = vec2(c.x * 0.95, c.y * 1.05) + seed + warp;
-  float mass = 0.0;
-  if (fine > 0.5) mass = fbm5(q); else mass = fbm3(q);
-  float body = mass * (0.54 + 0.62 * field);
-  float low = c.y + (nz(vec2(c.x * 0.9 + seed, 7.0)) - 0.5) * 0.34;
-  float cut = 0.5 + 0.3 * max(low, 0.0) + smoothstep(0.1, -0.34, low) * 0.7;
-  return (body - cut) * 7.0;
-}
-
-// A layer of cumulus crossing the sky: flat underneath, heaped on top, with clear air between
-// the clouds. Each is lit by the sun low on the right: the side that faces it is bright, the
-// body keeps its own dusk, the underside is reddened, and thin edges glow.
+// A broken deck of cloud spread overhead, seen from beneath and running away over the far side of
+// the range: wide near the top of the view, narrowing and softening toward the horizon. The sun, down
+// on the horizon, lights it from below. The undersides and the edges that face the sun burn gold and
+// rose, the thick hearts keep the evening violet, and the thin parts let the light through.
 // rgb is its colour, a how much of it is here.
-vec4 cumulus(vec2 pc, float base, float size, float drift, float seed, vec2 toSun, float glow, float lift){
-  vec2 c = vec2(pc.x + drift, pc.y - base) / size;
-  if (c.y < -0.5 || c.y > 1.9) return vec4(0.0);
-  float w = fbm3(vec2(c.x * 0.6, c.y * 0.7) + seed + 4.7 + uTime * 0.002);
-  vec2 warp = vec2(w, -w) * 0.5;
-  float field = smoothstep(0.36, 0.62, nz(vec2(c.x * 0.2 + seed * 1.3, seed)));
-  float d = heap(c, seed, warp, field, 1.0);
-  if (d < -0.7) return vec4(0.0);
-  // rounded heads along every edge
-  vec2 q = vec2(c.x * 0.95, c.y * 1.05) + seed + warp;
-  float heads = 1.0 - abs(2.0 * fbm3(q * 3.6 + 11.0) - 1.0);
-  float crown = smoothstep(-0.05, 0.3, c.y);
-  d = clamp(d + (heads - 0.62) * 1.1 * fall(0.0, 1.5, abs(d - 0.2)) * (0.25 + 0.75 * crown), 0.0, 1.0);
-  if (d <= 0.0) return vec4(0.0);
-  float toward = clamp(heap(c + toSun * 0.2, seed, warp, field, 0.0), 0.0, 1.0);
-  float sunlit = exp(-toward * 2.8);
-  float thin = 1.0 - d;
-  float light = clamp(sunlit * (0.42 + 0.58 * thin) + thin * thin * 0.3 * crown, 0.0, 1.0);
-  // tops that face the sun are cream and gold; undersides catch its last red light
-  vec3 lit = mix(vec3(1.0, 0.77, 0.68), vec3(1.0, 0.9, 0.66), glow);
-  lit = mix(vec3(0.98, 0.56, 0.5), lit, crown);
-  vec3 shade = mix(vec3(0.6, 0.41, 0.6), vec3(0.46, 0.43, 0.7), lift);
-  shade = mix(vec3(0.72, 0.42, 0.56), shade, crown);
-  vec3 cc = mix(shade, lit, light * (0.55 + 0.45 * crown));
-  cc += vec3(1.0, 0.62, 0.32) * thin * thin * glow * 0.28 * crown;
-  return vec4(cc, (1.0 - exp(-d * 3.6)) * smoothstep(-0.42, 0.05, c.y));
+vec4 deck(vec2 pc, vec2 sun, float sunD, float t, float look){
+  float up = pc.y - 0.47;
+  if (up <= 0.0) return vec4(0.0);
+  float z = 1.0 / (up + 0.05);
+  vec2 q = vec2(pc.x * z * 0.75 + look * 0.25, z * 1.35);
+  // it drifts slowly in over the range toward us
+  q += vec2(t * 0.006, t * 0.02);
+  q += (vec2(fbm3(q * 0.3 + 1.7), fbm3(q * 0.3 + 8.3)) - 0.5) * 1.6;
+  float n = fbm5(q * 0.85);
+  // where the deck breaks open onto the sky above it
+  float cover = nz(vec2(pc.x * z * 0.12 + 3.0, z * 0.2 + t * 0.003));
+  float thr = 0.5 - 0.15 * smoothstep(0.25, 0.7, cover);
+  float soft = 0.022 + 0.008 * z;
+  float dens = smoothstep(thr - soft, thr + soft + 0.03, n);
+  if (dens <= 0.0) return vec4(0.0);
+  float core = smoothstep(thr, thr + 0.17, n);
+  // a look across the deck toward the sun: where the cloud thins that way, its edge faces the sun
+  vec2 toward = normalize(vec2((sun.x - pc.x) * 0.5, 1.0));
+  float edge = clamp((n - fbm5(q * 0.85 + toward * 0.1)) * 8.0 + 0.5, 0.0, 1.0);
+  // light from below: strongest near the sun, and warmer and redder toward it
+  float nearSun = exp(-sunD * 1.4);
+  vec3 under = mix(vec3(0.86, 0.5, 0.66), vec3(0.98, 0.56, 0.5), smoothstep(0.1, 0.7, nearSun));
+  under = mix(under, vec3(1.0, 0.8, 0.55), smoothstep(0.45, 1.0, nearSun));
+  vec3 heart = mix(vec3(0.34, 0.3, 0.52), vec3(0.52, 0.34, 0.5), nearSun);
+  float lit = clamp((1.0 - core) * 0.55 + edge * 0.7 * (0.45 + 0.55 * nearSun) + nearSun * 0.25 - 0.08, 0.0, 1.0);
+  vec3 cc = mix(heart, under, lit);
+  cc += vec3(1.0, 0.75, 0.5) * (1.0 - core) * nearSun * 0.25;
+  // far off, the deck sinks into the haze over the range; right by the sun, the light burns through it
+  float far = smoothstep(4.0, 14.0, z);
+  return vec4(cc, dens * (1.0 - far * 0.85) * mix(0.25, 1.0, smoothstep(0.04, 0.24, sunD)));
 }
 
 // the skyline of a mountain range: creased where peaks meet the sky, finer rock in the detail
@@ -208,7 +207,7 @@ float farRange(float x, float W, vec2 sun, int octaves){
   float dx = x + 0.8 * W;
   float hero = max(0.0, 1.0 - abs(dx) / (dx < 0.0 ? 0.44 : 0.34));
   h += pow(hero, 1.25) * (0.24 + 0.1 * crest(x * 5.0 + 60.0, 29.0, octaves));
-  return mix(h, sun.y - 0.022, exp(-pow((x - sun.x) * 4.5, 2.0)) * 0.9);
+  return mix(h, sun.y - 0.014, exp(-pow((x - sun.x) * 4.0, 2.0)) * 0.84);
 }
 float midRange(float x, int octaves){ return 0.33 + 0.23 * crest(x * 2.9 + 20.0, 37.0, octaves); }
 float nearRange(float x, int octaves){ return 0.22 + 0.19 * crest(x * 3.5 + 40.0, 53.0, octaves); }
@@ -224,6 +223,49 @@ float facing(float left, float right, float x, float below, float seed){
   return clamp(lit + (fbm3(vec2(x * 11.0 + seed, below * 11.0)) - 0.5) * 0.3, 0.0, 1.0);
 }
 
+// rock made of ridges cracked into finer ridges, each finer one strongest along the coarser crests
+float ridged(vec2 q){
+  float v = 0.0, a = 0.5, w = 1.0;
+  for (int i = 0; i < 4; i++) {
+    float n = 1.0 - abs(2.0 * nz(q) - 1.0);
+    n *= n;
+    v += a * n * w;
+    w = clamp(n * 1.7, 0.0, 1.0);
+    q = ROT * q * 2.1 + 3.7;
+    a *= 0.5;
+  }
+  return v / 0.94;
+}
+
+// A mountainside as rock in relief, lit by the low sun on the right. f: x along the range and y up
+// the view; below: how far under the crest; slope: of the crest above, so spurs and gullies fall away
+// to either side of a peak. Returns x the sunlight on the rock, y how much it faces up (snow and trees hold there), z its
+// height in the relief (the gullies are low and hold shadow).
+vec3 rockface(vec2 f, float below, float slope, float seed, float scale){
+  vec2 q = vec2((f.x + below * clamp(slope, -1.0, 1.0) * 0.25) * 12.0, (1.0 - f.y) * 4.2) * scale + seed;
+  q += (vec2(nz(q * 0.27 + 3.1), nz(q * 0.27 + 17.7)) - 0.5) * 0.35;
+  float h = ridged(q);
+  float hx = ridged(q + vec2(0.04, 0.0));
+  float hy = ridged(q + vec2(0.0, 0.04));
+  vec2 g = vec2(hx - h, hy - h) / 0.04;
+  vec3 n = normalize(vec3(-g.x * 0.62, g.y * 0.24, 1.0));
+  return vec3(clamp(dot(n, vec3(0.82, 0.42, 0.38)), 0.0, 1.0), n.y, h);
+}
+
+// how much of the way from p to the sun runs through open air rather than behind the far range:
+// where light breaks through the gaps between the peaks, it lies in shafts across the valley haze
+float breaks(vec2 p, vec2 sun, float W, float jit){
+  vec2 dir = p - sun;
+  float len = length(dir);
+  dir /= len + 1e-4;
+  float open = 0.0;
+  for (int i = 0; i < 8; i++) {
+    vec2 at = sun + dir * min(len, 0.012 + 0.026 * (float(i) + jit));
+    open += smoothstep(-0.006, 0.006, at.y - farRange(at.x, W, sun, 4));
+  }
+  return open / 8.0;
+}
+
 // mist lying thick in a valley and pouring along it: x how thick, y how brightly its billows catch the sun
 vec2 sea(vec2 pc, float top, float speed, float seed){
   vec2 q = vec2(pc.x * 1.7 - uMist * speed, pc.y * 4.5 + seed);
@@ -234,25 +276,51 @@ vec2 sea(vec2 pc, float top, float speed, float seed){
   return vec2(thick, light);
 }
 
-// firs standing on the near slope, no two alike
-float pines(vec2 p, float ground, float px){
-  float cov = 0.0;
-  for (int L = 0; L < 2; L++) {
-    float n = L == 0 ? 34.0 : 57.0;
-    float cx = p.x * n + float(L) * 0.37;
+// firs standing on the slope below, in three rows, no two alike. Their branches droop in ragged
+// tiers. Each sways to its own slow rhythm and leans away from a pointer moving close by.
+// x: how much fir is here, y: the edge the low sun catches, z: how far back its row stands, 0 to 1
+vec3 pines(vec2 p, float ground, float px, vec2 wind){
+  vec3 res = vec3(0.0);
+  for (int k = 0; k < 3; k++) {
+    int L = 2 - k;                  // the back row first, the front row over it
+    float fl = float(L);
+    float n = L == 0 ? 34.0 : (L == 1 ? 57.0 : 92.0);
+    float size = L == 0 ? 1.0 : (L == 1 ? 0.7 : 0.48);
+    float foot = ground + fl * 0.012;
+    float cx = p.x * n + fl * 0.37;
     float id = floor(cx);
+    // the front row is nearest the lens and a touch out of focus
+    float soft = px * (L == 0 ? 1.8 : 1.0);
     for (int j = -1; j <= 1; j++) {
       float at = id + float(j);
-      vec4 r = cell(vec2(at, 101.0 + float(L) * 9.0));
-      float tall = (0.028 + 0.06 * r.x * r.x) * (L == 0 ? 1.0 : 0.7);
-      float dx = abs(cx - (at + 0.5 + (r.y - 0.5) * 0.7)) / n;
-      float below = ground + tall - p.y;
-      float tiers = 0.6 + 0.4 * fract(below / tall * (5.0 + 4.0 * r.z));
-      float halfW = below * (0.19 + 0.1 * r.w) * tiers + 0.001;
-      cov = max(cov, smoothstep(0.0, px, halfW - dx) * step(0.0, below));
+      vec4 r = cell(vec2(at, 101.0 + fl * 9.0));
+      float tall = (0.028 + 0.06 * r.x * r.x) * size;
+      float below = foot + tall - p.y;
+      if (below < 0.0) continue;
+      float x0 = (at + 0.5 + (r.y - 0.5) * 0.7 - fl * 0.37) / n;
+      float up = clamp(1.0 - below / tall, 0.0, 1.0);
+      float away = x0 - wind.x;
+      float sway = sin(uTime * (0.5 + 0.35 * r.z) + at * 1.7) * 0.0022 * size
+                 + sign(away) * uWind.z * 0.016 * size * exp(-abs(away) * 8.0) * exp(-abs(foot + tall * 0.5 - wind.y) * 5.0);
+      float sdx = p.x - x0 - sway * up * up;
+      float dx = abs(sdx);
+      float rings = 5.0 + 4.0 * r.z;
+      float shelfAt = fract(below / tall * rings);
+      float tier = floor(below / tall * rings);
+      float tiers = (0.6 + 0.4 * shelfAt) * (0.86 + 0.28 * cell(vec2(at * 7.0 + tier, 37.0 + fl)).r);
+      float rag = 0.76 + 0.4 * nz(vec2(at * 5.3 + fl * 13.0, below / tall * 34.0));
+      float halfW = below * (0.19 + 0.1 * r.w) * tiers * rag + 0.001;
+      float inside = smoothstep(0.0, soft, halfW - dx);
+      if (inside > 0.0) {
+        float rim = smoothstep(px * 4.5, 0.0, halfW - dx) * step(0.0, sdx);
+        float shelf = smoothstep(0.78, 1.0, shelfAt) * step(0.0, sdx + halfW * 0.3);
+        res.y = mix(res.y, max(rim, shelf * 0.45) * (0.35 + 0.65 * up), inside);
+        res.z = mix(res.z, fl * 0.5, inside);
+        res.x = max(res.x, inside);
+      }
     }
   }
-  return cov;
+  return res;
 }
 
 // a frightened bird veers away from where the pointer touched its flock
@@ -317,19 +385,21 @@ void main(){
     cc = mix(cc, vec3(0.97, 0.74, 0.84), smoothstep(0.15, 0.6, up) * 0.7);
     col = mix(col, cc, dens * 0.55);
   }
-  float breathe = 1.0 + 0.04 * sin(t * 0.45);
-  col = mix(col, vec3(1.0, 0.97, 0.86), fall(0.034 * breathe, 0.05 * breathe, sunD));
+  float breathe = 1.0 + 0.03 * sin(t * 0.45);
+  float ang = atan(p.y - sun.y, p.x - sun.x);
+  float shimmer = (nz(vec2(ang * 6.0, t * 0.6)) - 0.5) * 0.0025 + (nz(vec2(p.y * 160.0, t * 1.3)) - 0.5) * 0.0018;
+  float discD = length((p - sun) * vec2(1.0, 1.06)) + shimmer;
+  col = mix(col, vec3(1.0, 0.93, 0.8), fall(0.03 * breathe, 0.062 * breathe, discD) * 0.8);
+  col = mix(col, vec3(1.0, 0.99, 0.94), fall(0.035, 0.039, discD));
   col += vec3(1.0, 0.8, 0.5) * exp(-sunD * 14.0) * 0.38;
+  col += vec3(1.0, 0.9, 0.7) * exp(-sunD * 30.0) * 0.3;
   // a faint ring of light some way out from the sun, and a low flare lying along the horizon
   col += vec3(1.0, 0.72, 0.46) * exp(-pow((sunD - 0.19) * 10.0, 2.0)) * 0.06;
   col += vec3(1.0, 0.7, 0.42) * exp(-abs(p.y - sun.y) * 75.0) * exp(-abs(p.x - sun.x) * 1.5) * 0.2;
 
-  // ---- cumulus crossing in front of that: a far row low over the mountains, larger clouds nearer and faster
-  vec2 toSun = (sun - p) / (sunD + 1e-4);
-  vec4 farRow = cumulus(pc, 0.565, 0.15, t * 0.008, 4.0, toSun, glow, 0.15);
-  col = mix(col, farRow.rgb, farRow.a * (1.0 - clear));
-  vec4 nearRow = cumulus(pc, 0.69, 0.3, t * 0.02, 9.0, toSun, glow, 0.6);
-  col = mix(col, nearRow.rgb, nearRow.a * (1.0 - clear));
+  // ---- the cloud deck overhead, lit from beneath by the sun going down
+  vec4 clouds = deck(pc, sun, sunD, t, uLook.x);
+  col = mix(col, clouds.rgb, clouds.a * (1.0 - clear));
 
   // ---- birds: a flock in a loose V, a smaller flock coming the other way, and one gliding alone.
   // Each keeps its own time, which runs ahead for a while after the pointer touches one of its birds.
@@ -360,44 +430,56 @@ void main(){
   vec2 solo = flee(vec2(runC * (asp + 0.5) - 0.25, 0.84 + sin(runC * 9.0) * 0.04), uScare[2]);
   col = mix(col, vec3(0.15, 0.08, 0.15), bird((ps - solo) / 0.03, 0.55 + 0.45 * sin(fl * 2.2)) * 0.92);
 
-  // ---- the land, from the slope underfoot back to the far range
-  float edge = abs(p.x) / W;
+  // ---- the land, from the slope underfoot back to the far range. Each layer shifts a little as
+  // the eye drifts with the pointer, the nearest the most, so the valley opens in depth.
+  vec2 pR = p + uLook * vec2(0.006, 0.002);
+  vec2 pM = p + uLook * vec2(0.012, 0.003);
+  vec2 pN = p + uLook * vec2(0.02, 0.005);
+  vec2 pG = p + uLook * vec2(0.034, 0.008);
+  float edge = abs(pG.x) / W;
   float covF = 0.0, covN = 0.0, covM = 0.0, covR = 0.0;
   float ground = 0.0, hN = 0.0, hM = 0.0, hR = 0.0;
-  if (p.y < 0.44) {
-    ground = 0.06 + 0.1 * nz(vec2(p.x * 1.3 + 40.0, 91.0)) + 0.17 * smoothstep(0.4, 1.0, edge) * (0.75 + 0.25 * nz(vec2(p.x * 3.0, 77.0)));
-    covF = max(smoothstep(0.0, px, ground - p.y), pines(p, ground, px));
+  vec3 fir = vec3(0.0);
+  if (pG.y < 0.44) {
+    ground = 0.06 + 0.1 * nz(vec2(pG.x * 1.3 + 40.0, 91.0)) + 0.17 * smoothstep(0.4, 1.0, edge) * (0.75 + 0.25 * nz(vec2(pG.x * 3.0, 77.0)));
+    fir = pines(pG, ground, px, uWind.xy + uLook * vec2(0.034, 0.008));
+    covF = max(smoothstep(0.0, px, ground - pG.y), fir.x);
   }
-  if (p.y < 0.43 && covF < 1.0) {
-    hN = nearRange(p.x, 5);
-    covN = smoothstep(0.0, px, hN - p.y);
+  if (pN.y < 0.43 && covF < 1.0) {
+    hN = nearRange(pN.x, 5);
+    covN = smoothstep(0.0, px, hN - pN.y);
   }
   float nearer = max(covF, covN);
-  if (p.y < 0.58 && nearer < 1.0) {
-    hM = midRange(p.x, 5);
-    covM = smoothstep(0.0, px, hM - p.y);
+  if (pM.y < 0.58 && nearer < 1.0) {
+    hM = midRange(pM.x, 5);
+    covM = smoothstep(0.0, px, hM - pM.y);
   }
   nearer = max(nearer, covM);
-  if (p.y < 0.97 && nearer < 1.0) {
-    hR = farRange(p.x, W, sun, 5);
-    covR = smoothstep(0.0, px, hR - p.y);
+  if (pR.y < 0.97 && nearer < 1.0) {
+    hR = farRange(pR.x, W, sun, 5);
+    covR = smoothstep(0.0, px, hR - pR.y);
   }
 
   if (covR > 0.0) {
-    float below = hR - p.y;
-    float xs = under(p.x, below, 7.0);
-    float lit = facing(farRange(xs - 0.015, W, sun, 3), farRange(xs + 0.015, W, sun, 3), p.x, below, 3.0);
-    vec3 rock = mix(vec3(0.5, 0.36, 0.62), vec3(0.99, 0.66, 0.55), lit);
-    // gullies run down the face, and fine grit gives the stone a grain
-    float gully = 1.0 - abs(2.0 * fbm3(vec2(p.x * 44.0 + below * 7.0, below * 6.0)) - 1.0);
-    float grain = nz(vec2(p.x * 230.0, p.y * 170.0));
-    rock *= 0.74 + 0.36 * gully + (grain - 0.5) * 0.12;
-    rock += vec3(1.0, 0.62, 0.42) * pow(gully, 3.0) * lit * 0.1;
-    // snow on the heights: rose where the last light reaches it, blue in the shade, lying on the ridges
-    float grit = nz(vec2(p.x * 21.0, p.y * 17.0));
-    float snow = smoothstep(0.585, 0.63, p.y + (grit - 0.5) * 0.07) * (0.55 + 0.45 * lit);
-    snow *= smoothstep(0.1, 0.6, gully + 0.32);
-    rock = mix(rock, mix(vec3(0.66, 0.58, 0.86), vec3(1.0, 0.87, 0.78), lit), snow);
+    float below = hR - pR.y;
+    float xs = under(pR.x, below, 7.0);
+    float left = farRange(xs - 0.015, W, sun, 3);
+    float right = farRange(xs + 0.015, W, sun, 3);
+    float lit = facing(left, right, pR.x, below, 3.0);
+    vec3 rf = rockface(pR, below, (right - left) / 0.03, 3.0, 1.0);
+    float sunOn = smoothstep(0.12, 0.78, lit * 0.5 + (rf.x - 0.3) * 1.3);
+    vec3 rock = mix(vec3(0.5, 0.36, 0.62), vec3(0.99, 0.66, 0.55), sunOn);
+    // gullies hold shadow, and fine grit gives the stone a grain
+    float grain = nz(vec2(pR.x * 230.0, pR.y * 170.0));
+    rock *= 0.66 + 0.42 * smoothstep(0.05, 0.75, rf.z) + (grain - 0.5) * 0.1;
+    rock += vec3(1.0, 0.62, 0.42) * smoothstep(0.55, 0.9, rf.z) * sunOn * 0.08;
+    // snow on the heights: rose where the last light reaches it, blue in the shade. It fills the
+    // gullies and lies on the ledges, and the ribs of rock between stand out of it
+    float grit = nz(vec2(pR.x * 21.0, pR.y * 17.0));
+    float streak = nz(vec2(pR.x * 70.0, pR.y * 9.0)) * 0.7 + nz(vec2(pR.x * 260.0, pR.y * 120.0)) * 0.3;
+    float snow = smoothstep(0.585, 0.63, pR.y + (grit - 0.5) * 0.07) * (0.6 + 0.4 * lit);
+    snow *= max(smoothstep(0.62, 0.5, rf.z + (streak - 0.5) * 0.42), smoothstep(0.4, 0.75, rf.y) * 0.55);
+    rock = mix(rock, mix(vec3(0.66, 0.58, 0.86), vec3(1.0, 0.87, 0.78), sunOn), snow);
     // lower down, the range sinks into the haze of the valley
     rock = mix(rock, vec3(0.93, 0.68, 0.68), smoothstep(0.03, 0.32, below) * 0.55);
     rock += vec3(1.0, 0.55, 0.25) * exp(-sunD * 3.0) * 0.3;
@@ -406,45 +488,56 @@ void main(){
     col = mix(col, rock, covR);
   }
   if (nearer < 1.0 && p.y < 0.6) {
-    vec2 m = sea(pc, 0.5, 0.13, 3.0);
+    vec2 m = sea(p + uLook * vec2(0.009, 0.0025), 0.5, 0.13, 3.0);
     vec3 mc = mix(vec3(0.9, 0.68, 0.76), mix(vec3(1.0, 0.82, 0.8), vec3(1.0, 0.88, 0.68), glow), m.y);
     col = mix(col, mc, m.x * 0.94 * (1.0 - clear));
   }
   nearer = max(covF, covN);
   if (covM > 0.0 && nearer < 1.0) {
-    float below = hM - p.y;
-    float xs = under(p.x, below, 17.0);
-    float lit = facing(midRange(xs - 0.015, 2), midRange(xs + 0.015, 2), p.x, below, 23.0);
-    vec3 rock = mix(vec3(0.4, 0.26, 0.5), vec3(0.88, 0.5, 0.48), lit * 0.55);
-    float gully = 1.0 - abs(2.0 * fbm3(vec2(p.x * 52.0 + below * 9.0, below * 8.0)) - 1.0);
-    rock *= 0.8 + 0.3 * gully;
-    // firs, a little darker than the rock they stand on, thicker toward the foot of the slope
-    float firs = smoothstep(0.52, 0.74, nz(vec2(p.x * 330.0, p.y * 250.0 + below * 40.0))) * smoothstep(0.02, 0.1, below);
-    rock = mix(rock, rock * vec3(0.56, 0.54, 0.66), firs * 0.5);
+    float below = hM - pM.y;
+    float xs = under(pM.x, below, 17.0);
+    float left = midRange(xs - 0.015, 2);
+    float right = midRange(xs + 0.015, 2);
+    float lit = facing(left, right, pM.x, below, 23.0);
+    vec3 rf = rockface(pM, below, (right - left) / 0.03, 23.0, 1.35);
+    float sunOn = smoothstep(0.1, 0.8, lit * 0.5 + (rf.x - 0.3) * 1.15);
+    vec3 rock = mix(vec3(0.4, 0.26, 0.5), vec3(0.88, 0.5, 0.48), sunOn * 0.62);
+    rock *= 0.72 + 0.36 * smoothstep(0.05, 0.75, rf.z);
+    // firs, a little darker than the rock they stand on, thick on the gentler ground and toward the foot of the slope
+    float crowns = nz(vec2(pM.x * 330.0, pM.y * 250.0 + below * 40.0));
+    float wood = max(smoothstep(0.52, 0.74, crowns) * smoothstep(0.02, 0.1, below), smoothstep(-0.05, 0.3, rf.y) * smoothstep(0.04, 0.14, below) * 0.75);
+    rock = mix(rock, rock * vec3(0.56, 0.54, 0.66) * (0.85 + 0.3 * crowns), wood * 0.6);
+    rock += vec3(1.0, 0.66, 0.44) * smoothstep(0.72, 0.92, nz(vec2(pM.x * 300.0, pM.y * 230.0))) * sunOn * wood * 0.14;
     rock = mix(rock, vec3(0.76, 0.5, 0.62), smoothstep(0.03, 0.28, below) * 0.5);
     rock += vec3(1.0, 0.5, 0.25) * exp(-sunD * 3.4) * 0.22;
     rock += vec3(1.0, 0.66, 0.4) * fall(0.0, 0.009, below) * lit * 0.2;
     col = mix(col, rock, covM);
   }
   if (nearer < 1.0 && p.y < 0.5) {
-    vec2 m = sea(pc, 0.41, 0.18, 11.0);
+    vec2 m = sea(p + uLook * vec2(0.016, 0.004), 0.41, 0.18, 11.0);
     vec3 mc = mix(vec3(0.78, 0.56, 0.72), mix(vec3(0.98, 0.76, 0.78), vec3(1.0, 0.82, 0.66), glow), m.y);
     col = mix(col, mc, m.x * 0.9 * (1.0 - clear));
   }
   if (covN > 0.0 && covF < 1.0) {
-    float below = hN - p.y;
-    float xs = under(p.x, below, 31.0);
-    float lit = facing(nearRange(xs - 0.015, 2), nearRange(xs + 0.015, 2), p.x, below, 41.0);
-    vec3 rock = mix(vec3(0.27, 0.17, 0.38), vec3(0.68, 0.36, 0.42), lit * 0.35);
-    float gully = 1.0 - abs(2.0 * fbm3(vec2(p.x * 60.0 + below * 10.0, below * 9.0)) - 1.0);
-    rock *= 0.78 + 0.3 * gully;
-    float firs = smoothstep(0.5, 0.72, nz(vec2(p.x * 250.0, p.y * 190.0 + below * 34.0))) * smoothstep(0.015, 0.08, below);
-    rock = mix(rock, rock * vec3(0.55, 0.54, 0.68), firs * 0.55);
+    float below = hN - pN.y;
+    float xs = under(pN.x, below, 31.0);
+    float left = nearRange(xs - 0.015, 2);
+    float right = nearRange(xs + 0.015, 2);
+    float lit = facing(left, right, pN.x, below, 41.0);
+    vec3 rf = rockface(pN, below, (right - left) / 0.03, 41.0, 1.7);
+    float sunOn = smoothstep(0.1, 0.8, lit * 0.45 + (rf.x - 0.3) * 1.05);
+    vec3 rock = mix(vec3(0.27, 0.17, 0.38), vec3(0.68, 0.36, 0.42), sunOn * 0.45);
+    rock *= 0.74 + 0.34 * smoothstep(0.05, 0.75, rf.z);
+    float crowns = nz(vec2(pN.x * 250.0, pN.y * 190.0 + below * 34.0));
+    float wood = max(smoothstep(0.5, 0.72, crowns) * smoothstep(0.015, 0.08, below), smoothstep(-0.05, 0.3, rf.y) * smoothstep(0.03, 0.12, below) * 0.8);
+    rock = mix(rock, rock * vec3(0.55, 0.54, 0.68) * (0.85 + 0.3 * crowns), wood * 0.62);
+    rock += vec3(1.0, 0.62, 0.42) * smoothstep(0.72, 0.92, nz(vec2(pN.x * 260.0, pN.y * 200.0))) * sunOn * wood * 0.12;
+    rock += vec3(1.0, 0.64, 0.42) * fall(0.0, 0.008, below) * lit * 0.18;
     rock = mix(rock, vec3(0.52, 0.34, 0.52), smoothstep(0.03, 0.26, below) * 0.5);
     col = mix(col, rock, covN);
   }
   if (covF < 1.0 && p.y < 0.4) {
-    vec2 m = sea(pc, 0.31, 0.25, 19.0);
+    vec2 m = sea(p + uLook * vec2(0.027, 0.007), 0.31, 0.25, 19.0);
     vec3 mc = mix(vec3(0.6, 0.43, 0.63), vec3(0.9, 0.66, 0.74), m.y);
     col = mix(col, mc, m.x * 0.84 * (1.0 - clear));
   }
@@ -452,15 +545,38 @@ void main(){
   col += vec3(1.0, 0.45, 0.18) * exp(-sunD * 3.2) * 0.22;
   float falling = smoothstep(0.5, 0.86, shafts) * exp(-sunD * 1.4) * smoothstep(0.1, 0.4, sunD) * smoothstep(0.62, 0.3, p.y);
   col += vec3(1.0, 0.68, 0.36) * falling * 0.17;
+  // light breaking between the peaks lies in long shafts across the valley air; the haze in them
+  // drifts, so they brighten and fade a little as it passes
+  if (p.y < sun.y + 0.02 && sunD < 1.6) {
+    vec2 sunR = sun + uLook * vec2(0.006, 0.002);
+    float open = breaks(pR, sunR, W, 0.5 + (cell(floor(gl_FragCoord.xy)).b - 0.5) * 0.3);
+    // the beams themselves: broad and narrow, slowly changing as the haze in them drifts
+    float beams = smoothstep(0.42, 0.8, nz(vec2(ang * 16.0 + t * 0.012, 2.0))) * 0.75
+                + smoothstep(0.5, 0.86, nz(vec2(ang * 43.0 - t * 0.02, 5.0))) * 0.5;
+    float shaft = smoothstep(0.04, 0.42, open) * (0.2 + beams) * exp(-sunD * 1.2) * smoothstep(sun.y + 0.03, sun.y - 0.05, p.y);
+    col += vec3(1.0, 0.72, 0.45) * shaft * (1.0 - covF * 0.75) * 0.5;
+  }
   if (covF > 0.0) {
-    vec3 wood = mix(vec3(0.21, 0.12, 0.27), vec3(0.11, 0.07, 0.17), smoothstep(-0.05, 0.25, ground - p.y));
+    vec3 wood = mix(vec3(0.21, 0.12, 0.27), vec3(0.11, 0.07, 0.17), smoothstep(-0.05, 0.25, ground - pG.y));
+    // the rows further back stand in the haze of the valley
+    wood = mix(wood, vec3(0.5, 0.36, 0.56), fir.z * 0.42);
+    // needles in clumps
+    float needles = nz(vec2(pG.x * 420.0, pG.y * 300.0)) * 0.6 + nz(vec2(pG.x * 900.0, pG.y * 650.0)) * 0.4;
+    wood *= 0.8 + 0.4 * needles;
+    // the edges and shelves that face the low sun catch its light
+    wood += vec3(1.0, 0.6, 0.4) * fir.y * (0.35 + 0.65 * exp(-sunD * 1.1)) * 0.42;
     wood += vec3(0.5, 0.2, 0.1) * exp(-sunD * 3.0) * 0.2;
     col = mix(col, wood, covF);
+    // mist lying among the trees, thickest around the feet of the rows further back
+    vec2 fq = vec2(pG.x * 2.6 - uMist * 0.3, (pG.y - ground) * 14.0);
+    float fm = fbm3(fq + vec2(0.0, 3.0));
+    float among = smoothstep(0.42, 0.75, fm) * fall(0.0, 0.07, abs(pG.y - ground - 0.035 - (fm - 0.5) * 0.03)) * fir.z;
+    col = mix(col, mix(vec3(0.62, 0.46, 0.64), vec3(0.95, 0.7, 0.72), exp(-sunD * 1.2)), among * 0.5 * covF * (1.0 - clear));
   }
 
   // ---- streamers of mist drifting through the mountain air, never up into the open sky
   if (pc.y > 0.1 && pc.y < 0.56) {
-    vec2 wq = vec2(pc.x * 0.9 - uMist * 0.2, pc.y * 3.4 - t * 0.004);
+    vec2 wq = vec2(pM.x * 0.9 - uMist * 0.2, pM.y * 3.4 - t * 0.004);
     float wn = fbm5(wq + (fbm3(wq * 0.55 + 5.0) - 0.5) * 1.6);
     float wisp = smoothstep(0.5, 0.82, wn) * (1.0 - clear) * smoothstep(0.1, 0.26, pc.y) * fall(0.42, 0.56, pc.y);
     col = mix(col, mix(vec3(1.0, 0.86, 0.84), vec3(1.0, 0.9, 0.72), glow), wisp * 0.62);
@@ -471,6 +587,21 @@ void main(){
     float curl = 0.45 + 0.55 * fbm3(vec2(ps.x * 5.0 - t * 0.32, ps.y * 5.0 + t * 0.1));
     col = mix(col, mix(uCardTint.rgb, vec3(1.0), 0.2), uCardTint.a * exp(-cardD * 12.0) * curl * 0.55);
   }
+
+  // ---- the lens: faint ghosts of the sun strung along the line through the middle of the view,
+  // and the corners a shade darker, as a camera sees it
+  vec2 sunS = vec2(0.5 + sun.x / (2.0 * W), sun.y);
+  vec2 axis = vec2(0.5) - sunS;
+  for (int g = 0; g < 3; g++) {
+    float fg = float(g);
+    float at = g == 0 ? 0.55 : (g == 1 ? 1.25 : 1.7);
+    float rad = g == 0 ? 0.05 : (g == 1 ? 0.085 : 0.03);
+    vec2 gc = sunS + axis * at;
+    float gd = length((uv - gc) * vec2(asp, 1.0));
+    float ring = fall(rad * 0.7, rad, gd) * (0.6 + 0.4 * smoothstep(0.0, rad, gd));
+    col += mix(vec3(1.0, 0.62, 0.4), vec3(0.75, 0.6, 1.0), fg * 0.5) * ring * 0.045;
+  }
+  col *= 1.0 - 0.13 * pow(clamp(length((uv - 0.5) * vec2(1.0, 0.9)) * 1.35, 0.0, 1.0), 2.6);
 
   // the very top of the sky pales a little, so the name stays easy to read
   col = mix(col, vec3(1.0, 0.95, 0.93), uHaze * smoothstep(0.6, 1.0, uv.y));
@@ -1049,6 +1180,8 @@ export function SceneCanvas() {
         uFlight: at("uFlight"),
         uMist: at("uMist"),
         uScare: at("uScare"),
+        uWind: at("uWind"),
+        uLook: at("uLook"),
       };
     };
     const dark = build(NEBULA);
@@ -1100,6 +1233,14 @@ export function SceneCanvas() {
       pointer.x = x / unit;
       pointer.y = mouse.y;
       pointer.here = true;
+      const now = performance.now();
+      const asp = window.innerWidth / unit;
+      const k = Math.min(1.7, Math.max(1, 1.1 / asp));
+      wind.x = (mouse.x - 0.5) * asp * k;
+      wind.y = mouse.y;
+      if (wind.lastT) wind.push = Math.max(wind.push, Math.min(1, Math.abs(x - wind.lastX) / Math.max(1, now - wind.lastT) / 1.4));
+      wind.lastX = x;
+      wind.lastT = now;
     };
     // Three flocks cross the sky slowly, each to its own clock. A flock takes fright only when
     // the pointer actually touches one of its birds: it gathers speed, opens out around the
@@ -1109,6 +1250,10 @@ export function SceneCanvas() {
     const alarm = [0, 0, 0];
     const scare = new Float32Array(9);
     const pointer = { x: 0, y: 0, here: false };
+    // how hard the pointer's movement blows on the firs near it
+    const wind = { x: 0, y: 0, push: 0, amt: 0, lastX: 0, lastT: 0 };
+    // where the eye has drifted with the pointer: the nearer layers of the valley shift further
+    const look = { x: 0, y: 0 };
     // The mist drifts along the valleys to its own clock. While the pointer rests in the mountain
     // air the clock runs ahead, so the mist streams past faster: it never parts, thins or swells.
     const mist = { clock: 0, rush: 0 };
@@ -1138,7 +1283,7 @@ export function SceneCanvas() {
         [[runC * (asp + 0.5) - 0.25, 0.84 + Math.sin(runC * 9) * 0.04, 0.05]],
       ];
       // while developing, the flocks can be read from outside so the touch can be tested
-      if (process.env.NODE_ENV !== "production") (window as unknown as { __sceneBirds?: unknown }).__sceneBirds = { flocks, fright, mist };
+      if (process.env.NODE_ENV !== "production") (window as unknown as { __sceneBirds?: unknown }).__sceneBirds = { flocks, fright, mist, quality };
       flocks.forEach((birds, i) => {
         if (pointer.here && birds.some(([x, y, r]) => Math.hypot(pointer.x - x, pointer.y - y) < r)) {
           if (fright[i] < 0.2) {
@@ -1241,6 +1386,13 @@ export function SceneCanvas() {
         gl.uniform3f(prog.uFlight, flight[0], flight[1], flight[2]);
         gl.uniform1f(prog.uMist, mist.clock);
         gl.uniform3fv(prog.uScare, scare);
+        wind.amt += (wind.push - wind.amt) * (1 - Math.exp(-ease * 4));
+        wind.push *= Math.exp(-ease * 3);
+        gl.uniform3f(prog.uWind, wind.x, wind.y, wind.amt);
+        const lookTo = pointer.here ? [(mouse.x - 0.5) * 2, (mouse.y - 0.5) * 2] : [0, 0];
+        look.x += (lookTo[0] - look.x) * ease * 0.7;
+        look.y += (lookTo[1] - look.y) * ease * 0.7;
+        gl.uniform2f(prog.uLook, look.x, look.y);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
