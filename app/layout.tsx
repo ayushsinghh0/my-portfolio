@@ -163,8 +163,6 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: hydrationSanitizerScript }} />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: preloadScript }} />
-        {/* the home map's tiles come from here: open the connection while the page is still arriving */}
-        <link rel="preconnect" href="https://tile.openstreetmap.org" />
       </head>
       <body
         suppressHydrationWarning

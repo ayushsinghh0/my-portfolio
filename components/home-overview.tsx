@@ -260,6 +260,34 @@ type HomeOverviewProps = {
   contributions?: Contributions | null;
 };
 
+/**
+ * The bar's hint, cycling through a few things worth asking. It keeps its own clock: were the clock kept by the
+ * whole overview, every tick would draw all the tiles again, a long pause on a phone every few seconds.
+ */
+function GptHint({ listening, cycle }: { listening: boolean; cycle: boolean }) {
+  const [hint, setHint] = useState(0);
+  useEffect(() => {
+    if (!cycle) return;
+    const id = window.setInterval(() => setHint((at) => (at + 1) % gptHints.length), 3800);
+    return () => window.clearInterval(id);
+  }, [cycle]);
+  return (
+    <span className="gpt-hint" aria-hidden>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={listening ? "listening" : hint}
+          initial={{ opacity: 0, y: 9 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -9 }}
+          transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {listening ? "Listening…" : gptHints[hint]}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
 export function HomeOverview({ chatMode = false, initialQuestion, contributions = null }: HomeOverviewProps) {
   const router = useRouter();
   const marqueeItems = [
@@ -275,7 +303,6 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
     ...contactBubblePattern,
   ];
   const [prompt, setPrompt] = useState("");
-  const [hint, setHint] = useState(0);
   const mounted = useMounted();
   const canListen = mounted && Boolean(listenerMaker());
   const [listening, setListening] = useState(false);
@@ -285,7 +312,6 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
   // the bar cycles through a few things worth asking, and "/" jumps straight into it
   useEffect(() => {
     if (chatMode) return;
-    const id = window.setInterval(() => setHint((at) => (at + 1) % gptHints.length), 3800);
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
       const el = event.target as HTMLElement | null;
@@ -295,7 +321,6 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      window.clearInterval(id);
       window.removeEventListener("keydown", onKey);
       listenerRef.current?.stop();
     };
@@ -726,19 +751,7 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
                     className="gpt-input"
                   />
                   {prompt.length === 0 ? (
-                    <span className="gpt-hint" aria-hidden>
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.span
-                          key={listening ? "listening" : hint}
-                          initial={{ opacity: 0, y: 9 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -9 }}
-                          transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                        >
-                          {listening ? "Listening…" : gptHints[hint]}
-                        </motion.span>
-                      </AnimatePresence>
-                    </span>
+                    <GptHint listening={listening} cycle={!chatMode} />
                   ) : null}
                 </div>
                 <kbd className="gpt-key" aria-hidden>

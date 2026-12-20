@@ -9,7 +9,7 @@ import { mountStage, type StageSource } from "@/lib/stage-host";
   never waits for it. The wrapper carries the scene's colour wash, which shows until the picture fades in.
 */
 
-export type StageKind = "valley" | "hill" | "road" | "peak" | "pampas";
+export type StageKind = "valley" | "hill" | "road" | "peak" | "snow";
 
 const SCENES: Record<StageKind, StageSource> = {
   valley: {
@@ -28,9 +28,9 @@ const SCENES: Record<StageKind, StageSource> = {
     worker: () => new Worker(new URL("../lib/scenes/peak.worker.ts", import.meta.url)),
     local: () => import("@/lib/scenes/peak").then((m) => m.peakStage),
   },
-  pampas: {
-    worker: () => new Worker(new URL("../lib/scenes/pampas.worker.ts", import.meta.url)),
-    local: () => import("@/lib/scenes/pampas").then((m) => m.pampasStage),
+  snow: {
+    worker: () => new Worker(new URL("../lib/scenes/snow.worker.ts", import.meta.url)),
+    local: () => import("@/lib/scenes/snow").then((m) => m.snowStage),
   },
 };
 

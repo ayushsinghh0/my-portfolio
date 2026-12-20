@@ -5184,8 +5184,8 @@ html:not(.dark) body:has(.meadow-stage) main {
   background: radial-gradient(ellipse 46% 70% at 50% 46%, rgba(255, 247, 238, 0.42), rgba(255, 247, 238, 0.18) 55%, transparent 85%);
 }
 
-.stage[data-stage="pampas"] {
-  background: linear-gradient(to bottom, #4a8ede, #9cc8f0 32%, #e9e2ee 54%, #f4dcd8 60%, #d8b878 74%, #8b6f3c);
+.stage[data-stage="snow"] {
+  background: linear-gradient(to bottom, #6e99db, #a9c6ec 34%, #d8e4f3 56%, #e6edf7 70%, #b9cbe6);
 }
 
 /* ---------- the loading counter, once a visit ---------- */

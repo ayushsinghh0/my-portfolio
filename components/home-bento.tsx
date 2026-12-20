@@ -22,6 +22,13 @@ function project(lat: number, lon: number, zoom: number) {
   };
 }
 
+// The map as it first shows (the default zoom around the pin) is kept in public/map, so the picture does not
+// wait on another server. Zooming fetches from OpenStreetMap as before, and so does any tile not kept here.
+const KEPT_ZOOM = 11;
+const KEPT = new Set(["1463-853", "1463-854", "1463-855", "1464-853", "1464-854", "1464-855", "1465-853", "1465-854", "1465-855"]);
+const tileSrc = (zoom: number, x: number, y: number) =>
+  zoom === KEPT_ZOOM && KEPT.has(`${x}-${y}`) ? `/map/${zoom}/${x}-${y}.webp` : `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
+
 export function CityMap({ className = "" }: { className?: string }) {
   const [zoom, setZoom] = useState(11);
   const [time, setTime] = useState("");
@@ -56,16 +63,20 @@ export function CityMap({ className = "" }: { className?: string }) {
         style={{ left: `calc(50% - ${(x - (tx - 1) * TILE).toFixed(1)}px)`, top: `calc(46% - ${(y - (ty - 1) * TILE).toFixed(1)}px)` }}
       >
         {tiles.map((tile) => (
-          // Plain <img>: these are third-party map tiles, not assets to optimise.
+          // Plain <img>: these are small map tiles, already sized and compressed.
           // eslint-disable-next-line @next/next/no-img-element
           <img
             key={`${tile.x}-${tile.y}`}
-            src={`https://tile.openstreetmap.org/${zoom}/${tile.x}/${tile.y}.png`}
+            src={tileSrc(zoom, tile.x, tile.y)}
             alt=""
             width={TILE}
             height={TILE}
-            // the tile under the pin shows from the start; the ring around it can wait
-            loading={tile.left === TILE && tile.top === TILE ? "eager" : "lazy"}
+            // The tiles kept with the site are tiny and are the largest thing on a phone's first screen, so they
+            // come with the first paint; the row the card shows first. Tiles from the map server can wait,
+            // all but the one under the pin.
+            loading={zoom === KEPT_ZOOM || (tile.left === TILE && tile.top === TILE) ? "eager" : "lazy"}
+            fetchPriority={zoom === KEPT_ZOOM && tile.top === TILE ? "high" : "auto"}
+            decoding={zoom === KEPT_ZOOM ? "sync" : "async"}
             draggable={false}
             style={{ left: tile.left, top: tile.top }}
           />

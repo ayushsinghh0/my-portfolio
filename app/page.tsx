@@ -21,7 +21,7 @@ export default async function Home({ searchParams }: HomePageProps) {
   const contributions = await getContributions(profile.githubUser);
 
   return (
-    <SiteShell hideFooter maxWidthClass="max-w-[88rem]" backdrop="pampas">
+    <SiteShell hideFooter maxWidthClass="max-w-[88rem]" backdrop="snow">
       <HeroSection />
       <HomeIntro />
       <HomeOverview contributions={contributions} />
