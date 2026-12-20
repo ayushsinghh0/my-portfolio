@@ -172,7 +172,7 @@ export function ProjectCard(props: ProjectCardProps) {
 
       <div className="relative flex h-full flex-col items-start justify-center gap-3 sm:flex-row sm:items-center sm:gap-4">
         <motion.div
-          className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border shadow-[0_12px_22px_rgba(0,0,0,0.28)] sm:h-24 sm:w-24 md:h-[7.5rem] md:w-[7.5rem]"
+          className="project-thumb relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border shadow-[0_12px_22px_rgba(0,0,0,0.28)] sm:h-24 sm:w-24 md:h-[7.5rem] md:w-[7.5rem]"
           style={{ backgroundColor: theme.thumbSurface, borderColor: theme.thumbBorderColor }}
           animate={reduceMotion ? undefined : { y: [0, -2, 0], rotate: [0, -0.6, 0.6, 0] }}
           transition={reduceMotion ? undefined : { duration: 4.8, ease: "easeInOut", repeat: Number.POSITIVE_INFINITY }}

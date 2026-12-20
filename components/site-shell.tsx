@@ -21,7 +21,7 @@ export function SiteShell({
       <Starfield />
       <Navbar />
       <main
-        className={`relative z-10 mx-auto flex w-full ${maxWidthClass} flex-col px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 md:pl-24 lg:px-8 lg:pl-[7.5rem]`}
+        className={`relative z-10 mx-auto flex w-full ${maxWidthClass} flex-col px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 md:pl-24 lg:px-8 lg:pl-[7.5rem] xl:pr-[5.5rem]`}
       >
         {children}
       </main>

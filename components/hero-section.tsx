@@ -47,9 +47,7 @@ export function HeroSection({ chatMode = false }: HeroSectionProps) {
           className="signature"
           style={{ y: reduceMotion ? 0 : headingDepth }}
         >
-          <span className="signature-ink">
-            <em>Ayush</em> Raj
-          </span>
+          <span className="signature-ink">Ayush Raj</span>
         </motion.h1>
 
         <motion.div

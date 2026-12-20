@@ -114,8 +114,8 @@ uniform vec4 uCard;       // hovered card: centre xy and half size xy, in screen
 uniform vec4 uCardTint;   // its colour, and how far the hover has eased in
 uniform vec2 uSun;        // x as a share of half the view's width, y from the bottom
 uniform float uHaze;
-uniform vec3 uFlight;     // each flock's own clock: it runs ahead when that flock is startled
-uniform vec3 uScare;      // what startled them: where (screen heights) and how much
+uniform vec3 uFlight;     // each flock's own clock: it runs ahead while that flock is frightened
+uniform vec3 uScare[3];   // for each flock: where the pointer touched it (screen heights), and how frightened it still is
 
 const mat2 ROT = mat2(0.8, 0.6, -0.6, 0.8);
 
@@ -141,27 +141,50 @@ float fbm5(vec2 p){
 }
 float fall(float a, float b, float x){ return 1.0 - smoothstep(a, b, x); }
 
-// A layer of cloud drifting across the sky: torn at its edges by the wind, thick in places
-// and thin in others, melting into the air above and below. Thin cloud glows with the low
-// sun and thick cloud keeps its own shade. rgb is its colour, a how much of it is here.
-vec4 bank(vec2 pc, float base, float size, float drift, float seed, float glow, float lift){
+// Heaped cloud seen from the side. c is a place in a layer of it: x along the layer, y up
+// through it, 0 at the flat bases and about 1 at the highest tops. Returns how much cloud
+// stands there, before it is clamped. warp and field are worked out once and shared with
+// the sample taken toward the sun.
+float heap(vec2 c, float seed, vec2 warp, float field, float fine){
+  vec2 q = vec2(c.x * 0.95, c.y * 1.05) + seed + warp;
+  float mass = 0.0;
+  if (fine > 0.5) mass = fbm5(q); else mass = fbm3(q);
+  float body = mass * (0.54 + 0.62 * field);
+  float low = c.y + (nz(vec2(c.x * 0.9 + seed, 7.0)) - 0.5) * 0.34;
+  float cut = 0.5 + 0.3 * max(low, 0.0) + smoothstep(0.1, -0.34, low) * 0.7;
+  return (body - cut) * 7.0;
+}
+
+// A layer of cumulus crossing the sky: flat underneath, heaped on top, with clear air between
+// the clouds. Each is lit by the sun low on the right: the side that faces it is bright, the
+// body keeps its own dusk, the underside is reddened, and thin edges glow.
+// rgb is its colour, a how much of it is here.
+vec4 cumulus(vec2 pc, float base, float size, float drift, float seed, vec2 toSun, float glow, float lift){
   vec2 c = vec2(pc.x + drift, pc.y - base) / size;
-  if (c.y < -0.7 || c.y > 1.5) return vec4(0.0);
-  vec2 q = vec2(c.x * 0.7, c.y * 1.5) + seed;
-  float tear = fbm3(q * 0.8 + 3.1);
-  q += (vec2(tear, 1.0 - tear) - 0.5) * 0.8;
-  float n = fbm5(q);
-  float cover = 0.4 + 0.6 * smoothstep(0.25, 0.75, nz(vec2(c.x * 0.35 + seed, seed * 1.7)));
-  float band = fall(0.0, 1.0, abs(c.y - 0.35) / 0.85);
-  float body = n * (0.5 + 0.9 * band * cover);
-  float dens = smoothstep(0.38, 0.72, body);
-  if (dens <= 0.0) return vec4(0.0);
-  float core = smoothstep(0.58, 0.98, body);
-  float under = fall(-0.2, 0.9, c.y);
-  float light = clamp((1.0 - 0.75 * core) * (0.45 + 0.55 * under) + 0.25 * (1.0 - core), 0.0, 1.0);
-  vec3 lit = mix(vec3(1.0, 0.68, 0.64), vec3(1.0, 0.83, 0.58), glow);
-  vec3 shade = mix(vec3(0.74, 0.5, 0.66), vec3(0.6, 0.54, 0.78), lift);
-  return vec4(mix(shade, lit, light), dens * 0.86);
+  if (c.y < -0.5 || c.y > 1.9) return vec4(0.0);
+  float w = fbm3(vec2(c.x * 0.6, c.y * 0.7) + seed + 4.7 + uTime * 0.004);
+  vec2 warp = vec2(w, -w) * 0.5;
+  float field = smoothstep(0.36, 0.62, nz(vec2(c.x * 0.2 + seed * 1.3, seed)));
+  float d = heap(c, seed, warp, field, 1.0);
+  if (d < -0.7) return vec4(0.0);
+  // rounded heads along every edge
+  vec2 q = vec2(c.x * 0.95, c.y * 1.05) + seed + warp;
+  float heads = 1.0 - abs(2.0 * fbm3(q * 3.6 + 11.0) - 1.0);
+  float crown = smoothstep(-0.05, 0.3, c.y);
+  d = clamp(d + (heads - 0.62) * 1.1 * fall(0.0, 1.5, abs(d - 0.2)) * (0.25 + 0.75 * crown), 0.0, 1.0);
+  if (d <= 0.0) return vec4(0.0);
+  float toward = clamp(heap(c + toSun * 0.2, seed, warp, field, 0.0), 0.0, 1.0);
+  float sunlit = exp(-toward * 2.8);
+  float thin = 1.0 - d;
+  float light = clamp(sunlit * (0.42 + 0.58 * thin) + thin * thin * 0.3 * crown, 0.0, 1.0);
+  // tops that face the sun are cream and gold; undersides catch its last red light
+  vec3 lit = mix(vec3(1.0, 0.77, 0.68), vec3(1.0, 0.9, 0.66), glow);
+  lit = mix(vec3(0.98, 0.56, 0.5), lit, crown);
+  vec3 shade = mix(vec3(0.6, 0.41, 0.6), vec3(0.46, 0.43, 0.7), lift);
+  shade = mix(vec3(0.72, 0.42, 0.56), shade, crown);
+  vec3 cc = mix(shade, lit, light * (0.55 + 0.45 * crown));
+  cc += vec3(1.0, 0.62, 0.32) * thin * thin * glow * 0.28 * crown;
+  return vec4(cc, (1.0 - exp(-d * 3.6)) * smoothstep(-0.42, 0.05, c.y));
 }
 
 // the skyline of a mountain range: creased where peaks meet the sky, finer rock in the detail
@@ -200,12 +223,12 @@ float facing(float left, float right, float x, float below, float seed){
   return clamp(lit + (fbm3(vec2(x * 11.0 + seed, below * 11.0)) - 0.5) * 0.3, 0.0, 1.0);
 }
 
-// a sea of cloud lying in a valley and pouring along it: x how thick, y how brightly its billows catch the sun
+// mist lying thick in a valley and pouring along it: x how thick, y how brightly its billows catch the sun
 vec2 sea(vec2 pc, float top, float speed, float seed){
   vec2 q = vec2(pc.x * 1.7 - uTime * speed, pc.y * 4.5 + seed);
   float m = fbm3(q);
-  float lip = top + (m - 0.5) * 0.16;
-  float thick = fall(lip - 0.1, lip, pc.y) * (0.4 + 0.6 * smoothstep(0.3, 0.66, m));
+  float lip = top + (m - 0.5) * 0.2;
+  float thick = fall(lip - 0.12, lip, pc.y) * (0.8 + 0.2 * smoothstep(0.25, 0.6, m));
   float light = clamp((m - fbm3(q + vec2(0.3, 0.4))) * 4.0 + 0.5, 0.0, 1.0);
   return vec2(thick, light);
 }
@@ -231,11 +254,11 @@ float pines(vec2 p, float ground, float px){
   return cov;
 }
 
-// a startled bird veers away from whatever startled it
-vec2 flee(vec2 pos){
-  vec2 away = pos - uScare.xy;
+// a frightened bird veers away from where the pointer touched its flock
+vec2 flee(vec2 pos, vec3 scare){
+  vec2 away = pos - scare.xy;
   float d = length(away);
-  return pos + away / (d + 0.06) * uScare.z * 0.2 * exp(-d * 2.0);
+  return pos + away / (d + 0.05) * scare.z * 0.085 * exp(-d * 4.0);
 }
 
 // a bird far off: a small body and two curved wings that beat
@@ -280,35 +303,31 @@ void main(){
   float shafts = nz(sdir * 2.4 + vec2(t * 0.03, 3.0)) * 0.6 + nz(sdir * 5.2 + vec2(9.0, -t * 0.04)) * 0.4;
   col += vec3(1.0, 0.62, 0.32) * smoothstep(0.5, 0.9, shafts) * exp(-sunD * 1.8) * smoothstep(0.06, 0.3, sunD) * 0.2;
 
-  // ---- high cloud: long streaks streaming overhead toward the viewer, lit from beneath by the low sun
+  // ---- cirrus: thin streaks of ice cloud very high up, combed out by the wind and lit from beneath
   float up = pc.y - 0.38;
   if (up > 0.0) {
     float d = 1.0 / (up + 0.07);
-    vec2 q = vec2(pc.x * d * 0.75, d * 1.2) + vec2(t * 0.05, t * 0.22);
-    q += (fbm3(q * 0.5 + 7.0) - 0.5) * 1.4;
-    q.x *= 0.62;
+    vec2 q = vec2(pc.x * d * 0.75, d * 1.2) + vec2(t * 0.03, t * 0.11);
+    q += (fbm3(q * 0.5 + 7.0) - 0.5) * 1.1;
+    q.x *= 0.36;
     float n = fbm5(q);
-    float reach = fall(5.0, 13.0, d);
-    float dens = smoothstep(0.4, 0.66, n) * reach * (1.0 - clear) * (1.0 - 0.75 * exp(-sunD * 7.0));
-    float core = smoothstep(0.56, 0.86, n);
-    vec3 lit = mix(vec3(1.0, 0.52, 0.46), vec3(1.0, 0.8, 0.5), glow);
-    lit = mix(lit, vec3(0.99, 0.68, 0.76), smoothstep(0.15, 0.6, up) * 0.6);
-    vec3 shade = mix(vec3(0.66, 0.38, 0.54), vec3(0.5, 0.45, 0.72), smoothstep(0.05, 0.55, up));
-    vec3 cc = mix(lit, shade, core * 0.8);
-    cc = mix(cc, col, smoothstep(6.0, 13.0, d) * 0.6);
-    col = mix(col, cc, dens * 0.8);
+    float dens = smoothstep(0.5, 0.76, n) * fall(4.0, 10.0, d) * (1.0 - clear) * (1.0 - 0.8 * exp(-sunD * 7.0));
+    vec3 cc = mix(vec3(1.0, 0.6, 0.56), vec3(1.0, 0.82, 0.56), glow);
+    cc = mix(cc, vec3(0.97, 0.74, 0.84), smoothstep(0.15, 0.6, up) * 0.7);
+    col = mix(col, cc, dens * 0.55);
   }
   col = mix(col, vec3(1.0, 0.96, 0.82), fall(0.04, 0.046, sunD));
   col += vec3(1.0, 0.8, 0.5) * exp(-sunD * 14.0) * 0.35;
 
-  // ---- softer cloud drifting across in front of that: a low layer far off, a larger one nearer and faster
-  vec4 farBank = bank(pc, 0.56, 0.2, t * 0.028, 4.0, glow, 0.2);
-  col = mix(col, farBank.rgb, farBank.a * (1.0 - clear));
-  vec4 nearBank = bank(pc, 0.7, 0.34, t * 0.075, 9.0, glow, 0.6);
-  col = mix(col, nearBank.rgb, nearBank.a * (1.0 - clear));
+  // ---- cumulus crossing in front of that: a far row low over the mountains, larger clouds nearer and faster
+  vec2 toSun = (sun - p) / (sunD + 1e-4);
+  vec4 farRow = cumulus(pc, 0.565, 0.15, t * 0.016, 4.0, toSun, glow, 0.15);
+  col = mix(col, farRow.rgb, farRow.a * (1.0 - clear));
+  vec4 nearRow = cumulus(pc, 0.69, 0.3, t * 0.04, 9.0, toSun, glow, 0.6);
+  col = mix(col, nearRow.rgb, nearRow.a * (1.0 - clear));
 
   // ---- birds: a flock in a loose V, a smaller flock coming the other way, and one gliding alone.
-  // Each keeps its own time, which runs ahead when the pointer comes close and startles it.
+  // Each keeps its own time, which runs ahead for a while after the pointer touches one of its birds.
   float fl = uFlight.x;
   float passA = fl / 19.0 + 0.2;
   float runA = fract(passA);
@@ -317,7 +336,7 @@ void main(){
     float fb = float(b);
     float side = mod(fb, 2.0) * 2.0 - 1.0;
     float rank = floor((fb + 1.0) * 0.5);
-    vec2 pos = flee(leadA + vec2(-rank * 0.05 + sin(fl * 0.5 + fb) * 0.006, side * rank * 0.028 + cos(fl * 0.6 + fb * 2.0) * 0.006));
+    vec2 pos = flee(leadA + vec2(-rank * 0.05 + sin(fl * 0.5 + fb) * 0.006, side * rank * 0.028 + cos(fl * 0.6 + fb * 2.0) * 0.006), uScare[0]);
     float flap = 0.25 + 0.75 * sin(fl * 7.0 + fb * 1.9);
     col = mix(col, vec3(0.17, 0.09, 0.16), bird((ps - pos) / (0.021 + 0.004 * cell(vec2(fb, 5.0)).b), flap) * 0.92);
   }
@@ -327,13 +346,13 @@ void main(){
   vec2 leadB = vec2(asp + 0.25 - runB * (asp + 0.5), 0.72 + 0.09 * cell(vec2(floor(passB), 9.0)).g);
   for (int b = 0; b < 5; b++) {
     float fb = float(b);
-    vec2 pos = flee(leadB + vec2(fb * 0.034 + sin(fl * 0.4 + fb) * 0.004, sin(fb * 2.3) * 0.022 + sin(fl * 0.45 + fb) * 0.005));
+    vec2 pos = flee(leadB + vec2(fb * 0.034 + sin(fl * 0.4 + fb) * 0.004, sin(fb * 2.3) * 0.022 + sin(fl * 0.45 + fb) * 0.005), uScare[1]);
     float flap = 0.25 + 0.75 * sin(fl * 8.0 + fb * 2.6);
     col = mix(col, vec3(0.26, 0.15, 0.22), bird((ps - pos) / 0.013, flap) * 0.82);
   }
   fl = uFlight.z;
   float runC = fract(fl / 33.0 + 0.4);
-  vec2 solo = flee(vec2(runC * (asp + 0.5) - 0.25, 0.84 + sin(runC * 9.0) * 0.04));
+  vec2 solo = flee(vec2(runC * (asp + 0.5) - 0.25, 0.84 + sin(runC * 9.0) * 0.04), uScare[2]);
   col = mix(col, vec3(0.15, 0.08, 0.15), bird((ps - solo) / 0.03, 0.55 + 0.45 * sin(fl * 2.2)) * 0.92);
 
   // ---- the land, from the slope underfoot back to the far range
@@ -374,9 +393,9 @@ void main(){
     col = mix(col, rock, covR);
   }
   if (nearer < 1.0 && p.y < 0.6) {
-    vec2 m = sea(pc, 0.47, 0.1, 3.0);
-    vec3 mc = mix(vec3(0.84, 0.6, 0.7), mix(vec3(0.98, 0.76, 0.76), vec3(1.0, 0.85, 0.64), glow), m.y);
-    col = mix(col, mc, m.x * 0.86 * (1.0 - clear));
+    vec2 m = sea(pc, 0.5, 0.07, 3.0);
+    vec3 mc = mix(vec3(0.9, 0.68, 0.76), mix(vec3(1.0, 0.82, 0.8), vec3(1.0, 0.88, 0.68), glow), m.y);
+    col = mix(col, mc, m.x * 0.94 * (1.0 - clear));
   }
   nearer = max(covF, covN);
   if (covM > 0.0 && nearer < 1.0) {
@@ -389,9 +408,9 @@ void main(){
     col = mix(col, rock, covM);
   }
   if (nearer < 1.0 && p.y < 0.5) {
-    vec2 m = sea(pc, 0.38, 0.15, 11.0);
-    vec3 mc = mix(vec3(0.7, 0.48, 0.66), mix(vec3(0.95, 0.7, 0.74), vec3(1.0, 0.78, 0.62), glow), m.y);
-    col = mix(col, mc, m.x * 0.8 * (1.0 - clear));
+    vec2 m = sea(pc, 0.41, 0.1, 11.0);
+    vec3 mc = mix(vec3(0.78, 0.56, 0.72), mix(vec3(0.98, 0.76, 0.78), vec3(1.0, 0.82, 0.66), glow), m.y);
+    col = mix(col, mc, m.x * 0.9 * (1.0 - clear));
   }
   if (covN > 0.0 && covF < 1.0) {
     float below = hN - p.y;
@@ -402,9 +421,9 @@ void main(){
     col = mix(col, rock, covN);
   }
   if (covF < 1.0 && p.y < 0.4) {
-    vec2 m = sea(pc, 0.27, 0.21, 19.0);
-    vec3 mc = mix(vec3(0.5, 0.35, 0.56), vec3(0.82, 0.58, 0.68), m.y);
-    col = mix(col, mc, m.x * 0.7 * (1.0 - clear));
+    vec2 m = sea(pc, 0.31, 0.14, 19.0);
+    vec3 mc = mix(vec3(0.6, 0.43, 0.63), vec3(0.9, 0.66, 0.74), m.y);
+    col = mix(col, mc, m.x * 0.84 * (1.0 - clear));
   }
   // the sun's glare lies over everything but the trees in front
   col += vec3(1.0, 0.45, 0.18) * exp(-sunD * 3.2) * 0.22;
@@ -414,12 +433,12 @@ void main(){
     col = mix(col, wood, covF);
   }
 
-  // ---- thin cloud racing across in front of it all
-  if (pc.y > 0.12) {
-    vec2 wq = vec2(pc.x * 0.9 - t * 0.19, pc.y * 3.2 - t * 0.012);
+  // ---- streamers of mist drifting through the mountain air, never up into the open sky
+  if (pc.y > 0.1 && pc.y < 0.56) {
+    vec2 wq = vec2(pc.x * 0.9 - t * 0.11, pc.y * 3.4 - t * 0.008);
     float wn = fbm5(wq + (fbm3(wq * 0.55 + 5.0) - 0.5) * 1.6);
-    float wisp = smoothstep(0.55, 0.85, wn) * (1.0 - clear) * smoothstep(0.12, 0.3, pc.y) * fall(0.5, 0.68, pc.y);
-    col = mix(col, mix(vec3(1.0, 0.86, 0.84), vec3(1.0, 0.9, 0.72), glow), wisp * 0.5);
+    float wisp = smoothstep(0.5, 0.82, wn) * (1.0 - clear) * smoothstep(0.1, 0.26, pc.y) * fall(0.42, 0.56, pc.y);
+    col = mix(col, mix(vec3(1.0, 0.86, 0.84), vec3(1.0, 0.9, 0.72), glow), wisp * 0.62);
   }
 
   // ---- a hovered card colours the mist that curls around it
@@ -428,8 +447,8 @@ void main(){
     col = mix(col, mix(uCardTint.rgb, vec3(1.0), 0.2), uCardTint.a * exp(-cardD * 12.0) * curl * 0.55);
   }
 
-  // a pale haze up top keeps the name easy to read
-  col = mix(col, vec3(1.0, 0.95, 0.93), uHaze * smoothstep(0.55, 1.0, uv.y));
+  // the very top of the sky pales a little, so the name stays easy to read
+  col = mix(col, vec3(1.0, 0.95, 0.93), uHaze * smoothstep(0.6, 1.0, uv.y));
 
   // a little grain, so flat colour never bands
   col += (cell(floor(gl_FragCoord.xy)).a - 0.5) * 0.022;
@@ -821,7 +840,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       }
 
       // each fire moves on a few twigs, out toward the tips and back toward the root
-      stepDebt += dt * 240;
+      stepDebt += dt * 105;
       let run = Math.min(Math.floor(stepDebt), 14);
       stepDebt -= Math.floor(stepDebt);
       for (; run > 0; run--) {
@@ -860,8 +879,8 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       // front only some strips show at any moment, and which ones changes many times a
       // second: that is what makes it dance instead of glow.
       if (hot.length) {
-        const cool = Math.pow(0.5, dt / 0.13);
-        const beat = Math.floor(now / 55);
+        const cool = Math.pow(0.5, dt / 0.28);
+        const beat = Math.floor(now / 70);
         const tiers = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
         const keep: number[] = [];
         for (const id of hot) {
@@ -1077,40 +1096,52 @@ export function SceneCanvas() {
       mouse.y = 1 - y / unit;
       pointer.x = x / unit;
       pointer.y = mouse.y;
-      pointer.at = time;
+      pointer.here = true;
     };
-    // Three flocks cross the sky slowly, each to its own clock. Only when the pointer comes
-    // close to one does it take fright: that flock bolts ahead and veers away from the pointer.
-    // Nothing else in the scene reacts.
+    // Three flocks cross the sky slowly, each to its own clock. A flock takes fright only when
+    // the pointer actually touches one of its birds: it gathers speed, opens out around the
+    // touch, then settles again. Nothing else in the scene answers the pointer.
     const flight = [0, 0, 0];
-    const rush = [0, 0, 0];
-    const scare = { x: 0, y: 0, amount: 0 };
-    const pointer = { x: 0, y: 0, at: -100 };
+    const fright = [0, 0, 0];
+    const alarm = [0, 0, 0];
+    const scare = new Float32Array(9);
+    const pointer = { x: 0, y: 0, here: false };
     const random = (x: number, y: number, channel: number) => grain[((y & 255) * 256 + (x & 255)) * 4 + channel] / 255;
     const part = (v: number) => v - Math.floor(v);
     const flyBirds = (step: number) => {
       const asp = window.innerWidth / Math.max(window.innerHeight, 1);
-      // where the shader has each flock just now
+      // every bird where the shader draws it: x, y, and how near counts as a touch
       const passA = flight[0] / 19 + 0.2;
+      const ax = part(passA) * (asp + 0.5) - 0.25;
+      const ay = 0.74 + 0.1 * random(Math.floor(passA), 3, 1) + part(passA) * 0.04;
       const passB = flight[1] / 27 + 0.65;
+      const bx = asp + 0.25 - part(passB) * (asp + 0.5);
+      const by = 0.72 + 0.09 * random(Math.floor(passB), 9, 1);
       const runC = part(flight[2] / 33 + 0.4);
       const flocks = [
-        [part(passA) * (asp + 0.5) - 0.32, 0.74 + 0.1 * random(Math.floor(passA), 3, 1) + part(passA) * 0.04, 0.2],
-        [asp + 0.32 - part(passB) * (asp + 0.5), 0.72 + 0.09 * random(Math.floor(passB), 9, 1), 0.16],
-        [runC * (asp + 0.5) - 0.25, 0.84 + Math.sin(runC * 9) * 0.04, 0.12],
+        Array.from({ length: 7 }, (_, b) => {
+          const rank = Math.floor((b + 1) / 2);
+          return [ax - rank * 0.05, ay + ((b % 2) * 2 - 1) * rank * 0.028, 0.04];
+        }),
+        Array.from({ length: 5 }, (_, b) => [bx + b * 0.034, by + Math.sin(b * 2.3) * 0.022, 0.03]),
+        [[runC * (asp + 0.5) - 0.25, 0.84 + Math.sin(runC * 9) * 0.04, 0.05]],
       ];
-      const near = time - pointer.at < 3;
-      flocks.forEach(([x, y, reach], i) => {
-        const startled = near && Math.hypot(pointer.x - x, pointer.y - y) < reach;
-        if (startled) {
-          scare.x = pointer.x;
-          scare.y = pointer.y;
-          scare.amount = Math.min(1, scare.amount + step * 6);
+      // while developing, the flocks can be read from outside so the touch can be tested
+      if (process.env.NODE_ENV !== "production") (window as unknown as { __sceneBirds?: unknown }).__sceneBirds = { flocks, fright };
+      flocks.forEach((birds, i) => {
+        if (pointer.here && birds.some(([x, y, r]) => Math.hypot(pointer.x - x, pointer.y - y) < r)) {
+          if (fright[i] < 0.2) {
+            scare[i * 3] = pointer.x;
+            scare[i * 3 + 1] = pointer.y;
+          }
+          alarm[i] = 1.2;
         }
-        rush[i] += ((startled ? 1 : 0) - rush[i]) * Math.min(1, step * (startled ? 7 : 0.9));
-        flight[i] += step * (0.75 + 6 * rush[i]);
+        alarm[i] = Math.max(0, alarm[i] - step);
+        const want = alarm[i] > 0 ? 1 : 0;
+        fright[i] += (want - fright[i]) * (1 - Math.exp(-step * (want ? 3 : 1)));
+        scare[i * 3 + 2] = fright[i];
+        flight[i] += step * 0.75 * (1 + 2.2 * fright[i]);
       });
-      scare.amount *= Math.exp(-step * 1.3);
     };
     const onPointer = (e: PointerEvent) => setTarget(e.clientX, e.clientY);
     const shoot = { x: 0, y: 0, at: -100 };
@@ -1121,6 +1152,8 @@ export function SceneCanvas() {
       setTarget(e.clientX, e.clientY);
     };
     const onTouch = (e: TouchEvent) => e.touches[0] && setTarget(e.touches[0].clientX, e.touches[0].clientY);
+    const onGone = () => (pointer.here = false);
+    const onUp = (e: PointerEvent) => e.pointerType !== "mouse" && onGone();
 
     // the hovered card, so the mist can thin around it and take its colour
     const cardBox = { x: 0, y: 0, hw: 0, hh: 0, amt: 0 };
@@ -1187,9 +1220,9 @@ export function SceneCanvas() {
         gl.uniform4f(prog.uCard, cardBox.x, cardBox.y, cardBox.hw, cardBox.hh);
         gl.uniform4f(prog.uCardTint, cardTint[0], cardTint[1], cardTint[2], cardBox.amt);
         gl.uniform2f(prog.uSun, SUN.x, SUN.y);
-        gl.uniform1f(prog.uHaze, 0.2);
+        gl.uniform1f(prog.uHaze, 0.12);
         gl.uniform3f(prog.uFlight, flight[0], flight[1], flight[2]);
-        gl.uniform3f(prog.uScare, scare.x, scare.y, scare.amount);
+        gl.uniform3fv(prog.uScare, scare);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -1219,6 +1252,9 @@ export function SceneCanvas() {
     window.addEventListener("pointermove", onPointer, { passive: true });
     window.addEventListener("pointerdown", onDown, { passive: true });
     window.addEventListener("touchmove", onTouch, { passive: true });
+    window.addEventListener("pointerup", onUp, { passive: true });
+    window.addEventListener("blur", onGone);
+    root.addEventListener("pointerleave", onGone);
     window.addEventListener("resize", resize);
     document.addEventListener("visibilitychange", onVisibility);
 
@@ -1232,6 +1268,9 @@ export function SceneCanvas() {
       window.removeEventListener("pointermove", onPointer);
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("touchmove", onTouch);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("blur", onGone);
+      root.removeEventListener("pointerleave", onGone);
       window.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", onVisibility);
     };

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DM_Sans, Fraunces, JetBrains_Mono, Kalam, Instrument_Serif, Unbounded } from "next/font/google";
+import { DM_Sans, Fraunces, JetBrains_Mono, Kalam, Instrument_Serif, Sacramento, Unbounded } from "next/font/google";
 import { HangingThemeToggle } from "@/components/hanging-theme-toggle";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import "./globals.css";
@@ -22,6 +22,14 @@ const signature = Instrument_Serif({
   subsets: ["latin"],
   weight: "400",
   style: ["normal", "italic"],
+  display: "swap",
+});
+
+// the name at the top of every page, written like a signature
+const script = Sacramento({
+  variable: "--font-script",
+  subsets: ["latin"],
+  weight: "400",
   display: "swap",
 });
 
@@ -142,7 +150,7 @@ export default function RootLayout({
       </head>
       <body
         suppressHydrationWarning
-        className={`${dmSans.variable} ${kalam.variable} ${signature.variable} ${jetBrainsMono.variable} ${fraunces.variable} ${unbounded.variable} bg-background font-sans text-foreground antialiased`}
+        className={`${dmSans.variable} ${kalam.variable} ${signature.variable} ${script.variable} ${jetBrainsMono.variable} ${fraunces.variable} ${unbounded.variable} bg-background font-sans text-foreground antialiased`}
       >
         <ThemeProvider
           attribute="class"

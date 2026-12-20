@@ -21,7 +21,13 @@ export function HomeIntro() {
     <section className="intro mx-auto mt-2.5 w-full max-w-3xl px-1 text-center">
       <p className="intro-lead">
         I build <span className="intro-strong">backend systems</span> that stay fast under load, and{" "}
-        <span className="intro-hand">ship them.</span>
+        <span className="intro-hand">
+          ship them.
+          <svg className="intro-underline" viewBox="0 0 120 14" aria-hidden focusable="false">
+            <path d="M2.5 8.6C21 5.4 43.5 3.6 66 3.5c17.6-.1 35 .9 51.5 2.2" pathLength={1} />
+            <path d="M40 11.8c16.6-1.8 36.6-2.4 60.5-1.5" pathLength={1} />
+          </svg>
+        </span>
       </p>
       <span className="intro-status mt-2.5">
         <span className="intro-dot" aria-hidden />

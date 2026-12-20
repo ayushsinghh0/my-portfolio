@@ -1,15 +1,17 @@
 ﻿"use client";
 
-import { FormEvent, useState } from "react";
+import { type CSSProperties, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { HomeBento } from "@/components/home-bento";
 import type { Contributions } from "@/lib/github";
-import { profile } from "@/data/portfolio";
+import { profile, projects } from "@/data/portfolio";
+import { useMounted } from "@/components/ui/use-mounted";
 import {
   FiArrowRight,
+  FiArrowUp,
   FiArrowUpRight,
   FiBriefcase,
   FiFolder,
@@ -24,6 +26,43 @@ const projectLogos = [
   { alt: "Daily Story", src: "/projects/ic-daily-story.svg" },
   { alt: "Zod & JSON Schema Builder", src: "/projects/ic-zod-json.svg" },
 ];
+
+// the three featured projects, as small cards that fan out of the Projects tile on hover
+const fanSurfaces = [
+  "linear-gradient(150deg, #dba312 0%, #a8730a 100%)",
+  "linear-gradient(150deg, #7c3aed 0%, #4c1d95 100%)",
+  "linear-gradient(150deg, #1a9248 0%, #14532d 100%)",
+];
+const fanCards = projects.slice(0, 3).map((project, index) => ({
+  title: project.cardTitle ?? project.title,
+  note: project.tech.slice(0, 2).join(" · "),
+  logo: project.logoPath ?? "/projects/ic-workwizard.svg",
+  surface: fanSurfaces[index % fanSurfaces.length],
+}));
+
+// what the AyushGPT bar suggests while it waits
+const gptHints = [
+  "Ask AyushGPT anything about me…",
+  "Which stack does Ayush work with?",
+  "What has he built with Kafka?",
+  "How can I reach him?",
+];
+
+type Listener = {
+  lang: string;
+  interimResults: boolean;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type ListenerMaker = new () => Listener;
+const listenerMaker = () => {
+  if (typeof window === "undefined") return undefined;
+  const w = window as unknown as { SpeechRecognition?: ListenerMaker; webkitSpeechRecognition?: ListenerMaker };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+};
 
 const contactBubblePattern = [true, false, true, false, true] as const;
 
@@ -206,6 +245,62 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
     ...contactBubblePattern,
   ];
   const [prompt, setPrompt] = useState("");
+  const [hint, setHint] = useState(0);
+  const mounted = useMounted();
+  const canListen = mounted && Boolean(listenerMaker());
+  const [listening, setListening] = useState(false);
+  const fieldRef = useRef<HTMLTextAreaElement | null>(null);
+  const listenerRef = useRef<Listener | null>(null);
+
+  // the bar cycles through a few things worth asking, and "/" jumps straight into it
+  useEffect(() => {
+    if (chatMode) return;
+    const id = window.setInterval(() => setHint((at) => (at + 1) % gptHints.length), 3800);
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const el = event.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      event.preventDefault();
+      fieldRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("keydown", onKey);
+      listenerRef.current?.stop();
+    };
+  }, [chatMode]);
+
+  /** The microphone writes what it hears into the bar. */
+  function toggleListening() {
+    if (listening) {
+      listenerRef.current?.stop();
+      return;
+    }
+    const Maker = listenerMaker();
+    if (!Maker) return;
+    const listener = new Maker();
+    listener.lang = "en-US";
+    listener.interimResults = true;
+    listener.onresult = (event) =>
+      setPrompt(
+        Array.from(event.results)
+          .map((result) => result[0].transcript)
+          .join(""),
+      );
+    listener.onend = () => setListening(false);
+    listener.onerror = () => setListening(false);
+    listenerRef.current = listener;
+    setListening(true);
+    listener.start();
+  }
+
+  function handleFieldKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    event.preventDefault();
+    sendToChat(prompt);
+  }
+
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     const baseMessages: ChatMessage[] = [
       {
@@ -331,6 +426,9 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
                 </div>
                 <div className="pointer-events-none absolute inset-0 transform-gpu transition-all duration-300" />
               </Link>
+              <span className="tile-pop" aria-hidden>
+                <Image src="/finalincon.png" alt="" width={220} height={220} />
+              </span>
             </motion.div>
 
             <motion.div
@@ -450,6 +548,21 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
                 </div>
                 <div className="pointer-events-none absolute inset-0 transform-gpu transition-all duration-300" />
               </Link>
+              <div className="proj-fan" aria-hidden>
+                {fanCards.map((card, index) => (
+                  <span
+                    key={card.title}
+                    className="proj-fan-card"
+                    style={{ "--n": index, background: card.surface } as CSSProperties}
+                  >
+                    <span className="proj-fan-logo">
+                      <Image src={card.logo} alt="" width={96} height={96} />
+                    </span>
+                    <b>{card.title}</b>
+                    <i>{card.note}</i>
+                  </span>
+                ))}
+              </div>
             </motion.div>
 
             <motion.div
@@ -566,34 +679,54 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
             </div></div>
 
             <form onSubmit={handleSubmit} className="w-full pb-[env(safe-area-inset-bottom)]">
-              <div className="group/input panel relative flex w-full min-w-0 flex-row items-center rounded-full border border-[var(--input)] shadow-xs">
+              <div className="gpt-field panel" data-listening={listening} data-filled={prompt.length > 0}>
+                <span className="gpt-spark" aria-hidden>
+                  <svg viewBox="0 0 24 24" width="18" height="18">
+                    <path d="M12 2.5c.7 4.6 2.9 6.8 7.5 7.5-4.6.7-6.8 2.9-7.5 7.5-.7-4.6-2.9-6.8-7.5-7.5 4.6-.7 6.8-2.9 7.5-7.5Z" />
+                    <path d="M19 15.5c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3Z" />
+                  </svg>
+                </span>
                 <textarea
+                  ref={fieldRef}
                   rows={1}
-                  placeholder="Ask AyushGPT anything about me…"
+                  aria-label="Ask AyushGPT anything about me"
                   value={prompt}
                   onChange={(event) => setPrompt(event.target.value)}
-                  className="h-12 min-h-12 w-full resize-none border-0 bg-transparent px-5 py-3.5 text-sm leading-5 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
+                  onKeyDown={handleFieldKey}
+                  className="gpt-input"
                 />
-                <div className="flex items-center gap-1 pr-2">
+                {prompt.length === 0 ? (
+                  <span className="gpt-hint" aria-hidden>
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={listening ? "listening" : hint}
+                        initial={{ opacity: 0, y: 9 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -9 }}
+                        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                      >
+                        {listening ? "Listening…" : gptHints[hint]}
+                      </motion.span>
+                    </AnimatePresence>
+                  </span>
+                ) : null}
+                <kbd className="gpt-key" aria-hidden>
+                  /
+                </kbd>
+                {canListen ? (
                   <button
                     type="button"
-                    aria-label="Voice input"
-                    data-premium
-                    data-premium-variant="button"
-                    className="inline-flex size-10 items-center justify-center rounded-full text-[var(--muted-foreground)] transition-all duration-200 hover:bg-[var(--accent)] hover:text-[var(--accent-foreground)]"
+                    aria-label={listening ? "Stop listening" : "Ask by voice"}
+                    aria-pressed={listening}
+                    onClick={toggleListening}
+                    className="gpt-btn gpt-mic"
                   >
-                    <FiMic className="size-4" />
+                    <FiMic aria-hidden />
                   </button>
-                  <button
-                    type="submit"
-                    aria-label="Open chat"
-                    data-premium
-                    data-premium-variant="button"
-                    className="inline-flex size-10 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] transition-all hover:brightness-95"
-                  >
-                    <FiSend className="size-4" />
-                  </button>
-                </div>
+                ) : null}
+                <button type="submit" aria-label="Ask AyushGPT" className="gpt-btn gpt-send">
+                  <FiArrowUp aria-hidden />
+                </button>
               </div>
             </form>
           </div>
