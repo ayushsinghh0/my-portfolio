@@ -1870,3 +1870,37 @@ html:not(.dark) .pd {
     font-size: 0.8rem;
   }
 }
+/* ---------------------------------------------------------------- the jestsee type, on the cards too */
+.pj .pj-card .pj-title {
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+}
+
+.pj .pj-card .pj-pitch {
+  font-size: 0.875rem;
+  font-weight: 300;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  color: color-mix(in oklab, #fff 78%, transparent);
+}
+
+html:not(.dark) .pj .pj-card .pj-pitch {
+  font-weight: 400;
+}
+
+.pj .pj-card .pj-tags li {
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+.pj .pj-card .pj-open,
+.pj .pj-kicker {
+  font-weight: 500;
+}
+
+@media (min-width: 768px) {
+  .pj .pj-card .pj-title {
+    font-size: 1.3rem;
+  }
+}

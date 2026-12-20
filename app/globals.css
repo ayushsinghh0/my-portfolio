@@ -8020,66 +8020,153 @@ html:not(.dark) .jt-row-value {
   }
 }
 
-/* ---------------------------------------------------------------- the mark: a guitar pick, "AR" and a bolt */
+/* ---------------------------------------------------------------- the mark: 永 brushed in ink, a red seal */
 .brand-mark {
   display: block;
   overflow: visible;
 }
 
-.bm-pick {
-  fill: #111113;
-  stroke: rgba(255, 255, 255, 0.22);
-  stroke-width: 1.4px;
+.bm-tile {
+  fill: #151517;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 1.5px;
 }
 
 .bm-ink {
   fill: #efe9df;
 }
 
-.bm-bolt {
-  fill: #e5383b;
-  stroke: #111113;
-  stroke-width: 1.7px;
-  stroke-linejoin: round;
-  paint-order: stroke;
+.bm-seal-box {
+  fill: #d8432f;
 }
 
-html:not(.dark) .bm-pick {
-  fill: #f8f3eb;
-  stroke: rgba(20, 16, 10, 0.24);
+.bm-seal-cut {
+  fill: none;
+  stroke: #151517;
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+html:not(.dark) .bm-tile {
+  fill: #f7f2e8;
+  stroke: rgba(20, 16, 10, 0.16);
 }
 
 html:not(.dark) .bm-ink {
-  fill: #141416;
+  fill: #141316;
 }
 
-html:not(.dark) .bm-bolt {
-  fill: #d62828;
-  stroke: #f8f3eb;
+html:not(.dark) .bm-seal-box {
+  fill: #c8372b;
 }
 
-/* in the dock the pick is the mark itself, no tile behind it */
+html:not(.dark) .bm-seal-cut {
+  stroke: #f7f2e8;
+}
+
+/* the draw-in: each stroke's centre line, in a mask, is brushed along in the order it is written; the seal is
+   pressed on last. A line drawing in is not motion that unsettles anyone, so it plays for everyone. */
+.bm-draw {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  animation: bm-brush 0.3s cubic-bezier(0.55, 0.06, 0.3, 1) both;
+}
+
+@keyframes bm-brush {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  0.1% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.brand-mark[data-draw] .bm-seal {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: bm-stamp 0.42s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+@keyframes bm-stamp {
+  0% {
+    opacity: 0;
+    scale: 1.8;
+  }
+  50% {
+    opacity: 1;
+    scale: 0.9;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+/* the dock: a small tile; while the loading panel covers the page it waits, and draws itself as it lifts */
 .dock-mark.dock-mark,
 html:not(.dark) .dock-mark.dock-mark {
+  position: relative;
   width: 2.5rem;
-  height: 2.6rem;
-  border-radius: 0;
+  height: 2.5rem;
+  border-radius: 0.75rem;
   background: none;
   box-shadow: none;
 }
 
 .dock-mark .brand-mark {
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2.5rem;
+  height: 2.5rem;
   filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45));
 }
 
 html:not(.dark) .dock-mark .brand-mark {
-  filter: drop-shadow(0 6px 8px rgba(60, 40, 20, 0.28));
+  filter: drop-shadow(0 6px 10px rgba(60, 40, 20, 0.22));
 }
 
-.dock-mark:hover {
-  rotate: -9deg;
+html[data-preload] .dock-mark .bm-draw,
+html[data-preload] .dock-mark .bm-seal {
+  animation: none;
+}
+
+/* on hover the tile tips a little, as a stamp does when it is picked up; the words beside it stay level */
+.dock-mark.dock-mark:hover {
+  rotate: none;
+}
+
+.dock-mark .brand-mark {
+  transition: rotate 0.5s cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+.dock-mark:hover .brand-mark {
+  rotate: -6deg;
+}
+
+/* what the mark means, beside it, like the page names below it */
+.dock-mark > .dock-tip {
+  font-weight: 400;
+}
+
+.dock-mark > .dock-tip b {
+  font-weight: 600;
+  margin-right: 0.3rem;
+}
+
+.dock-mark:hover > .dock-tip,
+.dock-mark:focus-visible > .dock-tip {
+  opacity: 1;
+  translate: 0 -50%;
 }
 
 /* ---------------------------------------------------------------- Experience and résumé, in the same type */
@@ -9481,4 +9568,159 @@ html:not(.dark) .page-sub {
 .mnav-socials .mnav-social {
   width: 2rem;
   height: 2rem;
+}
+/* the loading panel: the mark brushed in at its centre, and what it means beneath it */
+.preloader-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.preloader .preloader-mark {
+  width: clamp(4.75rem, 10vw, 6.5rem);
+  height: clamp(4.75rem, 10vw, 6.5rem);
+  opacity: 1;
+  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.45));
+}
+
+html:not(.dark) .preloader .preloader-mark {
+  filter: drop-shadow(0 14px 24px rgba(80, 40, 70, 0.2));
+}
+
+.preloader-meaning {
+  font-family: var(--font-kalam), cursive;
+  font-size: 0.95rem;
+  line-height: 1;
+  opacity: 0;
+  animation: preloader-meaning 0.6s ease 1.25s both;
+}
+
+.preloader-meaning b {
+  margin-right: 0.2rem;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-weight: 500;
+}
+
+@keyframes preloader-meaning {
+  from {
+    opacity: 0;
+    translate: 0 0.35rem;
+  }
+  to {
+    opacity: 0.7;
+    translate: 0 0;
+  }
+}
+/* the Home role line: the same quiet line as every other page's, so it clears the signature's y */
+#hero .hero-role {
+  margin-top: 0.1rem;
+}
+
+/* dark: the roots run behind the words; a halo of the page's own black lifts each letter off them */
+.dark :is(.jt-body, .jt-h, .jt-rows, .exp-way, .exp-status, .page-sub, .chat-sub, .ct-mail, .intro-lead) {
+  text-shadow:
+    0 0 0.35em var(--background),
+    0 0 0.9em var(--background);
+}
+
+/* About, laptop: the GitHub card as tall as the map beside it, its squares in the middle */
+@media (min-width: 768px) {
+  .about-grid .bento-graph {
+    align-self: stretch;
+    height: auto;
+  }
+}
+/* AyushGPT replies in the same light hand as the rest of the text */
+.chat-bubble.chat-bubble {
+  font-weight: 300;
+  letter-spacing: 0.02em;
+}
+
+html:not(.dark) .chat-bubble.chat-bubble {
+  font-weight: 400;
+}
+/* dark: tiles and fields are solid, the page's own black lifted a shade, so the roots pass behind them
+   instead of running through the words and the typing */
+.dark :is(.ct-mail, .ct-field input, .ct-field textarea, .ct-icon, .ct-avail, .cv-tile, .exp-status) {
+  background-color: color-mix(in oklab, var(--foreground) 3.5%, var(--background));
+}
+
+.dark .ct-field input:focus,
+.dark .ct-field textarea:focus {
+  background-color: color-mix(in oklab, var(--foreground) 5%, var(--background));
+}
+
+/* About, light: the words sit on the same pale plate as Experience, so they read over the meadow */
+html:not(.dark) .about-text.jt-sheet {
+  margin-top: 2.25rem;
+}
+
+.jt-sheet > .jt-h:first-child,
+.jt-sheet > .jt-reveal:first-child {
+  margin-top: 0;
+}
+
+/* the role line under the name, the same on every page and every phone: small and light. (Older phone
+   rules above made it heavier; this has the last word.) In light it keeps a little weight and a pale halo,
+   since it sits on the busiest part of each scene. */
+.page-sub.page-sub.page-sub {
+  font-size: 0.875rem;
+  font-weight: 300;
+  letter-spacing: 0.025em;
+}
+
+html:not(.dark) .page-sub.page-sub.page-sub {
+  font-weight: 500;
+  text-shadow:
+    0 0 4px rgba(255, 253, 250, 0.95),
+    0 0 12px rgba(255, 253, 250, 0.8);
+}
+
+@media (max-width: 639px) {
+  .page-sub.page-sub.page-sub {
+    font-size: 0.8125rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .page-sub.page-sub.page-sub {
+    font-size: 0.75rem;
+  }
+}
+
+/* Contact on a phone: the whole address always shows. Copy becomes a square icon button, the mail icon a
+   little smaller, and the address scales with the screen instead of being cut off. */
+@media (max-width: 479px) {
+  .ct-mail.ct-mail {
+    gap: 0.6rem;
+    padding: 0.6rem 0.6rem 0.6rem 0.65rem;
+  }
+
+  .ct-mail .ct-mail-ico {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.65rem;
+    font-size: 0.95rem;
+  }
+
+  .ct-mail .ct-mail-addr b {
+    font-size: clamp(0.78rem, 3.6vw, 0.9375rem);
+    letter-spacing: -0.01em;
+  }
+
+  .ct-mail .ct-copy {
+    width: 2.25rem;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .ct-mail .ct-copy span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }

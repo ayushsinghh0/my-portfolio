@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { BrandMark } from "@/components/brand-mark";
+import { BrandMark, MARK_DRAWN } from "@/components/brand-mark";
 
 /*
   The loading counter, shown once a visit. A script in the page head marks <html data-preload> before
   anything paints, so this panel covers the page from the first frame and never flashes on later pages.
   The count follows what is really loading (the fonts, then the page), but never runs faster than an even
-  climb, then the panel lifts away like a curtain. The scenery is not waited for: it is built once the page
+  climb, and it waits for the mark to be brushed in (under two seconds), then the panel lifts away like a curtain. The scenery is not waited for: it is built once the page
   is quiet and fades in by itself, so the words are never held back for the picture.
 */
 
@@ -27,7 +27,8 @@ export function Preloader() {
     let target = 22;
     let count = 0;
     let raf = 0;
-    let last = performance.now();
+    const born = performance.now();
+    let last = born;
     let finished = false;
     const timers: number[] = [];
     const raise = (to: number) => {
@@ -73,7 +74,8 @@ export function Preloader() {
       show(count);
       if (count >= 100 && !finished) {
         finished = true;
-        timers.push(window.setTimeout(leave, 200));
+        // the mark finishes its last stroke and its seal before the curtain goes up
+        timers.push(window.setTimeout(leave, Math.max(200, MARK_DRAWN * 1000 + 160 - (now - born))));
         return;
       }
       raf = requestAnimationFrame(tick);
@@ -90,8 +92,14 @@ export function Preloader() {
   return (
     <div ref={rootRef} className="preloader" aria-hidden="true">
       <div className="preloader-top">
-        <BrandMark className="preloader-mark" />
         <span className="preloader-note">Portfolio · 2026</span>
+        <span className="preloader-note">Noida, India</span>
+      </div>
+      <div className="preloader-center">
+        <BrandMark className="preloader-mark" draw />
+        <span className="preloader-meaning">
+          <b>永</b> ei, eternal
+        </span>
       </div>
       <div className="preloader-foot">
         <div>

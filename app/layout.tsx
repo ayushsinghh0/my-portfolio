@@ -55,7 +55,7 @@ const themeInitScript = `
   const root = document.documentElement;
   const classList = root.classList;
 
-  // the tab's pick icon in the page's theme from the first moment (components/brand-mark.tsx keeps it in step)
+  // the tab's 永 icon in the page's theme from the first moment (components/brand-mark.tsx keeps it in step)
   const setIcon = (theme) => {
     try {
       let icon = document.getElementById("theme-icon");
@@ -154,7 +154,7 @@ export const metadata: Metadata = {
   title: "Ayush Raj | Backend Engineer & Full Stack Developer",
   description:
     "Portfolio of Ayush Raj, Backend Engineer and Full Stack Developer focused on distributed systems and scalable architectures.",
-  // the pick: the .ico for anything that wants one; the sharp drawing, in the page's theme, is added by the
+  // the mark: the .ico for anything that wants one; the sharp drawing, in the page's theme, is added by the
   // theme script in the head and kept in step by components/brand-mark.tsx
   icons: {
     icon: [{ url: "/favicon.ico", sizes: "48x48" }],

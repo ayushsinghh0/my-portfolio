@@ -24,7 +24,7 @@ export function AboutSection() {
   useReveal(ref);
 
   return (
-    <section id="about" ref={ref} className="about-text mx-auto w-full max-w-[48rem]">
+    <section id="about" ref={ref} className="about-text jt-sheet mx-auto w-full max-w-[48rem]">
       <Heading as="h2" muted="A little" hand="about me" />
       <div className="jt-body about-copy">
         <p className="jt-reveal">
@@ -37,7 +37,9 @@ export function AboutSection() {
         </p>
         <p className="jt-reveal">
           On <b>WorkWizard</b> I reworked the queries behind the API, and its responses came back{" "}
-          <Scribble>about 35% faster</Scribble>.
+          <span className="whitespace-nowrap">
+            <Scribble>about 35% faster</Scribble>.
+          </span>
         </p>
       </div>
 

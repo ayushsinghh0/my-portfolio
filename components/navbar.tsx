@@ -98,7 +98,10 @@ export function Navbar() {
       <aside className="side-dock fixed left-4 top-1/2 z-40 hidden -translate-y-1/2 md:block">
         <nav className="dock" aria-label="Pages" onMouseLeave={() => setHoveredLink(null)}>
           <Link href="/" className="dock-mark" aria-label="Ayush Raj, home">
-            <BrandMark />
+            <BrandMark draw />
+            <span className="dock-tip" aria-hidden>
+              <b>永</b>eternal
+            </span>
           </Link>
           <span className="dock-rule" aria-hidden />
           <ul className="dock-list">
