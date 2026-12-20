@@ -307,6 +307,8 @@ export const profile = {
   email: "ayushraj4820@gmail.com",
   resumePath: "/resume/Ayush-Raj-Resume.pdf",
   githubUser: "ayushsinghh0",
+  // Optional: a looping clip in /public (e.g. "/bg/light.mp4") to use as the light-theme background.
+  lightVideo: "",
   leetcodeUrl: "https://leetcode.com/u/ayushraj4820/",
   city: "Noida",
   timeZone: "Asia/Kolkata",

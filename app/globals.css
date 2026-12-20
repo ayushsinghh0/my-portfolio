@@ -3431,3 +3431,237 @@ html:not(.dark) .bento-stat-label {
     display: none;
   }
 }
+
+/* ================= round 5: quieter, smaller, calmer ================= */
+
+/* branches cover the whole screen now */
+.scene-branches {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.sky-flock {
+  display: none;
+}
+
+/* optional footage behind the light theme; it leans with the pointer */
+.scene-video {
+  position: absolute;
+  inset: -3%;
+  width: 106%;
+  height: 106%;
+  object-fit: cover;
+  translate: calc(var(--px, 0) * -1.6%) calc(var(--py, 0) * -1.6%);
+  transition: translate 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark .scene-video {
+  display: none;
+}
+
+/* ---------- cards: 70% of the space, centred ---------- */
+
+@media (min-width: 1024px) {
+  .home-grid {
+    --row: clamp(5.75rem, calc((100dvh - 21.8rem) / 3 * 0.74), 7.25rem);
+    width: 70%;
+    margin-inline: auto;
+    gap: 0.6rem;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    grid-template-rows: var(--row) var(--row) minmax(var(--row), auto);
+    grid-template-areas:
+      "about about about exp exp exp proj proj proj proj"
+      "map map map leet leet leet contact contact contact contact"
+      "map map map graph graph graph graph graph graph graph";
+  }
+
+  .home-grid .tile > a > div:not(.home-card-layer):not(.pointer-events-none) {
+    padding: 0.6rem 0.8rem;
+  }
+
+  .home-grid .tile > a svg.size-5 {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+
+  .home-grid .tile h3 {
+    font-size: 0.98rem;
+    line-height: 1.2;
+  }
+
+  .home-grid .tile p {
+    font-size: 0.74rem;
+    line-height: 1.3;
+  }
+
+  .hg-proj .project-strip-track > div {
+    width: 2.4rem;
+    height: 2.4rem;
+  }
+
+  .hg-proj .project-strip-track img {
+    width: 3.4rem;
+    height: 3.4rem;
+    margin-block: -0.5rem;
+  }
+
+  .hg-contact .home-card-layer {
+    display: none;
+  }
+
+  .home-grid .tile-chip {
+    right: 0.6rem;
+    bottom: 0.6rem;
+    min-height: 1.9rem;
+    padding: 0 0.7rem;
+    font-size: 0.74rem;
+  }
+
+  .home-grid .bento-map-time {
+    font-size: 1.45rem;
+  }
+
+  .home-grid .bento-map-city {
+    font-size: 0.8rem;
+  }
+
+  .home-grid .bento-map-foot {
+    inset: auto 0.8rem 0.6rem 0.8rem;
+  }
+}
+
+/* cards let a little of the branches show through */
+.dark .bento-tile,
+.dark .focus-group > .focus-item > a {
+  background: rgba(14, 14, 15, 0.78);
+  --background: rgb(14, 14, 15);
+}
+
+/* ---------- hover: a quiet wash of colour, no glow, no bright border ---------- */
+
+.hg-about { --tint: #b3a6f2; }
+.hg-exp { --tint: #7fd1ae; }
+.hg-proj { --tint: #e59ac0; }
+.hg-map { --tint: #6fc3cf; }
+.hg-leet { --tint: #ffa116; }
+.hg-contact { --tint: #82b1ee; }
+.hg-graph { --tint: #6fcf8a; }
+
+.tile.tile::before {
+  display: none;
+}
+
+.tile.tile::after,
+html:not(.dark) .tile.tile::after {
+  background: radial-gradient(11rem circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--tint, var(--primary)) 15%, transparent), transparent 72%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint, var(--primary)) 26%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile.tile:hover {
+    translate: 0 -2px;
+    scale: 1;
+  }
+
+  .tile:hover svg,
+  .tile:hover .bento-stat-mark {
+    filter: none;
+  }
+
+  .tile:hover .bento-stat-mark {
+    color: color-mix(in srgb, var(--tint) 55%, transparent);
+  }
+
+  .tile.tile:hover h3 {
+    color: var(--foreground);
+  }
+
+  .focus-group:has(.focus-item:hover) .focus-item:not(:hover) {
+    filter: blur(1.5px);
+    opacity: 0.42;
+  }
+}
+
+.bento-stat:hover .bento-stat-more span {
+  border-color: color-mix(in srgb, #ffa116 35%, transparent);
+}
+
+/* ---------- contribution graph: real squares that fill the card ---------- */
+
+.home-grid .bento-graph,
+.about-grid .bento-graph {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.7rem 0.85rem 0.6rem;
+}
+
+.home-grid .bento-graph-grid,
+.about-grid .bento-graph-grid {
+  width: 100%;
+  gap: 2px;
+  justify-content: stretch;
+}
+
+.home-grid .bento-graph-week,
+.about-grid .bento-graph-week {
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 2px;
+}
+
+.home-grid .bento-graph-day,
+.about-grid .bento-graph-grid .bento-graph-day {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 2px;
+}
+
+.home-grid .bento-graph-month,
+.about-grid .bento-graph-month {
+  width: 100%;
+  height: 0.85rem;
+  font-size: 0.6rem;
+}
+
+.home-grid .bento-graph-legend .bento-graph-day,
+.about-grid .bento-graph-legend .bento-graph-day {
+  width: 8px;
+  height: 8px;
+}
+
+.bento-graph-day {
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+.dark .bento-graph-day[data-level="1"] { background: #12402a; }
+.dark .bento-graph-day[data-level="2"] { background: #1d6b3b; }
+.dark .bento-graph-day[data-level="3"] { background: #2f9e55; }
+.dark .bento-graph-day[data-level="4"] { background: #56d87c; }
+
+.bento-graph:hover .bento-graph-day[data-level="3"],
+.bento-graph:hover .bento-graph-day[data-level="4"] {
+  box-shadow: none;
+}
+
+.bento-graph-grid .bento-graph-day:hover {
+  scale: 1.5;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 80%, transparent);
+}
+
+.bento-graph-open {
+  color: #6fcf8a;
+}
+
+.home-grid .bento-graph-foot {
+  margin-top: 0.4rem;
+  font-size: 0.72rem;
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 1023px) {
+  .home-grid .bento-graph-month {
+    font-size: 0.55rem;
+  }
+}

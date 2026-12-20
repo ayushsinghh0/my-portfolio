@@ -1,6 +1,7 @@
 "use client";
 
 import { type RefObject, useEffect, useRef } from "react";
+import { profile } from "@/data/portfolio";
 
 /**
  * Full-screen painted backdrop.
@@ -102,12 +103,20 @@ void main(){
 `;
 
 const SUNSET = `${COMMON}
-// height of one dune crest line
-float crest(float x, float fi){
-  float n = noise(vec2(x * (0.55 + fi * 0.3) + fi * 11.3, fi * 4.7));
-  float n2 = noise(vec2(x * (1.7 + fi * 0.6) - fi * 3.1, fi * 9.2));
-  float ridge = 1.0 - abs(2.0 * n2 - 1.0);
-  return n * 0.72 + ridge * 0.28;
+float cloud(vec2 q, float t){
+  float w = fbm(q * 1.6 + t);
+  return fbm(q + vec2(w, w * 0.6) * 0.9);
+}
+
+float crest(float x, float k){
+  return noise(vec2(x * 0.7 + k * 11.3, k * 4.7)) * 0.7 + (1.0 - abs(2.0 * noise(vec2(x * 1.9 - k * 3.1, k * 9.2)) - 1.0)) * 0.3;
+}
+
+// a gull seen from far off: two curved wings that beat
+float bird(vec2 q, float flap){
+  float ax = abs(q.x);
+  float wing = ax * flap - ax * ax * 0.85;
+  return smoothstep(0.1, 0.03, abs(q.y - wing)) * smoothstep(1.0, 0.75, ax);
 }
 
 void main(){
@@ -118,84 +127,98 @@ void main(){
   vec2 mp = vec2(uMouse.x * asp, uMouse.y);
   float t = uTime;
 
-  // heat shimmer low over the sand
-  float shimmer = (fbm(vec2(p.x * 9.0, p.y * 30.0 - t * 0.5)) - 0.5) * 0.004 * smoothstep(0.6, 0.3, p.y);
-  vec2 bp = p + vec2(shimmer, 0.0);
-  float y = bp.y;
-
-  // desert sky: bleached at the horizon, dusty amber above, a thin cool top
-  vec3 sky = mix(vec3(1.0, 0.93, 0.8), vec3(0.98, 0.8, 0.58), smoothstep(0.42, 0.7, y));
-  sky = mix(sky, vec3(0.86, 0.72, 0.6), smoothstep(0.66, 0.9, y));
-  sky = mix(sky, vec3(0.72, 0.7, 0.68), smoothstep(0.86, 1.1, y));
-
-  // a huge pale sun hanging in the dust, with a smaller companion
-  vec2 sun = vec2(asp * (0.66 + m.x * 0.04), 0.6 + m.y * 0.03);
-  float sd = length(bp - sun);
-  sky += vec3(1.0, 0.72, 0.4) * exp(-sd * 2.2) * 0.42;
-  sky = mix(sky, vec3(1.0, 0.98, 0.9), smoothstep(0.15, 0.142, sd) * 0.92);
-  vec2 moon = vec2(asp * (0.2 + m.x * 0.02), 0.8 + m.y * 0.015);
-  sky = mix(sky, vec3(0.99, 0.93, 0.84), smoothstep(0.034, 0.03, length(bp - moon)) * 0.7);
-
-  // high dust drifting across the sun
-  float haze = fbm(vec2(bp.x * 1.1 - t * 0.012, bp.y * 5.0));
-  sky = mix(sky, vec3(1.0, 0.88, 0.7), smoothstep(0.45, 0.8, haze) * 0.28 * smoothstep(0.35, 0.6, y));
-
-  // the pointer is a warm gust: it lights and stirs what is near it
-  vec2 dm = bp - mp;
+  // the whole scene leans a little with the pointer, like a camera on a slow head
+  p += m * vec2(0.018, 0.012);
+  float hz = 0.4;
+  vec2 dm = p - mp;
   float gust = exp(-dot(dm, dm) * 6.0);
 
+  // sky: ember at the horizon, rose, then a soft evening blue
+  float sy = clamp((p.y - hz) / (1.0 - hz), 0.0, 1.0);
+  vec3 sky = mix(vec3(1.0, 0.76, 0.46), vec3(0.99, 0.62, 0.52), smoothstep(0.0, 0.26, sy));
+  sky = mix(sky, vec3(0.86, 0.66, 0.8), smoothstep(0.16, 0.52, sy));
+  sky = mix(sky, vec3(0.62, 0.74, 0.95), smoothstep(0.42, 1.0, sy));
+
+  vec2 sun = vec2(asp * (0.5 + m.x * 0.03), hz + 0.045);
+  float sd = length(p - sun);
+  sky += vec3(1.0, 0.5, 0.2) * exp(-sd * 3.0) * 0.55;
+  sky += vec3(1.0, 0.8, 0.5) * exp(-sd * 9.0) * 0.5;
+  sky = mix(sky, vec3(1.0, 0.97, 0.86), smoothstep(0.075, 0.068, sd));
+
+  // two decks of cloud, lit on their undersides by the low sun
   vec3 col = sky;
-
-  // far mesas, almost lost in the haze
-  float mesa = 0.47 + (floor(fbm(vec2(bp.x * 1.6 + 3.0, 1.0)) * 5.0) / 5.0 - 0.4) * 0.08;
-  col = mix(col, vec3(0.9, 0.72, 0.56), smoothstep(mesa + 0.003, mesa - 0.003, y) * 0.75);
-
-  // five ranks of dunes: a lit face, a shadowed face and a sharp crest between them
-  for (int i = 0; i < 5; i++) {
-    float fi = float(i);
-    float x = bp.x + m.x * (0.03 + fi * 0.05);
-    float amp = 0.07 + fi * 0.03;
-    float base = 0.4 - fi * 0.085;
-    float hgt = base + crest(x, fi) * amp;
-    // slip faces lean away from the crest, so light and shadow meet on a diagonal
-    float xs = x - (hgt - y) * (1.6 - fi * 0.2) + (fbm(vec2(x * 2.0, y * 6.0 + fi)) - 0.5) * 0.12;
-    float slope = (crest(xs + 0.03, fi) - crest(xs - 0.03, fi)) / 0.06;
-    float depth = fi / 4.0;
-    vec3 lit = mix(vec3(0.97, 0.8, 0.6), vec3(0.93, 0.6, 0.3), depth);
-    vec3 shade = mix(vec3(0.84, 0.66, 0.52), vec3(0.5, 0.26, 0.14), depth);
-    float face = smoothstep(-0.7, 0.7, -slope);
-    vec3 dune = mix(shade, lit, face);
-    // wind ripples following the slope
-    float rip = sin((y - hgt) * (260.0 + fi * 60.0) + fbm(vec2(x * 5.0, fi)) * 14.0 + slope * 6.0);
-    dune *= 1.0 + rip * 0.035 * depth;
-    // faces darken as they fall away from the crest; the crest itself catches light
-    dune *= 1.0 - smoothstep(0.0, 0.24, hgt - y) * 0.2;
-    dune += vec3(1.0, 0.86, 0.62) * smoothstep(0.012, 0.0, hgt - y) * 0.2 * face;
-    dune += vec3(1.0, 0.78, 0.5) * gust * 0.16;
-    col = mix(col, dune, smoothstep(hgt + 0.003, hgt - 0.003, y));
-    // sand lifting off each crest
-    float plume = fbm(vec2(x * 3.0 - t * (0.1 + fi * 0.04), y * 9.0 + fi));
-    col = mix(col, vec3(1.0, 0.9, 0.74), smoothstep(0.5, 0.85, plume) * smoothstep(0.05, 0.0, abs(y - hgt - 0.012)) * (0.3 + gust));
-  }
-
-  // blown sand, thicker and brighter where the pointer stirs it
   for (int i = 0; i < 2; i++) {
     float fi = float(i);
-    vec2 q = vec2(p.x * (26.0 + fi * 20.0) - t * (2.2 + fi * 1.4) + p.y * 5.0, p.y * (180.0 + fi * 90.0));
-    float h = hash(vec2(floor(q.y), fi * 3.0 + 1.0));
-    float streak = smoothstep(0.985 - gust * 0.05, 1.0, fract(q.x * 0.11 + h * 31.0)) * step(0.7 - gust * 0.3, h);
-    col += vec3(1.0, 0.93, 0.8) * streak * (0.12 + gust * 0.3) * smoothstep(0.75, 0.2, p.y);
+    vec2 q = vec2(p.x * (0.8 + fi * 0.7) + t * (0.01 + fi * 0.008) + m.x * (0.06 + fi * 0.08), p.y * (2.8 + fi * 1.9) + fi * 4.0);
+    float dens = cloud(q, t * 0.008) - gust * 0.1;
+    float mask = smoothstep(0.5, 0.67, dens) * smoothstep(hz + 0.04 + fi * 0.05, hz + 0.3, p.y);
+    float under = clamp((cloud(q + vec2(0.0, 0.12), t * 0.008) - dens) * 5.0 + 0.5, 0.0, 1.0);
+    vec3 top = mix(vec3(0.78, 0.6, 0.76), vec3(0.74, 0.76, 0.93), sy);
+    vec3 belly = mix(vec3(1.0, 0.62, 0.4), vec3(1.0, 0.86, 0.8), sy);
+    vec3 cc = mix(top, belly, under) + vec3(1.0, 0.55, 0.25) * exp(-sd * 3.4) * 0.3;
+    col = mix(col, cc, mask * (0.92 - fi * 0.14));
   }
 
-  // spice: glints that only show around the pointer
-  vec2 gq = gl_FragCoord.xy / (uRes.y / 260.0);
-  float gh = hash(floor(gq));
-  col += vec3(1.0, 0.86, 0.5) * step(0.94, gh) * gust * (0.5 + 0.5 * sin(t * 6.0 + gh * 90.0)) * 0.7
-    * smoothstep(0.5, 0.1, length(fract(gq) - 0.5));
+  // gulls crossing the sky
+  for (int k = 0; k < 7; k++) {
+    float fk = float(k);
+    float h = hash(vec2(fk, 3.0));
+    float h2 = hash(vec2(fk, 8.0));
+    float size = 0.011 + 0.013 * hash(vec2(fk, 5.0));
+    vec2 pos = vec2(fract(t * 0.018 * (0.7 + h) + h2) * (asp + 0.4) - 0.2,
+      0.6 + 0.26 * h + sin(t * 0.6 + h * 9.0) * 0.012);
+    float flap = 0.2 + 0.8 * sin(t * (5.0 + 3.0 * h) + h * 20.0);
+    col = mix(col, vec3(0.2, 0.14, 0.22), bird((p - pos) / size, flap) * 0.8);
+  }
 
-  // painted finish: soft brush grain
+  // the sea: sky colour laid flat, small waves, and the sun's road across it
+  if (p.y < hz) {
+    float d = (hz - p.y) / hz;
+    float z = 1.0 / (d + 0.06);
+    vec2 wq = vec2((p.x - sun.x) * z, z);
+    float wave = sin(wq.y * 5.0 + fbm(wq * vec2(1.2, 0.35) + t * 0.25) * 7.0 - t * 1.1);
+    vec3 sea = mix(vec3(0.98, 0.66, 0.46), vec3(0.34, 0.44, 0.64), smoothstep(0.0, 0.7, d));
+    sea += wave * 0.035;
+    float road = smoothstep(0.035 + d * 0.3, 0.0, abs(p.x - sun.x));
+    float spark = pow(noise(vec2(p.x * 80.0 * (1.0 - d * 0.6), wq.y * 9.0 - t * 2.0)), 2.0);
+    sea += vec3(1.0, 0.82, 0.55) * road * (0.25 + 0.75 * spark) * (0.5 + 0.5 * wave) * 0.9;
+    // the pointer skims light off the water under it
+    sea += vec3(1.0, 0.9, 0.7) * gust * spark * 0.6;
+    sea = mix(sea, vec3(1.0, 0.8, 0.6), smoothstep(0.04, 0.0, d) * 0.5);
+    col = sea;
+  }
+
+  // dunes in the foreground, one behind the other
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float x = p.x + m.x * (0.05 + fi * 0.06);
+    float hgt = 0.11 - fi * 0.075 + crest(x, fi + 1.0) * (0.11 + fi * 0.03);
+    float xs = x - (hgt - p.y) * 1.4;
+    float slope = (crest(xs + 0.03, fi + 1.0) - crest(xs - 0.03, fi + 1.0)) / 0.06;
+    vec3 dune = mix(vec3(0.5, 0.29, 0.24), vec3(0.95, 0.66, 0.42), smoothstep(-0.7, 0.7, slope * sign(sun.x - x)));
+    dune = mix(dune, dune * vec3(0.72, 0.6, 0.66), fi * 0.6);
+    dune *= 1.0 + sin((p.y - hgt) * 300.0 + fbm(vec2(x * 5.0, fi)) * 14.0) * 0.03;
+    dune += vec3(1.0, 0.8, 0.55) * smoothstep(0.01, 0.0, hgt - p.y) * 0.25;
+    col = mix(col, dune, smoothstep(hgt + 0.003, hgt - 0.003, p.y));
+  }
+
+  // motes of light in the air; they gather and brighten around the pointer
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float sc = 9.0 + fi * 7.0;
+    vec2 q = p * sc + vec2(t * (0.08 + fi * 0.05), -t * (0.12 + fi * 0.06));
+    vec2 id = floor(q);
+    float h = hash(id + fi * 13.0);
+    if (h > 0.62) {
+      vec2 f = fract(q) - 0.5 - (vec2(hash(id + 2.0), hash(id + 5.0)) - 0.5) * 0.6;
+      float r = 0.03 + 0.05 * hash(id + 7.0) + gust * 0.05;
+      float tw = 0.5 + 0.5 * sin(t * (1.0 + h * 2.0) + h * 50.0);
+      col += vec3(1.0, 0.86, 0.6) * smoothstep(r, 0.0, length(f)) * tw * (0.1 + gust * 0.55);
+    }
+  }
+
   col *= 0.97 + 0.06 * fbm(vec2(p.x * 30.0, p.y * 7.0));
-  col += (hash(gl_FragCoord.xy) - 0.5) * 0.026;
+  col += (hash(gl_FragCoord.xy) - 0.5) * 0.024;
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -216,7 +239,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
     const root = document.documentElement;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const CELL = 80;
-    const MAX = 14000;
+    const MAX = 30000;
     const R15 = Math.PI / 12;
 
     let w = 0;
@@ -281,20 +304,30 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       bctx.clearRect(0, 0, w, h);
       bctx.lineWidth = 1;
-      bctx.strokeStyle = "rgba(255, 255, 255, 0.13)";
+      bctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
       segs = [];
       buckets = new Map();
-      const mid = () => Math.random() * 0.6 + 0.2;
+      const any = () => Math.random() * 0.9 + 0.05;
+      const turn = () => Math.random() * Math.PI * 2;
+      // roots on every edge, plus a few that start out in the open so the middle is never bare
       steps = [
-        () => step(mid() * w, -5, Math.PI / 2, { n: 0 }),
-        () => step(mid() * w, h + 5, -Math.PI / 2, { n: 0 }),
+        () => step(any() * w, -5, Math.PI / 2, { n: 0 }),
+        () => step(any() * w, h + 5, -Math.PI / 2, { n: 0 }),
+        () => step(w * 0.5 + (Math.random() - 0.5) * w * 0.3, h * 0.45, turn(), { n: 0 }),
+        () => step(w * 0.5 + (Math.random() - 0.5) * w * 0.3, h * 0.2, turn(), { n: 0 }),
       ];
       if (w >= 640) {
         steps.push(
-          () => step(-5, mid() * h, 0, { n: 0 }),
-          () => step(w + 5, mid() * h, Math.PI, { n: 0 }),
-          () => step(mid() * w, -5, Math.PI / 2, { n: 0 }),
-          () => step(w + 5, mid() * h, Math.PI, { n: 0 }),
+          () => step(-5, any() * h, 0, { n: 0 }),
+          () => step(w + 5, any() * h, Math.PI, { n: 0 }),
+          () => step(any() * w, -5, Math.PI / 2, { n: 0 }),
+          () => step(any() * w, h + 5, -Math.PI / 2, { n: 0 }),
+          () => step(-5, any() * h, 0, { n: 0 }),
+          () => step(w + 5, any() * h, Math.PI, { n: 0 }),
+          () => step(w * 0.25, h * 0.6, turn(), { n: 0 }),
+          () => step(w * 0.75, h * 0.6, turn(), { n: 0 }),
+          () => step(w * 0.3, h * 0.25, turn(), { n: 0 }),
+          () => step(w * 0.7, h * 0.3, turn(), { n: 0 }),
         );
       }
       grownFor = w + "x" + h;
@@ -304,19 +337,27 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       }
     };
 
-    const strokeRing = (cx: number, cy: number, inner: number, outer: number, style: string, width: number, blur: number, keep: number) => {
+    /**
+     * Stroke the twigs inside a region. "wave" picks only the segments a travelling
+     * crest is passing over, which is what makes the light look like it is flowing
+     * along a wire rather than just switched on.
+     */
+    const strokeTwigs = (
+      x0: number, y0: number, x1: number, y1: number,
+      pick: (mx: number, my: number) => boolean,
+      style: string, width: number,
+    ) => {
       gctx.beginPath();
-      const c0 = Math.max(0, Math.floor((cx - outer) / CELL));
-      const c1 = Math.min(cols - 1, Math.floor((cx + outer) / CELL));
-      const r0 = Math.max(0, Math.floor((cy - outer) / CELL));
-      const r1 = Math.floor((cy + outer) / CELL);
+      const c0 = Math.max(0, Math.floor(x0 / CELL));
+      const c1 = Math.min(cols - 1, Math.floor(x1 / CELL));
+      const r0 = Math.max(0, Math.floor(y0 / CELL));
+      const r1 = Math.floor(y1 / CELL);
       for (let r = r0; r <= r1; r++) {
         for (let c = c0; c <= c1; c++) {
           const bucket = buckets.get(r * cols + c);
           if (!bucket) continue;
           for (const i of bucket) {
-            const d = Math.hypot((segs[i] + segs[i + 2]) / 2 - cx, (segs[i + 1] + segs[i + 3]) / 2 - cy);
-            if (d < inner || d >= outer || Math.random() > keep) continue;
+            if (!pick((segs[i] + segs[i + 2]) / 2, (segs[i + 1] + segs[i + 3]) / 2)) continue;
             gctx.moveTo(segs[i], segs[i + 1]);
             gctx.lineTo(segs[i + 2], segs[i + 3]);
           }
@@ -324,8 +365,15 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       }
       gctx.strokeStyle = style;
       gctx.lineWidth = width;
-      gctx.shadowBlur = blur;
       gctx.stroke();
+    };
+
+    let hovered: Element | null = null;
+    let hoverTint = "190 205 255";
+    const toRgb = (value: string) => {
+      const hex = value.trim().replace("#", "");
+      if (hex.length !== 6) return "190 205 255";
+      return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
     };
 
     const frame = (now: number) => {
@@ -340,33 +388,64 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
         advance();
       }
 
-      const active = now - pointer.at < 2600 || pulses.length > 0;
-      if (!active && glowLive <= 0) return;
-      glowLive = active ? 40 : glowLive - 1;
-
-      // let the last frame's light decay, then add this frame's
-      gctx.globalCompositeOperation = "destination-out";
-      gctx.shadowBlur = 0;
-      gctx.fillStyle = "rgba(0, 0, 0, 0.11)";
-      gctx.fillRect(0, 0, w, h);
-      gctx.globalCompositeOperation = "lighter";
-
-      const hue = 200 + 55 * Math.sin(now / 2100);
-      gctx.shadowColor = "hsl(" + hue + " 100% 60%)";
-      if (now - pointer.at < 2600) {
-        const fade = Math.min(1, (2600 - (now - pointer.at)) / 900);
-        strokeRing(pointer.x, pointer.y, 110, 190, "hsla(" + hue + " 100% 62% / " + 0.1 * fade + ")", 1, 0, 0.8);
-        strokeRing(pointer.x, pointer.y, 55, 110, "hsla(" + hue + " 100% 68% / " + 0.26 * fade + ")", 1.2, 6, 0.75);
-        strokeRing(pointer.x, pointer.y, 0, 55, "hsla(" + (hue - 15) + " 100% 86% / " + 0.8 * fade + ")", 1.5, 14, 0.55);
+      const card = document.querySelector(".tile:hover");
+      if (card !== hovered) {
+        hovered = card;
+        if (card) hoverTint = toRgb(getComputedStyle(card).getPropertyValue("--tint"));
       }
+      const active = now - pointer.at < 2200 || pulses.length > 0 || hovered !== null;
+      if (!active && glowLive <= 0) return;
+      glowLive = active ? 30 : glowLive - 1;
+
+      // fade what was drawn before; nothing is ever allowed to build up into a glare
+      gctx.globalCompositeOperation = "destination-out";
+      gctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+      gctx.fillRect(0, 0, w, h);
+      gctx.globalCompositeOperation = "source-over";
+
+      const flow = now * 0.09;
+      if (now - pointer.at < 2200 && !hovered) {
+        const fade = Math.min(1, (2200 - (now - pointer.at)) / 800);
+        const R = 150;
+        const px = pointer.x;
+        const py = pointer.y;
+        // the wire itself, barely lit
+        strokeTwigs(px - R, py - R, px + R, py + R, (mx, my) => Math.hypot(mx - px, my - py) < R, "rgba(170, 200, 255, " + 0.07 * fade + ")", 1);
+        // crests of current travelling outwards along it
+        strokeTwigs(px - R, py - R, px + R, py + R, (mx, my) => {
+          const dist = Math.hypot(mx - px, my - py);
+          return dist < R && (dist - flow) % 46 > -9 && Math.random() < 1.15 - dist / R;
+        }, "rgba(215, 232, 255, " + 0.42 * fade + ")", 1.1);
+      }
+
+      // a hovered card wakes the twigs running under and around it, in its own colour
+      if (hovered) {
+        const rect = hovered.getBoundingClientRect();
+        const pad = 38;
+        const cx = (rect.left + rect.right) / 2;
+        const cy = (rect.top + rect.bottom) / 2;
+        strokeTwigs(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad,
+          (mx, my) => mx > rect.left - pad && mx < rect.right + pad && my > rect.top - pad && my < rect.bottom + pad,
+          "rgba(" + hoverTint + " / 0.08)", 1);
+        strokeTwigs(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad,
+          (mx, my) => mx > rect.left - pad && mx < rect.right + pad && my > rect.top - pad && my < rect.bottom + pad
+            && (Math.hypot(mx - cx, my - cy) - flow) % 58 > -10,
+          "rgba(" + hoverTint + " / 0.4)", 1.1);
+      }
+
       for (let i = pulses.length - 1; i >= 0; i--) {
         const age = now - pulses[i].at;
-        if (age > 1300) {
+        if (age > 1500) {
           pulses.splice(i, 1);
           continue;
         }
-        const radius = age * 0.62;
-        strokeRing(pulses[i].x, pulses[i].y, Math.max(0, radius - 34), radius, "hsla(" + (hue + 40) + " 100% 78% / " + (1 - age / 1300) * 0.85 + ")", 1.5, 12, 0.85);
+        const radius = age * 0.5;
+        const px = pulses[i].x;
+        const py = pulses[i].y;
+        strokeTwigs(px - radius, py - radius, px + radius, py + radius, (mx, my) => {
+          const dist = Math.hypot(mx - px, my - py);
+          return dist < radius && dist > radius - 26;
+        }, "rgba(215, 232, 255, " + (1 - age / 1500) * 0.5 + ")", 1.1);
       }
     };
 
@@ -474,6 +553,8 @@ export function SceneCanvas() {
       target.x = x / window.innerWidth;
       target.y = 1 - y / window.innerHeight;
       pointerPx = { x, y };
+      root.style.setProperty("--px", (target.x - 0.5).toFixed(3));
+      root.style.setProperty("--py", (0.5 - target.y).toFixed(3));
       lastInput = performance.now();
       dirty = true;
     };
@@ -638,28 +719,12 @@ export function SceneCanvas() {
   return (
     <>
       <canvas ref={canvasRef} className="scene-canvas" aria-hidden="true" />
+      {profile.lightVideo ? (
+        <video className="scene-video" src={profile.lightVideo} autoPlay muted loop playsInline preload="metadata" aria-hidden="true" />
+      ) : null}
       <canvas ref={branchRef} className="scene-branches" aria-hidden="true" />
       <canvas ref={glowRef} className="scene-branches scene-branches-glow" aria-hidden="true" />
-      <div ref={flockRef} className="sky-flock" aria-hidden="true">
-        {Array.from({ length: 8 }, (_, i) => (
-          <span key={i} className={`bfly bfly-${i % 4}`}>
-            <svg viewBox="0 0 56 44" width="56" height="44">
-              {[0, 1].map((side) => (
-                <g key={side} transform={side ? "translate(56 0) scale(-1 1)" : undefined}>
-                  <g className="bfly-wing">
-                    <path className="bfly-fore" d="M28 21C24 9 14 1 6 3 0 5 1 15 6 20c5 4 14 4 22 1Z" />
-                    <path className="bfly-hind" d="M28 22c-9 0-17 4-17 11 0 6 6 9 11 5 4-3 6-10 6-16Z" />
-                    <path className="bfly-vein" d="M28 21 9 6M28 21 5 13M28 21 12 19M28 22 14 34M28 22 21 38" />
-                    <path className="bfly-spot" d="M5 6h.01M3.5 10h.01M4 14.5h.01M7 18.5h.01M12 35h.01M15.5 38h.01M19.5 39h.01" />
-                  </g>
-                </g>
-              ))}
-              <path className="bfly-body" d="M28 13v20" />
-              <path className="bfly-feeler" d="M28 13c-1-5-4-8-7-9M28 13c1-5 4-8 7-9" />
-            </svg>
-          </span>
-        ))}
-      </div>
+      <div ref={flockRef} hidden />
     </>
   );
 }
