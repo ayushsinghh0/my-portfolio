@@ -4206,14 +4206,39 @@ html:not(.dark) .side-dock {
   --primary-foreground: #3a1845;
 }
 
+/* the column itself: a slim frosted strip, hairline edge, soft shadow */
+.dock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem;
+  border-radius: 1.35rem;
+  background: color-mix(in oklab, var(--panel) 72%, transparent);
+  border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 18px 36px -22px rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+}
+
+html:not(.dark) .dock {
+  background: rgba(255, 252, 250, 0.55);
+  border-color: rgba(60, 30, 70, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 18px 34px -22px rgba(60, 30, 80, 0.55);
+}
+
 /* the mark above the buttons: the two initials, drawn in a few strokes */
 .dock-mark {
   display: grid;
   place-items: center;
-  width: 3rem;
-  height: 3rem;
-  margin: 0 0 0.4rem;
-  border-radius: 1rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.9rem;
   color: var(--primary-foreground);
   background: linear-gradient(
     150deg,
@@ -4235,12 +4260,107 @@ html:not(.dark) .dock-mark {
 }
 
 .dock-mark svg {
-  width: 1.7rem;
-  height: 1.7rem;
+  width: 1.4rem;
+  height: 1.4rem;
 }
 
 .dock-mark:hover {
   rotate: -6deg;
+}
+
+.dock-rule {
+  width: 1.1rem;
+  height: 1px;
+  margin: 0.1rem 0;
+  background: color-mix(in oklab, var(--foreground) 16%, transparent);
+}
+
+.dock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.dock-link {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  transition: color 0.25s ease;
+}
+
+.dock-link:hover,
+.dock-link:focus-visible {
+  color: var(--foreground);
+}
+
+.dock-link:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--primary) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.dock-link[data-active] {
+  color: var(--primary-foreground);
+}
+
+.dock-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  transition: translate 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dock-link:hover .dock-icon {
+  translate: 0 -1px;
+}
+
+.dock-active,
+.dock-hover {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+}
+
+.dock-active {
+  background: var(--primary);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 6px 14px -8px rgba(0, 0, 0, 0.6);
+}
+
+.dock-hover {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+/* the page's name, sliding out beside its icon */
+.dock-tip {
+  position: absolute;
+  left: calc(100% + 0.85rem);
+  top: 50%;
+  translate: -0.35rem -50%;
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.55rem;
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: var(--background);
+  background: color-mix(in oklab, var(--foreground) 92%, transparent);
+  box-shadow: 0 8px 18px -10px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    translate 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+li:hover > .dock-tip,
+li:focus-within > .dock-tip {
+  opacity: 1;
+  translate: 0 -50%;
 }
 
 /* ---------- laptop, right: links out ---------- */
@@ -5006,4 +5126,212 @@ html:not(.dark) body:has(.meadow-stage) main {
     bottom: calc(0.75rem + env(safe-area-inset-bottom));
     padding: 0 0.85rem;
   }
+}
+
+
+/* ================= round 11: the violet lake behind home, light mode ================= */
+
+.lake-stage {
+  background: linear-gradient(to bottom, #f2dcea, #c9a8c8 50%, #6a4c74 62%, #2a1830);
+}
+
+.lake-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* a soft haze behind the content column, so the words read over the picture */
+.lake-veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 46% 70% at 50% 46%, rgba(252, 244, 250, 0.42), rgba(252, 244, 250, 0.18) 55%, transparent 85%);
+}
+
+/* the other light-mode scenes share one frame; each paints its own colours until its picture is ready */
+.stage-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.stage-veil {
+  position: absolute;
+  inset: 0;
+}
+
+.stage[data-stage="valley"] {
+  background: linear-gradient(to bottom, #4f5590, #f08a6a 45%, #f6c27a 58%, #5a5a22);
+}
+
+.stage[data-stage="valley"] .stage-veil {
+  background: radial-gradient(ellipse 46% 70% at 50% 46%, rgba(255, 246, 236, 0.4), rgba(255, 246, 236, 0.16) 55%, transparent 85%);
+}
+
+.stage[data-stage="hill"] {
+  background: linear-gradient(to bottom, #2f70d0, #bfe0f5 50%, #6fae3e 62%, #2f6a1c);
+}
+
+.stage[data-stage="hill"] .stage-veil {
+  background: radial-gradient(ellipse 46% 70% at 50% 46%, rgba(250, 253, 255, 0.46), rgba(250, 253, 255, 0.2) 55%, transparent 85%);
+}
+
+.stage[data-stage="road"] {
+  background: linear-gradient(to bottom, #8fa3a6, #f7a26e 40%, #ffd28a 62%, #4a3a3c);
+}
+
+.stage[data-stage="road"] .stage-veil {
+  background: radial-gradient(ellipse 46% 70% at 50% 46%, rgba(255, 247, 238, 0.42), rgba(255, 247, 238, 0.18) 55%, transparent 85%);
+}
+
+/* ---------- the loading counter, once a visit ---------- */
+
+.preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: none;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(1.4rem, 4vw, 3rem);
+  background: var(--background);
+  color: var(--foreground);
+  transition: translate 1s cubic-bezier(0.76, 0, 0.24, 1);
+}
+
+html[data-preload] .preloader {
+  display: flex;
+}
+
+html[data-preload] body {
+  overflow: hidden;
+}
+
+html:not(.dark) .preloader {
+  background: linear-gradient(170deg, #f6eef4, #efe2ec 55%, #e9d8e6);
+  color: #3a2440;
+}
+
+.preloader[data-leave] {
+  translate: 0 -100%;
+}
+
+.preloader-top,
+.preloader-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.preloader-top {
+  align-items: center;
+}
+
+.preloader-mark {
+  width: 2.2rem;
+  height: 2.2rem;
+  opacity: 0.85;
+}
+
+.preloader-note {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+.preloader-name {
+  font-family: var(--font-script), cursive;
+  font-size: clamp(1.8rem, 3.4vw, 2.6rem);
+  line-height: 1;
+  opacity: 0.9;
+}
+
+/* the count: three rolling digit wheels */
+.preloader-count {
+  display: flex;
+  align-items: flex-start;
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(5rem, 17vw, 13rem);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  transition:
+    translate 0.7s cubic-bezier(0.76, 0, 0.24, 1),
+    opacity 0.5s ease;
+}
+
+.preloader[data-leave] .preloader-count {
+  translate: 0 -30%;
+  opacity: 0;
+}
+
+.preloader-wheel {
+  display: block;
+  height: 1.16em;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+}
+
+.preloader-wheel > span {
+  display: flex;
+  flex-direction: column;
+  transition: translate 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.preloader-wheel > span > span {
+  display: block;
+  height: 1.16em;
+  line-height: 1.16em;
+}
+
+.preloader-pct {
+  margin: 0.18em 0 0 0.08em;
+  font-size: 0.26em;
+  opacity: 0.55;
+}
+
+.preloader-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  transform-origin: left;
+  scale: 0 1;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+.stage[data-stage="peak"] {
+  background: linear-gradient(to bottom, #2c3366, #c9707a 45%, #ffae6a 58%, #4b4470);
+}
+
+.stage[data-stage="peak"] .stage-veil {
+  background: radial-gradient(ellipse 46% 70% at 50% 46%, rgba(255, 244, 240, 0.42), rgba(255, 244, 240, 0.18) 55%, transparent 85%);
+}
+
+/* on a narrow phone the count drops under the name instead of crowding it */
+.preloader-foot {
+  flex-wrap: wrap;
+}
+
+.preloader-name,
+.preloader-note {
+  white-space: nowrap;
+}
+
+.preloader-count {
+  margin-left: auto;
+}
+/* the ones wheel turns quickly enough to stay legible, the tens a little slower */
+.preloader-wheel:nth-child(2) > span {
+  transition-duration: 0.3s;
+}
+
+.preloader-wheel:nth-child(3) > span {
+  transition-duration: 0.1s;
 }

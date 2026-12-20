@@ -68,7 +68,7 @@ export default async function ProjectDetailPage({
   const relatedProjects = projects.filter((item) => item.slug !== project.slug);
 
   return (
-    <SiteShell>
+    <SiteShell backdrop="valley">
       <PageTitle subtitle="Software Engineer" />
 
       <section className="pt-3 md:pt-6">

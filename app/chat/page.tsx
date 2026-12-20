@@ -12,7 +12,7 @@ export default async function ChatPage({ searchParams }: ChatPageProps) {
   const params = await searchParams;
 
   return (
-    <SiteShell hideFooter>
+    <SiteShell hideFooter backdrop="peak">
       <HeroSection chatMode />
       <HomeOverview key={params.q ?? "chat-root"} chatMode initialQuestion={params.q} />
     </SiteShell>

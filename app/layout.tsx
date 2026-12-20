@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Sans, Fraunces, JetBrains_Mono, Kalam, Instrument_Serif, Sacramento, Unbounded } from "next/font/google";
 import { HangingThemeToggle } from "@/components/hanging-theme-toggle";
+import { Preloader } from "@/components/preloader";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import "./globals.css";
 
@@ -79,6 +80,11 @@ const themeInitScript = `
 })();
 `;
 
+// the loading counter shows once a visit: mark the page before it paints, so it never flashes
+const preloadScript = `
+try { if (!sessionStorage.getItem("ar-loaded")) document.documentElement.setAttribute("data-preload", ""); } catch {}
+`;
+
 const hydrationSanitizerScript = `
 (() => {
   const shouldRemove = (name) =>
@@ -147,6 +153,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: hydrationSanitizerScript }} />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: preloadScript }} />
       </head>
       <body
         suppressHydrationWarning
@@ -160,6 +167,7 @@ export default function RootLayout({
           disableTransitionOnChange
           storageKey="theme"
         >
+          <Preloader />
           <HangingThemeToggle />
           {children}
         </ThemeProvider>
