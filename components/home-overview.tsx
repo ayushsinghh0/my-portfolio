@@ -9,12 +9,19 @@ import { HomeBento } from "@/components/home-bento";
 import type { Contributions } from "@/lib/github";
 import { profile, projects } from "@/data/portfolio";
 import { useMounted } from "@/components/ui/use-mounted";
+import { TileFan, type FanCard } from "@/components/tile-fan";
+import { FaLinkedinIn } from "react-icons/fa";
 import {
+  FiActivity,
   FiArrowRight,
   FiArrowUp,
   FiArrowUpRight,
   FiBriefcase,
+  FiCpu,
+  FiFileText,
   FiFolder,
+  FiLayers,
+  FiMail,
   FiMic,
   FiSend,
   FiUser,
@@ -39,6 +46,29 @@ const fanCards = projects.slice(0, 3).map((project, index) => ({
   logo: project.logoPath ?? "/projects/ic-workwizard.svg",
   surface: fanSurfaces[index % fanSurfaces.length],
 }));
+
+// how I work, as the cards that fan out of the Experience tile
+const expFan: FanCard[] = [
+  { title: "Systems-first", note: "Kafka · secure auth", icon: FiCpu, surface: "linear-gradient(150deg, #3b82f6 0%, #1e3a8a 100%)" },
+  { title: "End to end", note: "architecture to UI", icon: FiLayers, surface: "linear-gradient(150deg, #12b886 0%, #065f46 100%)" },
+  { title: "Realtime", note: "WebSockets", icon: FiActivity, surface: "linear-gradient(150deg, #f97362 0%, #9f1d35 100%)" },
+];
+
+// the three ways to reach me, as the cards that fan out of the Contact tile
+const contactFan: FanCard[] = [
+  { title: "LinkedIn", note: "let's connect", icon: FaLinkedinIn, surface: "linear-gradient(150deg, #1d7fd6 0%, #0a4f8f 100%)" },
+  { title: "Email", note: "say hello", icon: FiMail, surface: "linear-gradient(150deg, #38bdf8 0%, #0369a1 100%)" },
+  { title: "Résumé", note: "PDF", icon: FiFileText, surface: "linear-gradient(150deg, #ffffff 0%, #e4def5 100%)", ink: "dark" },
+];
+
+// short ways into a conversation: what the chip says, and what it asks
+const gptChips = [
+  { label: "Who is Ayush?", ask: "Who is Ayush?" },
+  { label: "Experience", ask: "How much experience does he have?" },
+  { label: "Languages", ask: "Which languages does he use?" },
+  { label: "Strengths", ask: "What are his strengths?" },
+  { label: "Contact", ask: "How can I contact him?" },
+];
 
 // what the AyushGPT bar suggests while it waits
 const gptHints = [
@@ -484,6 +514,7 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
                 </div>
                 <div className="pointer-events-none absolute inset-0 transform-gpu transition-all duration-300" />
               </Link>
+              <TileFan cards={expFan} className="fan-exp" />
             </motion.div>
 
             <motion.div
@@ -639,6 +670,7 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
               <a href={profile.resumePath} target="_blank" rel="noopener noreferrer" className="tile-chip">
                 Résumé <FiArrowUpRight aria-hidden />
               </a>
+              <TileFan cards={contactFan} className="fan-contact" />
             </motion.div>
             <HomeBento contributions={contributions} />
           </div>
@@ -652,64 +684,63 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
           transition={{ duration: 1.2, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
           className="fixed bottom-0 left-0 right-0 z-40 w-full pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
         >
-          <div className="gpt-bar group/gpt relative mx-auto w-full max-w-3xl px-2 sm:px-2 md:px-4 md:pl-[calc(6rem+0.75rem)] lg:px-8 lg:pl-[calc(7.5rem+1rem)]">
-            <div className="pointer-events-none absolute inset-x-3 bottom-0 top-0 rounded-t-3xl bg-gradient-to-t from-[color-mix(in_oklab,var(--background)_14%,transparent)] via-transparent to-transparent" />
-            <div className="pointer-events-none absolute inset-x-10 -top-3 h-10 rounded-full bg-[color-mix(in_oklab,var(--primary)_14%,transparent)] blur-2xl" />
-            <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[color-mix(in_oklab,var(--foreground)_18%,transparent)] to-transparent" />
-            <div className="gpt-more"><div><h2 className="w-full py-1 text-center text-[0.82rem] font-medium sm:text-base">
-              <span className="mx-auto max-w-md text-[color-mix(in_oklab,var(--foreground)_65%,transparent)] shiny-text">
-                Ask AyushGPT
-              </span>
-            </h2>
+          <div className="gpt-bar relative mx-auto w-full max-w-3xl px-2 sm:px-2 md:px-4 md:pl-[calc(6rem+0.75rem)] lg:px-8 lg:pl-[calc(7.5rem+1rem)]">
+            <form onSubmit={handleSubmit} className="gpt-shell" data-listening={listening} data-filled={prompt.length > 0}>
+              <div className="gpt-more">
+                <div>
+                  <div className="gpt-tray">
+                    <span className="gpt-tray-label">Try</span>
+                    <div className="gpt-chips">
+                      {gptChips.map((chip, index) => (
+                        <button
+                          key={chip.label}
+                          type="button"
+                          className="gpt-chip"
+                          style={{ "--n": index } as CSSProperties}
+                          onClick={() => handleQuestionClick(chip.ask)}
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
 
-            <div className="mb-1.5 flex flex-nowrap gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:justify-center sm:overflow-visible sm:px-2 sm:pb-0">
-              {questionPills.map((pill) => (
-                <button
-                  key={pill}
-                  type="button"
-                  onClick={() => handleQuestionClick(pill)}
-                  data-premium
-                  data-premium-variant="button"
-                  className="shrink-0 rounded-full border border-[var(--panel-border)] bg-[var(--panel)] px-3 py-1 text-[0.76rem] whitespace-nowrap text-[var(--foreground)] hover:bg-[var(--panel-strong)] sm:px-4 sm:py-1.5 sm:text-[0.88rem]"
-                >
-                  <span data-premium-text>{pill}</span>
-                </button>
-              ))}
-            </div>
-            </div></div>
-
-            <form onSubmit={handleSubmit} className="w-full pb-[env(safe-area-inset-bottom)]">
-              <div className="gpt-field panel" data-listening={listening} data-filled={prompt.length > 0}>
-                <span className="gpt-spark" aria-hidden>
-                  <svg viewBox="0 0 24 24" width="18" height="18">
-                    <path d="M12 2.5c.7 4.6 2.9 6.8 7.5 7.5-4.6.7-6.8 2.9-7.5 7.5-.7-4.6-2.9-6.8-7.5-7.5 4.6-.7 6.8-2.9 7.5-7.5Z" />
-                    <path d="M19 15.5c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3Z" />
-                  </svg>
-                </span>
-                <textarea
-                  ref={fieldRef}
-                  rows={1}
-                  aria-label="Ask AyushGPT anything about me"
-                  value={prompt}
-                  onChange={(event) => setPrompt(event.target.value)}
-                  onKeyDown={handleFieldKey}
-                  className="gpt-input"
-                />
-                {prompt.length === 0 ? (
-                  <span className="gpt-hint" aria-hidden>
-                    <AnimatePresence mode="wait" initial={false}>
-                      <motion.span
-                        key={listening ? "listening" : hint}
-                        initial={{ opacity: 0, y: 9 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -9 }}
-                        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                      >
-                        {listening ? "Listening…" : gptHints[hint]}
-                      </motion.span>
-                    </AnimatePresence>
+              <div className="gpt-field">
+                <span className="gpt-who" aria-hidden>
+                  <span className="gpt-face">
+                    <Image src="/finalincon.png" alt="" width={72} height={72} />
                   </span>
-                ) : null}
+                  <span className="gpt-live" />
+                  <b>AyushGPT</b>
+                </span>
+                <div className="gpt-entry">
+                  <textarea
+                    ref={fieldRef}
+                    rows={1}
+                    aria-label="Ask AyushGPT anything about me"
+                    value={prompt}
+                    onChange={(event) => setPrompt(event.target.value)}
+                    onKeyDown={handleFieldKey}
+                    className="gpt-input"
+                  />
+                  {prompt.length === 0 ? (
+                    <span className="gpt-hint" aria-hidden>
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.span
+                          key={listening ? "listening" : hint}
+                          initial={{ opacity: 0, y: 9 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -9 }}
+                          transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                        >
+                          {listening ? "Listening…" : gptHints[hint]}
+                        </motion.span>
+                      </AnimatePresence>
+                    </span>
+                  ) : null}
+                </div>
                 <kbd className="gpt-key" aria-hidden>
                   /
                 </kbd>

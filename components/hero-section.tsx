@@ -61,7 +61,7 @@ export function HeroSection({ chatMode = false }: HeroSectionProps) {
               animate={{ opacity: 1, y: 0 }}
               exit={reduceMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: -10 }}
               transition={{ duration: roleTransitionDuration, ease: easeOut }}
-              className="relative inline-block whitespace-nowrap text-[0.95rem] font-semibold tracking-[0.02em] text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] sm:text-[1.05rem]"
+              className="hero-role relative inline-block whitespace-nowrap text-[0.95rem] font-semibold tracking-[0.02em] text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] sm:text-[1.05rem]"
             >
               <motion.span
                 aria-hidden

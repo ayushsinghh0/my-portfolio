@@ -115,6 +115,7 @@ uniform vec4 uCardTint;   // its colour, and how far the hover has eased in
 uniform vec2 uSun;        // x as a share of half the view's width, y from the bottom
 uniform float uHaze;
 uniform vec3 uFlight;     // each flock's own clock: it runs ahead while that flock is frightened
+uniform float uMist;      // the mist's own clock: it runs ahead while the pointer rests in the mist
 uniform vec3 uScare[3];   // for each flock: where the pointer touched it (screen heights), and how frightened it still is
 
 const mat2 ROT = mat2(0.8, 0.6, -0.6, 0.8);
@@ -225,10 +226,10 @@ float facing(float left, float right, float x, float below, float seed){
 
 // mist lying thick in a valley and pouring along it: x how thick, y how brightly its billows catch the sun
 vec2 sea(vec2 pc, float top, float speed, float seed){
-  vec2 q = vec2(pc.x * 1.7 - uTime * speed, pc.y * 4.5 + seed);
+  vec2 q = vec2(pc.x * 1.7 - uMist * speed, pc.y * 4.5 + seed);
   float m = fbm3(q);
   float lip = top + (m - 0.5) * 0.2;
-  float thick = fall(lip - 0.12, lip, pc.y) * (0.8 + 0.2 * smoothstep(0.25, 0.6, m));
+  float thick = fall(lip - 0.12, lip, pc.y) * (0.72 + 0.28 * smoothstep(0.25, 0.62, m));
   float light = clamp((m - fbm3(q + vec2(0.3, 0.4))) * 4.0 + 0.5, 0.0, 1.0);
   return vec2(thick, light);
 }
@@ -393,7 +394,7 @@ void main(){
     col = mix(col, rock, covR);
   }
   if (nearer < 1.0 && p.y < 0.6) {
-    vec2 m = sea(pc, 0.5, 0.07, 3.0);
+    vec2 m = sea(pc, 0.5, 0.13, 3.0);
     vec3 mc = mix(vec3(0.9, 0.68, 0.76), mix(vec3(1.0, 0.82, 0.8), vec3(1.0, 0.88, 0.68), glow), m.y);
     col = mix(col, mc, m.x * 0.94 * (1.0 - clear));
   }
@@ -408,7 +409,7 @@ void main(){
     col = mix(col, rock, covM);
   }
   if (nearer < 1.0 && p.y < 0.5) {
-    vec2 m = sea(pc, 0.41, 0.1, 11.0);
+    vec2 m = sea(pc, 0.41, 0.18, 11.0);
     vec3 mc = mix(vec3(0.78, 0.56, 0.72), mix(vec3(0.98, 0.76, 0.78), vec3(1.0, 0.82, 0.66), glow), m.y);
     col = mix(col, mc, m.x * 0.9 * (1.0 - clear));
   }
@@ -421,7 +422,7 @@ void main(){
     col = mix(col, rock, covN);
   }
   if (covF < 1.0 && p.y < 0.4) {
-    vec2 m = sea(pc, 0.31, 0.14, 19.0);
+    vec2 m = sea(pc, 0.31, 0.25, 19.0);
     vec3 mc = mix(vec3(0.6, 0.43, 0.63), vec3(0.9, 0.66, 0.74), m.y);
     col = mix(col, mc, m.x * 0.84 * (1.0 - clear));
   }
@@ -435,7 +436,7 @@ void main(){
 
   // ---- streamers of mist drifting through the mountain air, never up into the open sky
   if (pc.y > 0.1 && pc.y < 0.56) {
-    vec2 wq = vec2(pc.x * 0.9 - t * 0.11, pc.y * 3.4 - t * 0.008);
+    vec2 wq = vec2(pc.x * 0.9 - uMist * 0.2, pc.y * 3.4 - t * 0.008);
     float wn = fbm5(wq + (fbm3(wq * 0.55 + 5.0) - 0.5) * 1.6);
     float wisp = smoothstep(0.5, 0.82, wn) * (1.0 - clear) * smoothstep(0.1, 0.26, pc.y) * fall(0.42, 0.56, pc.y);
     col = mix(col, mix(vec3(1.0, 0.86, 0.84), vec3(1.0, 0.9, 0.72), glow), wisp * 0.62);
@@ -1045,6 +1046,7 @@ export function SceneCanvas() {
         uSun: at("uSun"),
         uHaze: at("uHaze"),
         uFlight: at("uFlight"),
+        uMist: at("uMist"),
         uScare: at("uScare"),
       };
     };
@@ -1106,6 +1108,14 @@ export function SceneCanvas() {
     const alarm = [0, 0, 0];
     const scare = new Float32Array(9);
     const pointer = { x: 0, y: 0, here: false };
+    // The mist drifts along the valleys to its own clock. While the pointer rests in the mountain
+    // air the clock runs ahead, so the mist streams past faster: it never parts, thins or swells.
+    const mist = { clock: 0, rush: 0 };
+    const driftMist = (step: number) => {
+      const inMist = pointer.here && pointer.y > 0.04 && pointer.y < 0.6;
+      mist.rush += ((inMist ? 1 : 0) - mist.rush) * (1 - Math.exp(-step * (inMist ? 2.6 : 1.1)));
+      mist.clock += step * (1 + 3.4 * mist.rush);
+    };
     const random = (x: number, y: number, channel: number) => grain[((y & 255) * 256 + (x & 255)) * 4 + channel] / 255;
     const part = (v: number) => v - Math.floor(v);
     const flyBirds = (step: number) => {
@@ -1127,7 +1137,7 @@ export function SceneCanvas() {
         [[runC * (asp + 0.5) - 0.25, 0.84 + Math.sin(runC * 9) * 0.04, 0.05]],
       ];
       // while developing, the flocks can be read from outside so the touch can be tested
-      if (process.env.NODE_ENV !== "production") (window as unknown as { __sceneBirds?: unknown }).__sceneBirds = { flocks, fright };
+      if (process.env.NODE_ENV !== "production") (window as unknown as { __sceneBirds?: unknown }).__sceneBirds = { flocks, fright, mist };
       flocks.forEach((birds, i) => {
         if (pointer.here && birds.some(([x, y, r]) => Math.hypot(pointer.x - x, pointer.y - y) < r)) {
           if (fright[i] < 0.2) {
@@ -1201,8 +1211,14 @@ export function SceneCanvas() {
       const fixed = process.env.NODE_ENV === "production" ? undefined : (window as unknown as { __sceneTime?: number }).__sceneTime;
       if (typeof fixed === "number") time = fixed;
       const ease = 1 - Math.exp(-acc * 2.3);
-      if (!isDark) flyBirds(acc);
-      if (typeof fixed === "number") flight.fill(fixed);
+      if (!isDark) {
+        flyBirds(acc);
+        driftMist(acc);
+      }
+      if (typeof fixed === "number") {
+        flight.fill(fixed);
+        mist.clock = fixed;
+      }
       acc = 0;
 
       const started = performance.now();
@@ -1222,6 +1238,7 @@ export function SceneCanvas() {
         gl.uniform2f(prog.uSun, SUN.x, SUN.y);
         gl.uniform1f(prog.uHaze, 0.12);
         gl.uniform3f(prog.uFlight, flight[0], flight[1], flight[2]);
+        gl.uniform1f(prog.uMist, mist.clock);
         gl.uniform3fv(prog.uScare, scare);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);

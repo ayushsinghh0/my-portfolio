@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { FaGithub } from "react-icons/fa";
-import { FiArrowUpRight, FiMinus, FiPlus } from "react-icons/fi";
+import { FiArrowUpRight, FiCode, FiMinus, FiPlus } from "react-icons/fi";
 import { SiLeetcode } from "react-icons/si";
 import { profile } from "@/data/portfolio";
+import { TileFan, type FanCard } from "@/components/tile-fan";
 import type { Contributions } from "@/lib/github";
 
 const TILE = 256;
@@ -179,11 +180,26 @@ export function LeetCodeTile({ className = "" }: { className?: string }) {
   );
 }
 
+const leetFan: FanCard[] = [
+  {
+    title: "LeetCode",
+    note: `@${profile.leetcodeUrl.split("/").filter(Boolean).pop()}`,
+    icon: SiLeetcode,
+    iconColor: "#ffa116",
+    surface: "linear-gradient(150deg, #303034 0%, #151517 100%)",
+  },
+  { title: "solved", note: "and counting", big: "400+", surface: "linear-gradient(150deg, #ffb53d 0%, #dc7600 100%)" },
+  { title: "C++", note: "data structures", icon: FiCode, surface: "linear-gradient(150deg, #6366f1 0%, #3730a3 100%)" },
+];
+
 export function HomeBento({ contributions }: { contributions: Contributions | null }) {
   return (
     <>
       <CityMap className="hg-map" />
       <LeetCodeTile className="hg-leet" />
+      <div className="fan-slot fan-slot-leet">
+        <TileFan cards={leetFan} className="fan-leet" />
+      </div>
       {contributions ? <ContributionGraph data={contributions} className="hg-graph" /> : null}
     </>
   );

@@ -22,10 +22,20 @@ export function HomeIntro() {
       <p className="intro-lead">
         I build <span className="intro-strong">backend systems</span> that stay fast under load, and{" "}
         <span className="intro-hand">
-          ship them.
+          <span className="intro-hand-ink">ship them.</span>
           <svg className="intro-underline" viewBox="0 0 120 14" aria-hidden focusable="false">
+            <defs>
+              <linearGradient id="ship-ink" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="120" y2="0">
+                <stop offset="0" className="ink-a" />
+                <stop offset="0.52" className="ink-b" />
+                <stop offset="1" className="ink-c" />
+              </linearGradient>
+            </defs>
             <path d="M2.5 8.6C21 5.4 43.5 3.6 66 3.5c17.6-.1 35 .9 51.5 2.2" pathLength={1} />
             <path d="M40 11.8c16.6-1.8 36.6-2.4 60.5-1.5" pathLength={1} />
+          </svg>
+          <svg className="intro-spark" viewBox="0 0 24 24" aria-hidden focusable="false">
+            <path d="M12 1.5c.9 6 3.6 8.7 9.6 9.6-6 .9-8.7 3.6-9.6 9.6-.9-6-3.6-8.7-9.6-9.6 6-.9 8.7-3.6 9.6-9.6Z" />
           </svg>
         </span>
       </p>

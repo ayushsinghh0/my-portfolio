@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -37,9 +37,9 @@ const barLinks = [
 ];
 
 const moreLinks = [
-  { href: "/experience", label: "Experience", note: "How I work, and what I have built so far", icon: FiBriefcase },
-  { href: "/chat", label: "AyushGPT", note: "Ask anything about my work and skills", icon: FiMessageSquare },
-  { href: "/contact", label: "Contact", note: "Email, LinkedIn and résumé", icon: FiSend },
+  { href: "/experience", label: "Experience", note: "How I work, and what I have built so far" },
+  { href: "/chat", label: "AyushGPT", note: "Ask anything about my work and skills" },
+  { href: "/contact", label: "Contact", note: "Email, LinkedIn and résumé" },
 ];
 
 const find = (label: string) => socialLinks.find((link) => link.label === label)?.href ?? "#";
@@ -53,6 +53,11 @@ const railLinks = [
 
 const spring = { type: "spring", stiffness: 420, damping: 34, mass: 0.7 } as const;
 
+const watchScroll = (changed: () => void) => {
+  window.addEventListener("scroll", changed, { passive: true });
+  return () => window.removeEventListener("scroll", changed);
+};
+
 export function Navbar() {
   const pathname = usePathname();
   const normalizedPath = pathname === "/account" ? "/about" : pathname;
@@ -60,6 +65,12 @@ export function Navbar() {
   const headerRef = useRef<HTMLElement | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreActive = moreLinks.some((link) => link.href === normalizedPath);
+  // the phone bar is bare at the top of a page and takes a surface once the page moves under it
+  const scrolled = useSyncExternalStore(
+    watchScroll,
+    () => window.scrollY > 10,
+    () => false,
+  );
 
   // the dock swells a little under the pointer, the way a row of pebbles would
   const swell = (event: ReactPointerEvent<HTMLUListElement>) => {
@@ -92,6 +103,14 @@ export function Navbar() {
       {/* laptop, left: where to go on this site */}
       <aside className="dock hidden md:block">
         <nav className="dock-shell panel-strong" aria-label="Primary">
+          <Link href="/" className="dock-mark" aria-label="Ayush Raj, home">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M4.2 23 10.4 8.6 16.6 23" />
+              <path d="M6.9 17.6h7" />
+              <path d="M20 23V9h3.4a4 4 0 0 1 0 8H20" />
+              <path d="m23.6 17 4 6" />
+            </svg>
+          </Link>
           <ul ref={dockRef} className="dock-list" onPointerMove={swell} onPointerLeave={settle}>
             {sideLinks.map((link) => {
               const isActive = normalizedPath === link.href;
@@ -139,8 +158,8 @@ export function Navbar() {
         <span className="rail-line" aria-hidden />
       </aside>
 
-      {/* phone: a small bar of words at the top */}
-      <header ref={headerRef} className="mnav md:hidden">
+      {/* phone: a few small words at the top, nothing else */}
+      <header ref={headerRef} className="mnav md:hidden" data-solid={scrolled || moreOpen}>
         <nav className="mnav-bar" aria-label="Primary">
           {barLinks.map((link) => {
             const isActive = normalizedPath === link.href;
@@ -167,12 +186,10 @@ export function Navbar() {
             className="mnav-link"
             onClick={() => setMoreOpen((open) => !open)}
           >
-            {moreActive || moreOpen ? <motion.span layoutId="mnav-pill" transition={spring} className="mnav-pill" /> : null}
+            {moreActive ? <motion.span layoutId="mnav-pill" transition={spring} className="mnav-pill" /> : null}
             <span>more</span>
             <FiChevronDown className="mnav-chevron" aria-hidden />
           </button>
-          <span className="mnav-rule" aria-hidden />
-          <ThemeToggle className="mnav-theme" />
         </nav>
 
         <AnimatePresence>
@@ -180,10 +197,10 @@ export function Navbar() {
             <motion.div
               id="mnav-panel"
               className="mnav-panel"
-              initial={{ opacity: 0, y: -10, scale: 0.97 }}
+              initial={{ opacity: 0, y: -8, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.98 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              exit={{ opacity: 0, y: -6, scale: 0.985 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             >
               {moreLinks.map((link, index) => {
                 const isActive = normalizedPath === link.href;
@@ -191,14 +208,11 @@ export function Navbar() {
                 return (
                   <motion.div
                     key={link.href}
-                    initial={{ opacity: 0, y: 8 }}
+                    initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.3, delay: 0.04 + index * 0.05, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{ duration: 0.28, delay: 0.03 + index * 0.045, ease: [0.22, 1, 0.36, 1] }}
                   >
                     <Link href={link.href} className="mnav-card" data-active={isActive} onClick={() => setMoreOpen(false)}>
-                      <span className="mnav-card-icon">
-                        <link.icon aria-hidden />
-                      </span>
                       <span className="min-w-0">
                         <b>{link.label}</b>
                         <i>{link.note}</i>
@@ -208,12 +222,15 @@ export function Navbar() {
                   </motion.div>
                 );
               })}
-              <div className="mnav-links">
-                {railLinks.map((link) => (
-                  <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" aria-label={link.label}>
-                    <link.icon aria-hidden />
-                  </a>
-                ))}
+              <div className="mnav-foot">
+                <div className="mnav-links">
+                  {railLinks.map((link) => (
+                    <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" aria-label={link.label}>
+                      <link.icon aria-hidden />
+                    </a>
+                  ))}
+                </div>
+                <ThemeToggle className="mnav-theme" />
               </div>
             </motion.div>
           ) : null}
