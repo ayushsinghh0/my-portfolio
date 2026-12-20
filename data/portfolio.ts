@@ -308,12 +308,9 @@ export const profile = {
   resumePath: "/resume/Ayush-Raj-Resume.pdf",
   githubUser: "ayushsinghh0",
   // Optional: a looping clip in /public (e.g. "/bg/light.mp4") to use as the light-theme background.
-  // Light-theme background: "Clouds covering the mountains" (time-lapse), Mixkit Stock Video Free License.
-  // The clip runs on into night, so only the first seconds are looped.
-  lightVideo: "https://assets.mixkit.co/videos/4695/4695-720.mp4",
-  lightVideoLarge: "https://assets.mixkit.co/videos/4695/4695-1080.mp4",
-  lightVideoSmall: "https://assets.mixkit.co/videos/4695/4695-360.mp4",
-  lightVideoLoopEnd: 8.4,
+  // Light-theme backdrop: "White clouds during sunrise" by Joe Green on Unsplash (free licence).
+  // {w} is replaced with the width that suits the screen, up to 3840.
+  lightPhoto: "https://images.unsplash.com/photo-1508272177474-2c854127df86?auto=format&fit=max&q=82&w={w}",
   leetcodeUrl: "https://leetcode.com/u/ayushraj4820/",
   city: "Noida",
   timeZone: "Asia/Kolkata",
