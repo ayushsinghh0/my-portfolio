@@ -1332,7 +1332,7 @@ const GRADES: Grade[] = [
 
 /** the scene's recipe, for the engine */
 export function peakStage(): StageConfig {
-  const stepBirds = makeBirds(0.6, 0.86, 0.008, 6);
+  const stepBirds = makeBirds(0.6, 0.86, 0.008, 10);
   const gusts = makeGusts();
   let geo: Geometry | null = null;
   const frame: Frame = { zoom: 1, view: 0, bottom: 0 };

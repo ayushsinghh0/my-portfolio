@@ -1,0 +1,1508 @@
+/* =====================================================================================================
+   Projects: the list (/projects) and one project (/projects/<slug>)
+   Everything for these two pages lives here. Each card and each page is tinted from one colour, --c.
+   Nothing here waits on prefers-reduced-motion: the motion is small and is meant to be seen.
+   ===================================================================================================== */
+
+/* how solid a card is; registered so it can glide from solid to glass */
+@property --pj-a {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 86%;
+}
+
+/* how much of the project's colour is in it */
+@property --pj-k {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 66%;
+}
+
+/* how far a card in the pile is under the three cards that can land on it: 0 is clear, 1 is covered */
+@property --pj-d1 {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --pj-d2 {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --pj-d3 {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.pj {
+  --pj-w: 40rem;
+  --pj-h: 11.5rem;
+  --pj-gap: 1.1rem;
+  --pj-peek: 3.5rem;
+  --pj-stick: clamp(4.5rem, 15svh, 11rem);
+}
+
+/* ---------- the line under the name ---------- */
+
+.pj-kicker {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.7rem;
+  margin-top: 1.15rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+}
+
+.pj-kicker-hand {
+  font-family: var(--font-kalam), cursive;
+  font-size: 1.02rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: color-mix(in oklab, var(--foreground) 82%, transparent);
+}
+
+.pj-kicker-hand::before {
+  content: "";
+  display: inline-block;
+  width: 1.4rem;
+  height: 1px;
+  margin-right: 0.7rem;
+  vertical-align: 0.3em;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+/* ---------- a card ---------- */
+
+.pj-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pj-depth {
+  height: 100%;
+}
+
+.pj-card {
+  --pj-a: 86%;
+  --pj-k: 64%;
+  --pj-kb: 0.5;
+  --pj-base: #060608;
+  --pj-ink: #ffffff;
+  --pj-ink-2: rgba(255, 255, 255, 0.88);
+  --pj-ink-3: rgba(255, 255, 255, 0.7);
+  --pj-top: color-mix(in oklab, var(--c) var(--pj-k), var(--pj-base));
+  --pj-bot: color-mix(in oklab, var(--c) calc(var(--pj-k) * var(--pj-kb)), var(--pj-base));
+  --pj-chip: rgba(255, 255, 255, 0.1);
+  --pj-line: rgba(255, 255, 255, 0.16);
+  --pj-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 14px 30px -18px rgba(0, 0, 0, 0.75);
+  position: relative;
+  display: grid;
+  height: 100%;
+  border-radius: 1.35rem;
+  border: 1px solid var(--pj-line);
+  color: var(--pj-ink);
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, var(--pj-top) var(--pj-a), transparent),
+    color-mix(in oklab, var(--pj-bot) var(--pj-a), transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    var(--pj-shadow);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+  backdrop-filter: blur(12px) saturate(1.25);
+  transition:
+    --pj-a 0.35s ease,
+    --pj-k 0.35s ease,
+    translate 0.3s cubic-bezier(0.2, 0.85, 0.25, 1.2),
+    scale 0.3s cubic-bezier(0.2, 0.85, 0.25, 1.2),
+    opacity 0.3s ease,
+    box-shadow 0.3s ease,
+    -webkit-backdrop-filter 0.35s ease,
+    backdrop-filter 0.35s ease;
+}
+
+/* light theme: frosted glass with the colour in it, and dark ink */
+html:not(.dark) .pj-card {
+  --pj-ink: color-mix(in oklab, var(--c) 16%, #121016);
+  --pj-ink-2: color-mix(in oklab, var(--pj-ink) 86%, transparent);
+  --pj-ink-3: color-mix(in oklab, var(--pj-ink) 70%, transparent);
+  --pj-k: 24%;
+  --pj-kb: 1.8;
+  --pj-base: #ffffff;
+  --pj-chip: color-mix(in oklab, var(--pj-ink) 8%, transparent);
+  --pj-line: rgba(255, 255, 255, 0.6);
+  --pj-shadow: 0 1px 1px rgba(40, 24, 60, 0.08), 0 16px 32px -20px rgba(40, 24, 60, 0.5);
+}
+
+/* the card under the next one in the stack is shaded a little */
+.pj-shade {
+  position: absolute;
+  inset: -1px;
+  z-index: 3;
+  border-radius: inherit;
+  background: rgba(0, 0, 0, 0.34);
+  opacity: 0;
+  pointer-events: none;
+}
+
+html:not(.dark) .pj-shade {
+  background: rgba(30, 20, 45, 0.16);
+}
+
+/* the veil the other cards take while one of them is under the pointer */
+.pj-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 3;
+  border-radius: inherit;
+  background: rgba(4, 4, 6, 0.42);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+html:not(.dark) .pj-card::before {
+  background: rgba(255, 252, 248, 0.42);
+}
+
+.pj-index,
+.pj-year {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: var(--pj-ink-3);
+}
+
+.pj-index {
+  grid-area: index;
+}
+
+.pj-year {
+  grid-area: year;
+}
+
+.pj-title {
+  grid-area: title;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.022em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* the title is the link, and the link covers the whole card */
+.pj-link {
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pj-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.pj-card:has(.pj-link:focus-visible) {
+  outline: 2px solid var(--pj-ink);
+  outline-offset: 3px;
+}
+
+.pj-gh,
+.pj-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.1rem;
+  border-radius: 999px;
+  border: 1px solid var(--pj-line);
+  background: var(--pj-chip);
+  color: var(--pj-ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease,
+    border-color 0.25s ease,
+    translate 0.25s ease;
+}
+
+.pj-gh {
+  grid-area: gh;
+  position: relative;
+  z-index: 2;
+  width: 2.1rem;
+  font-size: 0.95rem;
+}
+
+.pj-gh:focus-visible {
+  outline: 2px solid var(--pj-ink);
+  outline-offset: 2px;
+}
+
+.pj-open {
+  grid-area: open;
+  gap: 0.4rem;
+  padding: 0 0.85rem 0 0.95rem;
+}
+
+.pj-open svg {
+  font-size: 0.95rem;
+  transition: translate 0.3s cubic-bezier(0.2, 0.85, 0.25, 1.2);
+}
+
+.pj-logo {
+  grid-area: logo;
+  position: relative;
+  width: var(--pj-logo, 4.5rem);
+  aspect-ratio: 1;
+  border-radius: 1.05rem;
+  overflow: hidden;
+  box-shadow: 0 10px 18px -10px rgba(0, 0, 0, 0.55);
+  transition:
+    rotate 0.4s cubic-bezier(0.2, 0.85, 0.25, 1.25),
+    scale 0.4s cubic-bezier(0.2, 0.85, 0.25, 1.25);
+}
+
+.pj-logo img {
+  object-fit: cover;
+}
+
+.pj-logo-mark {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 1.7rem;
+  font-weight: 600;
+  background: var(--pj-chip);
+  border: 1px solid var(--pj-line);
+  border-radius: inherit;
+}
+
+.pj-copy {
+  grid-area: copy;
+  min-width: 0;
+}
+
+.pj-pitch {
+  margin: 0;
+  max-width: 46ch;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--pj-ink-2);
+  text-wrap: pretty;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.pj-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.7rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pj-tags li {
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--pj-ink-2);
+  background: var(--pj-chip);
+  border: 1px solid color-mix(in oklab, var(--pj-line) 55%, transparent);
+}
+
+.pj-tags .pj-tags-more {
+  background: transparent;
+  border-color: transparent;
+  padding-inline: 0.2rem;
+  color: var(--pj-ink-3);
+}
+
+.pj-dots {
+  display: none;
+}
+
+/* ---------- laptop: a column of cards ---------- */
+
+@media (min-width: 768px) {
+  .pj-clone {
+    display: none;
+  }
+
+  .pj-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pj-gap);
+    width: min(100%, var(--pj-w));
+    margin: 1.9rem auto 0;
+    padding-bottom: 1.5rem;
+  }
+
+  .pj-slot {
+    height: var(--pj-h);
+  }
+
+  .pj-card {
+    grid-template-columns: 4.5rem minmax(0, 1fr) auto auto auto;
+    grid-template-rows: 2.1rem minmax(0, 1fr);
+    grid-template-areas:
+      "index title year gh open"
+      "logo  copy  copy copy copy";
+    align-items: center;
+    column-gap: 0.6rem;
+    row-gap: 0.55rem;
+    padding: 0.75rem 0.85rem 0.95rem 1.2rem;
+  }
+
+  .pj-title {
+    padding-left: 0.6rem;
+  }
+
+  .pj-year {
+    margin-right: 0.35rem;
+  }
+
+  .pj-copy {
+    padding-left: 0.6rem;
+    align-self: center;
+  }
+
+  .pj-logo {
+    align-self: center;
+  }
+}
+
+/* big screens get a little more of everything */
+@media (min-width: 1800px) {
+  .pj {
+    --pj-w: 44rem;
+    --pj-h: 12.25rem;
+  }
+}
+
+/* ---------- laptop: the stack ----------
+   Each card sticks a step lower than the one before, so the pile keeps every card's name in sight.
+   On a very tall screen all the cards fit at once and there is nothing to stack. */
+
+@media (min-width: 768px) and (max-height: 1250px) {
+  /* room for the last card to reach the pile before the page ends (a sticky card cannot use padding) */
+  .pj-list::after {
+    content: "";
+    flex: none;
+    height: max(1rem, calc(100svh - var(--pj-stick) - 3 * var(--pj-peek) - var(--pj-h) - 12rem));
+  }
+
+  .pj-slot {
+    position: sticky;
+    top: calc(var(--pj-stick) + var(--i) * var(--pj-peek));
+    z-index: calc(10 + var(--i));
+  }
+
+  .pj-depth {
+    transform-origin: 50% 0;
+  }
+}
+
+/* where the browser can tie an animation to scrolling, a covered card also steps back a little. The list
+   itself is the clock: card n+1 lands on the pile when the list's top has gone one more step past the
+   line the pile hangs from, so each card's step back runs over exactly the stretch where it is being
+   covered: once for each of the next three cards. The first of those also shades it and lets go of
+   everything under its top line, so the pile is a clean set of names.
+   (The one second is only there because a length of nothing never plays; scrolling sets the pace.) */
+@supports (animation-timeline: view()) {
+  @media (min-width: 768px) and (max-height: 1250px) {
+    .pj-list {
+      --pj-step: calc(var(--pj-h) + var(--pj-gap) - var(--pj-peek));
+      view-timeline: --pj-list block;
+      view-timeline-inset: var(--pj-stick) 0px;
+    }
+
+    .pj-depth {
+      scale: calc(1 - 0.034 * (var(--pj-d1) + var(--pj-d2) + var(--pj-d3)));
+      animation:
+        pj-under-1 1s linear both,
+        pj-under-2 1s linear both,
+        pj-under-3 1s linear both;
+      animation-timeline: --pj-list;
+      animation-range:
+        exit-crossing calc(var(--i) * var(--pj-step) + var(--pj-gap)) exit-crossing calc((var(--i) + 1) * var(--pj-step)),
+        exit-crossing calc((var(--i) + 1) * var(--pj-step) + var(--pj-gap)) exit-crossing calc((var(--i) + 2) * var(--pj-step)),
+        exit-crossing calc((var(--i) + 2) * var(--pj-step) + var(--pj-gap)) exit-crossing calc((var(--i) + 3) * var(--pj-step));
+    }
+
+    .pj-shade {
+      opacity: var(--pj-d1);
+    }
+
+    .pj-logo,
+    .pj-copy {
+      opacity: calc(1 - var(--pj-d1) * 1.6);
+    }
+
+    /* the last card is never covered, the one before it only once, the one before that twice */
+    .pj-slot:nth-last-child(1 of :not(.pj-clone)) .pj-depth {
+      animation-name: none;
+    }
+
+    .pj-slot:nth-last-child(2 of :not(.pj-clone)) .pj-depth {
+      animation-name: pj-under-1, none, none;
+    }
+
+    .pj-slot:nth-last-child(3 of :not(.pj-clone)) .pj-depth {
+      animation-name: pj-under-1, pj-under-2, none;
+    }
+  }
+}
+
+@keyframes pj-under-1 {
+  to {
+    --pj-d1: 1;
+  }
+}
+
+@keyframes pj-under-2 {
+  to {
+    --pj-d2: 1;
+  }
+}
+
+@keyframes pj-under-3 {
+  to {
+    --pj-d3: 1;
+  }
+}
+
+/* ---------- pointer: the card under it pops up and turns to glass, the rest step back ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .pj-card:hover {
+    --pj-a: 40%;
+    --pj-k: 100%;
+    --pj-kb: 0.62;
+    translate: 0 -7px;
+    scale: 1.022;
+    -webkit-backdrop-filter: blur(24px) saturate(1.7) brightness(1.3);
+    backdrop-filter: blur(24px) saturate(1.7) brightness(1.3);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 1px 1px rgba(0, 0, 0, 0.3),
+      0 30px 46px -22px rgba(0, 0, 0, 0.8);
+  }
+
+  html:not(.dark) .pj-card:hover {
+    --pj-a: 40%;
+    --pj-k: 24%;
+    --pj-kb: 1.8;
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      0 1px 1px rgba(40, 24, 60, 0.08),
+      0 30px 46px -24px rgba(40, 24, 60, 0.6);
+  }
+
+  .pj-list:has(.pj-card:hover) .pj-card:not(:hover) {
+    scale: 0.985;
+  }
+
+  .pj-list:has(.pj-card:hover) .pj-card:not(:hover)::before {
+    opacity: 1;
+  }
+
+  .pj-card:hover .pj-open {
+    background: var(--pj-ink);
+    border-color: var(--pj-ink);
+    color: color-mix(in oklab, var(--c) 40%, #08080a);
+  }
+
+  html:not(.dark) .pj-card:hover .pj-open {
+    color: #ffffff;
+  }
+
+  .pj-card:hover .pj-open svg {
+    translate: 2px -2px;
+  }
+
+  .pj-card:hover .pj-logo {
+    rotate: -5deg;
+    scale: 1.06;
+  }
+
+  .pj-gh:hover {
+    background: color-mix(in oklab, var(--pj-ink) 22%, transparent);
+    translate: 0 -2px;
+  }
+}
+
+.pj-card:active {
+  scale: 0.985;
+  transition-duration: 0.12s;
+}
+
+/* ---------- phone: one tall card in the middle, the next and the last showing at the sides ---------- */
+
+@media (max-width: 767.98px) {
+  .pj {
+    /* the card is 64% of the screen; with the gap and the smaller side cards, a fifth of each neighbour shows */
+    --pj-w: min(64vw, 20rem);
+    --pj-gap: 2vw;
+    --pj-h: clamp(22rem, calc(var(--pj-w) * 1.72), 66svh);
+    overflow: visible;
+  }
+
+  .pj-kicker {
+    margin-top: 0.9rem;
+  }
+
+  .pj-rail {
+    /* out to the edges of the screen, past the page's own padding */
+    margin: 0.4rem calc(50% - 50vw) 0;
+    padding-block: 1.4rem 2.1rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pj-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pj-list {
+    display: flex;
+    gap: var(--pj-gap);
+    width: max-content;
+    padding-inline: calc(50vw - var(--pj-w) / 2);
+  }
+
+  .pj-slot {
+    flex: 0 0 var(--pj-w);
+    height: var(--pj-h);
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+  }
+
+  .pj-slot[data-first] {
+    scroll-initial-target: nearest;
+  }
+
+  /* once the script is running, the cards that are not in the middle step back */
+  .pj-depth {
+    transition:
+      scale 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.4s ease,
+      filter 0.4s ease;
+  }
+
+  .pj-rail[data-ready] .pj-slot:not([data-active]) .pj-depth {
+    scale: 0.88;
+    opacity: 0.68;
+    filter: blur(1.5px);
+  }
+
+  .pj-card {
+    --pj-a: 94%;
+    --pj-logo: 4.75rem;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "index year gh"
+      "logo  logo logo"
+      "title title title"
+      "copy  copy copy"
+      "open  open open";
+    align-items: center;
+    column-gap: 0.5rem;
+    padding: 1rem 1.05rem 1.05rem;
+    border-radius: 1.6rem;
+    /* the scene is not blurred through the card here: a phone has better things to spend its frames on */
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .pj-year::before {
+    content: "·";
+    margin-right: 0.5rem;
+  }
+
+  .pj-gh {
+    width: 2.5rem;
+    height: 2.5rem;
+    font-size: 1.05rem;
+  }
+
+  .pj-logo {
+    margin-top: 1.1rem;
+  }
+
+  .pj-title {
+    margin-top: 1.15rem;
+    font-size: 1.5rem;
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .pj-copy {
+    align-self: stretch;
+    margin-top: 0.55rem;
+    margin-bottom: 0.9rem;
+    overflow: hidden;
+  }
+
+  .pj-pitch {
+    font-size: 0.9rem;
+    line-height: 1.5;
+    -webkit-line-clamp: 4;
+  }
+
+  .pj-tags {
+    margin-top: 0.8rem;
+    max-height: 3.5rem;
+    overflow: hidden;
+  }
+
+  .pj-open {
+    height: 2.75rem;
+    justify-content: space-between;
+    padding: 0 1rem 0 1.1rem;
+    font-size: 0.88rem;
+    background: var(--pj-ink);
+    border-color: var(--pj-ink);
+    color: color-mix(in oklab, var(--c) 40%, #08080a);
+  }
+
+  html:not(.dark) .pj-open {
+    color: #ffffff;
+  }
+
+  .pj-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.4rem;
+    margin-top: -0.6rem;
+  }
+
+  .pj-dots span {
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--foreground) 30%, transparent);
+    transition:
+      width 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.35s ease;
+  }
+
+  .pj-dots span[data-on] {
+    width: 1.3rem;
+    background: color-mix(in oklab, var(--foreground) 86%, transparent);
+  }
+}
+
+/* narrow phones: one row of tags, so nothing meets the button */
+@media (max-width: 400px) {
+  .pj-pitch {
+    font-size: 0.86rem;
+    -webkit-line-clamp: 3;
+  }
+
+  .pj-tags {
+    max-height: 1.6rem;
+  }
+}
+
+/* short phones: a touch less of everything so the card never runs off the screen */
+@media (max-width: 767.98px) and (max-height: 700px) {
+  .pj-pitch {
+    -webkit-line-clamp: 3;
+  }
+
+  .pj-logo {
+    margin-top: 0.7rem;
+  }
+
+  .pj-title {
+    margin-top: 0.8rem;
+  }
+}
+
+/* where the browser can tie an animation to scrolling, the side cards shrink and soften with the finger
+   itself rather than after it */
+@supports (animation-timeline: view()) {
+  @media (max-width: 767.98px) {
+    .pj-depth,
+    .pj-rail[data-ready] .pj-slot:not([data-active]) .pj-depth {
+      transition: none;
+      animation: pj-side 1s linear both;
+      animation-timeline: view(inline);
+      animation-range: cover 0% cover 100%;
+    }
+  }
+}
+
+@keyframes pj-side {
+  0%,
+  10% {
+    scale: 0.88;
+    opacity: 0.68;
+    filter: blur(1.5px);
+  }
+  50% {
+    scale: 1;
+    opacity: 1;
+    filter: blur(0);
+  }
+  90%,
+  100% {
+    scale: 0.88;
+    opacity: 0.68;
+    filter: blur(1.5px);
+  }
+}
+
+/* =====================================================================================================
+   One project
+   ===================================================================================================== */
+
+.pd {
+  --pd-accent: color-mix(in oklab, var(--c) 62%, #ffffff);
+  --pd-soft: color-mix(in oklab, var(--foreground) 70%, transparent);
+  --pd-faint: color-mix(in oklab, var(--foreground) 52%, transparent);
+  --pd-line: color-mix(in oklab, var(--foreground) 11%, transparent);
+  --pd-panel: color-mix(in oklab, var(--foreground) 6%, transparent);
+  position: relative;
+  width: min(100%, 43rem);
+  margin: 1.6rem auto 0;
+  color: var(--foreground);
+}
+
+html:not(.dark) .pd {
+  --pd-accent: color-mix(in oklab, var(--c) 62%, #17120f);
+  --pd-soft: color-mix(in oklab, var(--foreground) 84%, transparent);
+  --pd-faint: color-mix(in oklab, var(--foreground) 66%, transparent);
+  --pd-line: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --pd-panel: color-mix(in oklab, #ffffff 46%, transparent);
+  /* a sheet of frosted paper over the scene, so the words always have a calm ground */
+  padding: 1.5rem 1.6rem 1.9rem;
+  border-radius: 1.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: color-mix(in oklab, #fffaf4 74%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  backdrop-filter: blur(22px) saturate(1.3);
+  box-shadow: 0 30px 60px -40px rgba(40, 24, 60, 0.5);
+}
+
+/* dark theme: no sheet, only the scene held back a little behind the column so the words read cleanly */
+.dark .pd::before {
+  content: "";
+  position: absolute;
+  inset: -4rem -1rem -5rem;
+  z-index: -1;
+  background: rgba(8, 8, 8, 0.66);
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 16%, #000 84%, transparent),
+    linear-gradient(to bottom, transparent, #000 4rem, #000 calc(100% - 5rem), transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 16%, #000 84%, transparent),
+    linear-gradient(to bottom, transparent, #000 4rem, #000 calc(100% - 5rem), transparent);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+
+@media (min-width: 900px) {
+  .dark .pd::before {
+    inset-inline: -5rem;
+  }
+}
+
+/* ---------- sections arriving as they are scrolled to ---------- */
+
+.pd [data-reveal="wait"] {
+  opacity: 0;
+  animation: none;
+}
+
+.pd [data-reveal="in"] {
+  animation: pd-rise 0.75s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes pd-rise {
+  from {
+    opacity: 0;
+    translate: 0 26px;
+  }
+}
+
+/* ---------- the pen line ---------- */
+
+.pd-ink {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.pd-hand {
+  font-family: var(--font-script), var(--font-kalam), cursive;
+  font-weight: 400;
+  font-size: 2em;
+  line-height: 0.8;
+  letter-spacing: 0;
+  color: var(--pd-accent);
+  padding: 0 0.14em 0 0.06em;
+  vertical-align: -0.08em;
+}
+
+.pd-ink-line {
+  position: absolute;
+  left: -2%;
+  bottom: -0.3em;
+  width: 104%;
+  height: auto;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.pd-hand .pd-ink-line {
+  bottom: -0.16em;
+}
+
+.pd-hand .pd-ink-line path {
+  stroke-width: 2.6;
+}
+
+.pd-ink-line path {
+  fill: none;
+  stroke: var(--pd-accent);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  /* the gap is longer than the line and the start sits a hair before it, so no dot shows before the pen moves */
+  stroke-dasharray: 1 1.6;
+  stroke-dashoffset: 1.06;
+  animation: pd-ink-draw 0.75s cubic-bezier(0.65, 0, 0.35, 1) 0.85s forwards;
+}
+
+.pd-ink-line path + path {
+  stroke-width: 1.3;
+  opacity: 0.6;
+  animation-duration: 0.45s;
+  animation-delay: 1.5s;
+}
+
+/* held back with its section, then drawn as the section arrives */
+.pd [data-reveal="wait"] .pd-ink-line path {
+  animation: none;
+}
+
+.pd [data-reveal="in"] .pd-ink-line path {
+  animation-name: pd-ink-draw-late;
+  animation-delay: 0.35s;
+}
+
+.pd [data-reveal="in"] .pd-ink-line path + path {
+  animation-delay: 0.85s;
+}
+
+@keyframes pd-ink-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pd-ink-draw-late {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---------- the way back ---------- */
+
+.pd-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.pd-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.3rem 1rem 0.3rem 0.3rem;
+  border-radius: 999px;
+  border: 1px solid var(--pd-line);
+  background: var(--pd-panel);
+  color: var(--foreground);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.pd-back-arrow {
+  display: grid;
+  place-items: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 999px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 1rem;
+  transition: translate 0.3s cubic-bezier(0.2, 0.85, 0.25, 1.25);
+}
+
+.pd-back:focus-visible,
+.pd-btn:focus-visible,
+.pd-row-link:focus-visible,
+.pd-fact-link:focus-visible {
+  outline: 2px solid var(--pd-accent);
+  outline-offset: 3px;
+}
+
+.pd-back:active .pd-back-arrow {
+  translate: -3px 0;
+}
+
+.pd-count {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--pd-faint);
+}
+
+.pd-count i {
+  font-style: normal;
+  opacity: 0.5;
+  margin-inline: 0.15em;
+}
+
+.pd-back-end {
+  margin-top: 2.2rem;
+}
+
+/* ---------- the top of the page ---------- */
+
+.pd-hero {
+  margin-top: 2.6rem;
+}
+
+.pd-id {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.pd-logo {
+  position: relative;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 0.95rem;
+  overflow: hidden;
+  box-shadow: 0 12px 22px -12px rgba(0, 0, 0, 0.6);
+  rotate: -4deg;
+}
+
+.pd-logo img,
+.pd-peek-logo img {
+  object-fit: cover;
+}
+
+.pd-eyebrow {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-size: 0.74rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pd-faint);
+}
+
+.pd-title {
+  margin: 1.3rem 0 0;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-size: clamp(2.5rem, 6.4vw, 4rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.pd-tagline {
+  display: block;
+  margin-top: 0.12em;
+  font-family: var(--font-script), var(--font-kalam), cursive;
+  font-size: 0.74em;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: 0;
+  color: var(--pd-accent);
+}
+
+.pd-pitch {
+  max-width: 34rem;
+  margin: 1.5rem 0 0;
+  font-size: clamp(1.08rem, 1.5vw, 1.25rem);
+  line-height: 1.7;
+  color: var(--pd-soft);
+  text-wrap: pretty;
+}
+
+.pd-pitch .pd-ink {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.pd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.9rem;
+}
+
+.pd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  height: 2.75rem;
+  padding: 0 1.15rem;
+  border-radius: 999px;
+  border: 1px solid var(--pd-line);
+  background: var(--pd-panel);
+  color: var(--foreground);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    translate 0.25s cubic-bezier(0.2, 0.85, 0.25, 1.25),
+    background-color 0.25s ease;
+}
+
+.pd-btn-main {
+  background: var(--foreground);
+  border-color: var(--foreground);
+  color: var(--background);
+}
+
+.pd-btn-go {
+  transition: translate 0.3s cubic-bezier(0.2, 0.85, 0.25, 1.25);
+}
+
+.pd-btn:active {
+  translate: 0 1px;
+}
+
+/* ---------- facts ---------- */
+
+.pd-facts {
+  display: grid;
+  grid-template-columns: 0.5fr 1.5fr 1.3fr 0.7fr;
+  margin: 2.8rem 0 0;
+  border-block: 1px solid var(--pd-line);
+}
+
+.pd-fact {
+  padding: 1.05rem 1rem 1.1rem;
+  border-left: 1px solid var(--pd-line);
+}
+
+.pd-fact:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.pd-fact dt {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pd-faint);
+}
+
+.pd-fact dd {
+  margin: 0.45rem 0 0;
+  font-size: 0.95rem;
+  font-weight: 500;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.pd-fact-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--pd-accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.28em;
+}
+
+/* ---------- sections ---------- */
+
+.pd-sec {
+  margin-top: 3.6rem;
+}
+
+.pd-h {
+  margin: 0;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-size: 1.3rem;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -0.015em;
+}
+
+.pd-why {
+  max-width: 34rem;
+  margin: 1.1rem 0 0;
+  font-size: 1.06rem;
+  line-height: 1.7;
+  color: var(--pd-soft);
+  text-wrap: pretty;
+}
+
+/* ---------- rows: the one under the pointer takes a soft panel, the others fade back ---------- */
+
+.pd-rows {
+  list-style: none;
+  margin: 1.1rem -0.9rem 0;
+  padding: 0;
+}
+
+.pd-row {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 1.1rem;
+  padding: 0.95rem 0.9rem;
+  border-radius: 0.9rem;
+  transition:
+    opacity 0.3s ease,
+    background-color 0.3s ease;
+}
+
+.pd-row + .pd-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 0.9rem auto;
+  height: 1px;
+  background: var(--pd-line);
+  transition: opacity 0.3s ease;
+}
+
+.pd-row-n {
+  flex: none;
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: var(--pd-faint);
+  transition: color 0.3s ease;
+}
+
+.pd-row-t {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.04rem;
+  font-weight: 500;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.pd-row-link {
+  color: inherit;
+  font-size: 1.12rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* the whole row opens the project */
+.pd-row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.pd-row-sub {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.92rem;
+  font-weight: 400;
+  color: var(--pd-soft);
+}
+
+.pd-row-go {
+  flex: none;
+  align-self: center;
+  font-size: 1.15rem;
+  color: var(--pd-faint);
+  transition:
+    translate 0.3s cubic-bezier(0.2, 0.85, 0.25, 1.25),
+    color 0.3s ease;
+}
+
+/* the small card beside a row: only where there is room for it and a pointer to call it */
+.pd-peek {
+  display: none;
+}
+
+/* ---------- chips ---------- */
+
+.pd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pd-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.95rem 0.5rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--pd-line);
+  background: var(--pd-panel);
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition:
+    translate 0.25s cubic-bezier(0.2, 0.85, 0.25, 1.25),
+    border-color 0.25s ease;
+}
+
+.pd-chips svg {
+  font-size: 0.95rem;
+  color: var(--pd-accent);
+}
+
+/* ---------- pointer ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .pd-back:hover {
+    border-color: color-mix(in oklab, var(--foreground) 26%, transparent);
+  }
+
+  .pd-back:hover .pd-back-arrow {
+    translate: -4px 0;
+  }
+
+  .pd-btn:hover {
+    translate: 0 -2px;
+  }
+
+  .pd-btn:hover .pd-btn-go {
+    translate: 2px -2px;
+  }
+
+  .pd-chips li:hover {
+    translate: 0 -2px;
+    border-color: color-mix(in oklab, var(--pd-accent) 55%, transparent);
+  }
+
+  .pd-row:hover {
+    background: var(--pd-panel);
+  }
+
+  .pd-row:hover::before,
+  .pd-row:hover + .pd-row::before {
+    opacity: 0;
+  }
+
+  .pd-rows:has(.pd-row:hover) .pd-row:not(:hover) {
+    opacity: 0.4;
+  }
+
+  .pd-row:hover .pd-row-n {
+    color: var(--pd-accent);
+  }
+
+  .pd-row:hover .pd-row-go {
+    translate: 3px -3px;
+    color: var(--foreground);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 1240px) {
+  .pd-peek {
+    --pk-turn: 5deg;
+    position: absolute;
+    left: calc(100% + 1.6rem);
+    top: 50%;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    width: 13.5rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: 1.05rem;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    background: linear-gradient(
+      150deg,
+      color-mix(in oklab, color-mix(in oklab, var(--c) 56%, #060608) 78%, transparent),
+      color-mix(in oklab, color-mix(in oklab, var(--c) 30%, #060608) 78%, transparent)
+    );
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+    box-shadow: 0 24px 40px -22px rgba(0, 0, 0, 0.75);
+    pointer-events: none;
+    opacity: 0;
+    translate: -14px -50%;
+    rotate: 0deg;
+    scale: 0.94;
+    transition:
+      opacity 0.25s ease,
+      translate 0.4s cubic-bezier(0.2, 0.85, 0.25, 1.2),
+      rotate 0.4s cubic-bezier(0.2, 0.85, 0.25, 1.2),
+      scale 0.4s cubic-bezier(0.2, 0.85, 0.25, 1.2);
+  }
+
+  .pd-row:nth-child(even) .pd-peek {
+    --pk-turn: -4deg;
+  }
+
+  .pd-row:hover .pd-peek {
+    opacity: 1;
+    translate: 0 -50%;
+    rotate: var(--pk-turn);
+    scale: 1;
+  }
+
+  .pd-peek-logo {
+    position: relative;
+    grid-row: span 2;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.75rem;
+    overflow: hidden;
+    box-shadow: 0 8px 14px -8px rgba(0, 0, 0, 0.6);
+  }
+
+  .pd-peek-label {
+    font-family: var(--font-kalam), cursive;
+    font-size: 1.12rem;
+    line-height: 1.15;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pd-peek-note {
+    font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+    font-size: 0.64rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.7);
+  }
+}
+
+/* ---------- phone ---------- */
+
+@media (max-width: 640px) {
+  .pd {
+    margin-top: 1.2rem;
+  }
+
+  html:not(.dark) .pd {
+    padding: 1.1rem 1.05rem 1.5rem;
+    border-radius: 1.4rem;
+  }
+
+  .pd-hero {
+    margin-top: 2rem;
+  }
+
+  .pd-ink {
+    white-space: normal;
+  }
+
+  .pd-facts {
+    grid-template-columns: 1fr 1fr;
+    margin-top: 2.2rem;
+  }
+
+  .pd-fact {
+    padding-inline: 0.9rem;
+  }
+
+  .pd-fact:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .pd-fact:nth-child(n + 3) {
+    border-top: 1px solid var(--pd-line);
+  }
+
+  .pd-sec {
+    margin-top: 2.9rem;
+  }
+
+  .pd-rows {
+    margin-inline: 0;
+  }
+
+  .pd-row {
+    padding-inline: 0;
+    gap: 0.9rem;
+  }
+
+  .pd-row + .pd-row::before {
+    inset-inline: 0;
+  }
+
+  .pd-row-t {
+    font-size: 1rem;
+  }
+}
+
+/* a very large screen at full resolution: the same pages, drawn larger */
+@media (min-width: 2560px) and (min-height: 1300px) {
+  .pj-list,
+  .pd {
+    zoom: 1.4;
+  }
+}

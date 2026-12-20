@@ -20,17 +20,17 @@ export function SiteShell({
   backdrop = "scene",
 }: SiteShellProps) {
   return (
-    <div className="relative isolate min-h-screen">
+    <div className="relative isolate min-h-svh">
       <PremiumMotionController />
       {backdrop === "scene" ? <Starfield /> : <SceneBackdrop kind={backdrop} />}
       <Navbar />
       <main
-        className={`relative z-10 mx-auto flex w-full ${maxWidthClass} flex-col px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 md:pl-24 lg:px-8 lg:pl-[7.5rem] xl:pr-[5.5rem]`}
+        className={`site-main relative z-10 mx-auto flex w-full ${maxWidthClass} flex-col px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 md:pl-24 lg:px-8 lg:pl-[7.5rem] xl:pr-[5.5rem]`}
       >
         {children}
       </main>
       {!hideFooter ? (
-        <div className="relative z-10">
+        <div className="site-foot relative z-10">
           <Footer />
         </div>
       ) : null}

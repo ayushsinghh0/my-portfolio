@@ -14,7 +14,12 @@ export function useMusic() {
   return useSyncExternalStore(music.subscribe, music.get, music.server);
 }
 
-export function MusicToggle({ className = "" }: { className?: string }) {
+/*
+  The sound switch. On: the bars stand up (and move once the music is really playing). Off: they sink to dots
+  and a line is drawn through them. Its name stays the same and aria-pressed carries the state, so a screen
+  reader says "Background music, pressed" or "not pressed"; a mouse gets a short label beside it.
+*/
+export function MusicToggle({ className = "", tip = false }: { className?: string; tip?: boolean }) {
   const { on, playing } = useMusic();
   return (
     <button
@@ -22,8 +27,7 @@ export function MusicToggle({ className = "" }: { className?: string }) {
       className={`music-toggle ${className}`}
       data-playing={playing && on ? "" : undefined}
       aria-pressed={on}
-      aria-label={on ? "Turn the music off" : "Turn the music on"}
-      title={on ? "Music on" : "Music off"}
+      aria-label="Background music"
       onClick={toggleMusic}
     >
       <span className="music-bars" aria-hidden>
@@ -32,6 +36,11 @@ export function MusicToggle({ className = "" }: { className?: string }) {
         <i />
         <i />
       </span>
+      {tip ? (
+        <span className="ctl-tip" aria-hidden>
+          {on ? "Sound on" : "Sound off"}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -64,7 +73,7 @@ export function AmbientMusic() {
 
   return (
     <div className="music-dock">
-      <MusicToggle />
+      <MusicToggle tip />
     </div>
   );
 }

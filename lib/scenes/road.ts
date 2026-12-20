@@ -1871,7 +1871,7 @@ const viewShift = (asp: number) => -0.05 * Math.min(1, Math.max(0, (1.5 - asp) /
 
 /** the scene's recipe, for the engine */
 export function roadStage(): StageConfig {
-  const stepBirds = makeBirds(0.6, 0.86, 0.0075, 8);
+  const stepBirds = makeBirds(0.6, 0.86, 0.0075, 12);
   const geo = makeGeometry(viewShift);
   let spin = 0;
   let speed = 0.35;

@@ -1766,7 +1766,7 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
 
 /** the scene's recipe, for the engine */
 export function hillStage(): StageConfig {
-  const stepBirds = makeBirds(0.62, 0.88, 0.008, 6);
+  const stepBirds = makeBirds(0.62, 0.88, 0.008, 11);
   let hill: Hill | null = null;
 
   return {

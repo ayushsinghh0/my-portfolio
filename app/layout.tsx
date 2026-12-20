@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { DM_Sans, Fraunces, JetBrains_Mono, Kalam, Instrument_Serif, Sacramento, Unbounded } from "next/font/google";
 import { HangingThemeToggle } from "@/components/hanging-theme-toggle";
 import { AmbientMusic } from "@/components/ambient-music";
 import { Preloader } from "@/components/preloader";
+import { SceneView } from "@/components/scene-view";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import "./globals.css";
 
@@ -92,6 +93,7 @@ const themeInitScript = `
 // the loading counter shows once a visit: mark the page before it paints, so it never flashes
 const preloadScript = `
 try { if (!sessionStorage.getItem("ar-loaded")) document.documentElement.setAttribute("data-preload", ""); } catch {}
+try { if (sessionStorage.getItem("ar-scene-view")) document.documentElement.classList.add("scene-only"); } catch {}
 `;
 
 const hydrationSanitizerScript = `
@@ -152,6 +154,15 @@ export const metadata: Metadata = {
     "Portfolio of Ayush Raj, Backend Engineer and Full Stack Developer focused on distributed systems and scalable architectures.",
 };
 
+// Both themes are the site's own, so a phone's "force dark" has nothing to repaint. The page may draw under
+// a notch (viewport-fit: cover) and keeps clear of it with safe-area insets in the stylesheet.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  colorScheme: "dark light",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -179,6 +190,7 @@ export default function RootLayout({
           <Preloader />
           <HangingThemeToggle />
           <AmbientMusic />
+          <SceneView />
           {children}
         </ThemeProvider>
       </body>

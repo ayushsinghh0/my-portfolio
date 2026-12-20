@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import { HomeIntro } from "@/components/home-intro";
 import { getContributions } from "@/lib/github";
 import { profile } from "@/data/portfolio";
@@ -6,18 +5,11 @@ import { HeroSection } from "@/components/hero-section";
 import { HomeOverview } from "@/components/home-overview";
 import { SiteShell } from "@/components/site-shell";
 
-type HomePageProps = {
-  searchParams: Promise<{
-    chat?: string;
-  }>;
-};
+// A static page, rebuilt in the background every six hours for the contribution graph. (?chat=true is sent to
+// the chat by next.config.ts.)
+export const revalidate = 21600;
 
-export default async function Home({ searchParams }: HomePageProps) {
-  const params = await searchParams;
-  if (params.chat === "true") {
-    redirect("/chat");
-  }
-
+export default async function Home() {
   const contributions = await getContributions(profile.githubUser);
 
   return (

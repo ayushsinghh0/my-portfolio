@@ -20,6 +20,7 @@ import { SiLeetcode } from "react-icons/si";
 import { profile, socialLinks } from "@/data/portfolio";
 import { ThemeToggle } from "./theme-toggle";
 import { MusicToggle } from "./ambient-music";
+import { SceneIcon, setSceneView } from "./scene-view";
 
 const sideLinks = [
   { href: "/projects", label: "Projects", icon: FiFolder },
@@ -38,9 +39,9 @@ const barLinks = [
 ];
 
 const moreLinks = [
-  { href: "/experience", label: "Experience", note: "How I work, and what I have built so far" },
-  { href: "/chat", label: "AyushGPT", note: "Ask anything about my work and skills" },
-  { href: "/contact", label: "Contact", note: "Email, LinkedIn and résumé" },
+  { href: "/experience", label: "Experience", note: "How I work, and what I have built so far", icon: FiBriefcase },
+  { href: "/chat", label: "AyushGPT", note: "Ask anything about my work and skills", icon: FiMessageSquare },
+  { href: "/contact", label: "Contact", note: "Email, LinkedIn and résumé", icon: FiSend },
 ];
 
 const find = (label: string) => socialLinks.find((link) => link.label === label)?.href ?? "#";
@@ -202,26 +203,50 @@ export function Navbar() {
               exit={{ opacity: 0, y: -6, scale: 0.985 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             >
-              {moreLinks.map((link, index) => {
-                const isActive = normalizedPath === link.href;
+              <ul className="mnav-list">
+                {moreLinks.map((link) => {
+                  const isActive = normalizedPath === link.href;
 
-                return (
-                  <motion.div
-                    key={link.href}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.28, delay: 0.03 + index * 0.045, ease: [0.22, 1, 0.36, 1] }}
+                  return (
+                    <li key={link.href}>
+                      <Link
+                        href={link.href}
+                        className="mnav-card"
+                        aria-current={isActive ? "page" : undefined}
+                        data-active={isActive}
+                        onClick={() => setMoreOpen(false)}
+                      >
+                        <span className="mnav-card-icon" aria-hidden>
+                          <link.icon />
+                        </span>
+                        <span className="mnav-card-text">
+                          <b>{link.label}</b>
+                          <i>{link.note}</i>
+                        </span>
+                        {isActive ? <em>Here</em> : <FiArrowUpRight className="mnav-card-go" aria-hidden />}
+                      </Link>
+                    </li>
+                  );
+                })}
+                <li>
+                  <button
+                    type="button"
+                    className="mnav-card"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setSceneView(true);
+                    }}
                   >
-                    <Link href={link.href} className="mnav-card" data-active={isActive} onClick={() => setMoreOpen(false)}>
-                      <span className="min-w-0">
-                        <b>{link.label}</b>
-                        <i>{link.note}</i>
-                      </span>
-                      {isActive ? <em>Current</em> : <FiArrowUpRight className="mnav-card-go" aria-hidden />}
-                    </Link>
-                  </motion.div>
-                );
-              })}
+                    <span className="mnav-card-icon" aria-hidden>
+                      <SceneIcon />
+                    </span>
+                    <span className="mnav-card-text">
+                      <b>Just the view</b>
+                      <i>Hide the page and keep the scenery</i>
+                    </span>
+                  </button>
+                </li>
+              </ul>
               <div className="mnav-foot">
                 <div className="mnav-links">
                   {railLinks.map((link) => (

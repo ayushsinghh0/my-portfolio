@@ -241,6 +241,8 @@ function getAssistantReply(prompt: string) {
 }
 
 function trackTile(event: React.PointerEvent<HTMLElement>) {
+  // the wash of colour follows a mouse only; a finger scrolling past must not leave it parked in a card
+  if (event.pointerType !== "mouse") return;
   const tile = (event.target as HTMLElement).closest<HTMLElement>(".tile");
   if (!tile) return;
   const rect = tile.getBoundingClientRect();

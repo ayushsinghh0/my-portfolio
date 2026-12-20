@@ -73,7 +73,7 @@ vec3 finish(vec3 col){
 // ---------------------------------------------------------------- birds, shared by the scenes that have sky
 
 /** room for this many birds in the shader; a scene asks for as many as it wants, up to this */
-export const BIRDS = 10;
+export const BIRDS = 12;
 
 export const BIRDS_GLSL = /* glsl */ `
 uniform vec4 uBird[${BIRDS}];     // x, y, wing beat, size (0: no bird)
@@ -99,10 +99,11 @@ vec3 drawBirds(vec2 s, vec3 c, vec3 ink, float amount){
 type Bird = { x: number; y: number; vx: number; vy: number; phase: number; beat: number; size: number; flap: number; rush: number };
 
 /**
- * birds crossing the sky slowly from right to left, between two heights. A bird the pointer brushes beats
- * its wings, climbs and speeds up to half as fast again; while the page scrolls they all hurry a little.
+ * birds crossing the sky slowly from right to left, between two heights. When the pointer stirs, anywhere on
+ * the page, the whole flock flies twice as fast for one second, never faster, then eases back to its glide;
+ * scrolling hurries them the same way. A bird the pointer brushes also beats its wings and climbs.
  */
-export function makeBirds(low: number, high: number, size = 0.009, count = 4) {
+export function makeBirds(low: number, high: number, size = 0.009, count = 11) {
   const rand = Math.random;
   const n = Math.min(BIRDS, count);
   const birds: Bird[] = Array.from({ length: n }, (_, i) => ({
@@ -110,8 +111,15 @@ export function makeBirds(low: number, high: number, size = 0.009, count = 4) {
     phase: rand() * 6.28, beat: 0, size: size * (0.75 + rand() * 0.5), flap: rand() * 3, rush: 0,
   }));
   const data = new Float32Array(BIRDS * 4);
+  // seconds of hurry left after the pointer last stirred
+  let stirred = 0;
+  let lastPush = 0;
   return (ctx: FrameContext) => {
     const { dt, pointer } = ctx;
+    // the pointer's push only rises while it is actually moving
+    if (pointer.here && pointer.push > lastPush + 0.002) stirred = 1;
+    else stirred = Math.max(0, stirred - dt);
+    lastPush = pointer.push;
     birds.forEach((b, i) => {
       if (pointer.here && Math.hypot(pointer.x - b.x, pointer.y - b.y) < 0.06) b.beat = Math.min(1, b.beat + dt * 4);
       b.flap -= dt;
@@ -120,12 +128,12 @@ export function makeBirds(low: number, high: number, size = 0.009, count = 4) {
         b.flap = 4 + rand() * 5;
       }
       b.beat = Math.max(0, b.beat - dt * 0.35);
-      // how much faster than its glide: up to 1.5x, from the pointer or from scrolling
-      const want = Math.max(b.beat > 0.5 ? (b.beat - 0.5) * 2 : 0, ctx.scrollSpeed);
-      b.rush += (want - b.rush) * Math.min(1, dt * 2.5);
+      // how much faster than its glide: twice as fast at most, while the pointer's stir or a scroll lasts
+      const want = Math.max(stirred > 0 ? 1 : 0, ctx.scrollSpeed);
+      b.rush += (want - b.rush) * Math.min(1, dt * (want > b.rush ? 6 : 1.6));
       b.phase += dt * (1.2 + Math.max(b.beat, b.rush) * 9);
       b.vy += ((b.beat > 0.5 ? 0.012 : -0.002) - b.vy) * Math.min(1, dt * 1.5);
-      b.x += b.vx * (1 + 0.5 * b.rush) * dt;
+      b.x += b.vx * (1 + b.rush) * dt;
       b.y = Math.min(high + 0.04, Math.max(low - 0.04, b.y + b.vy * dt));
       if (b.x < -1.6) {
         b.x = 1.6 + rand() * 0.4;

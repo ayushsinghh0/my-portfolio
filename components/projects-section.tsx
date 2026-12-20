@@ -1,85 +1,151 @@
 "use client";
 
-import { type CSSProperties, useRef } from "react";
-import { motion } from "framer-motion";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef } from "react";
 import { projects } from "@/data/portfolio";
 import { PageTitle } from "@/components/page-title";
 import { ProjectCard } from "./project-card";
-import { useHydratedReducedMotion } from "@/components/ui/use-hydrated-reduced-motion";
+import "./projects.css";
 
-type StackItem =
-  | {
-      type: "project";
-      key: string;
-      project: (typeof projects)[number];
-    }
-  | {
-      type: "contact";
-      key: "new-project-contact";
-    };
+// the projects, then the "new project" card
+const cards = [...projects, null];
+const count = cards.length;
+// the list is written three times: the middle run is the real one, the runs either side only exist so the
+// phone carousel can go round for ever (they are hidden on a laptop)
+const runs = [0, 1, 2];
+const phone = "(max-width: 767.98px)";
+
+/** Puts the scroller back in its middle run; the cards it lands on are the same ones, so nothing is seen. */
+function recentre(rail: HTMLElement) {
+  const slots = rail.querySelectorAll<HTMLElement>(".pj-slot");
+  if (slots.length < count * 3) return;
+  const step = slots[1].offsetLeft - slots[0].offsetLeft;
+  if (step <= 0) return;
+  const middle = rail.scrollLeft + rail.clientWidth / 2;
+  const at = Math.round((middle - slots[0].offsetLeft - slots[0].offsetWidth / 2) / step);
+  if (at < count) rail.scrollTo({ left: rail.scrollLeft + count * step, behavior: "instant" });
+  else if (at >= count * 2) rail.scrollTo({ left: rail.scrollLeft - count * step, behavior: "instant" });
+}
 
 export function ProjectsSection() {
-  const sectionRef = useRef<HTMLElement | null>(null);
-  const reduceMotion = useHydratedReducedMotion();
-  const stackItems: StackItem[] = [
-    ...projects.map((project) => ({
-      type: "project" as const,
-      key: project.slug,
-      project,
-    })),
-    { type: "contact", key: "new-project-contact" },
-  ];
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const dotsRef = useRef<HTMLDivElement | null>(null);
+
+  // start on the first real card (browsers that know scroll-initial-target are already there)
+  useLayoutEffect(() => {
+    const rail = railRef.current;
+    if (!rail || !window.matchMedia(phone).matches) return;
+    const first = rail.querySelector<HTMLElement>("[data-first]");
+    if (first) {
+      rail.scrollTo({ left: first.offsetLeft - (rail.clientWidth - first.offsetWidth) / 2, behavior: "instant" });
+    }
+  }, []);
+
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const query = window.matchMedia(phone);
+    let stop: (() => void) | undefined;
+
+    const start = () => {
+      const slots = Array.from(rail.querySelectorAll<HTMLElement>(".pj-slot"));
+      const dots = Array.from(dotsRef.current?.children ?? []);
+      let timer = 0;
+
+      // which card is in the middle: marked on the elements themselves, nothing re-renders
+      const watcher = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const here = entry.target as HTMLElement;
+            for (const slot of slots) slot.toggleAttribute("data-active", slot === here);
+            dots.forEach((dot, i) => dot.toggleAttribute("data-on", String(i) === here.dataset.i));
+          }
+        },
+        { root: rail, rootMargin: "0px -49% 0px -49%" },
+      );
+      slots.forEach((slot) => watcher.observe(slot));
+      rail.setAttribute("data-ready", "");
+
+      const settle = () => recentre(rail);
+      const onScroll = () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(settle, 140);
+      };
+      const hasScrollEnd = "onscrollend" in window;
+      if (hasScrollEnd) rail.addEventListener("scrollend", settle);
+      else rail.addEventListener("scroll", onScroll, { passive: true });
+      // a new swipe always begins from the middle run, however fast the last ones were
+      rail.addEventListener("touchstart", settle, { passive: true });
+
+      // a tap on a card at the side brings it to the middle instead of opening it
+      const onClick = (event: MouseEvent) => {
+        const slot = (event.target as HTMLElement).closest<HTMLElement>(".pj-slot");
+        if (!slot || slot.hasAttribute("data-active")) return;
+        event.preventDefault();
+        rail.scrollTo({ left: slot.offsetLeft - (rail.clientWidth - slot.offsetWidth) / 2, behavior: "smooth" });
+      };
+      rail.addEventListener("click", onClick, true);
+
+      return () => {
+        window.clearTimeout(timer);
+        watcher.disconnect();
+        rail.removeAttribute("data-ready");
+        slots.forEach((slot) => slot.removeAttribute("data-active"));
+        rail.removeEventListener("scrollend", settle);
+        rail.removeEventListener("scroll", onScroll);
+        rail.removeEventListener("touchstart", settle);
+        rail.removeEventListener("click", onClick, true);
+      };
+    };
+
+    const sync = () => {
+      stop?.();
+      stop = query.matches ? start() : undefined;
+    };
+    sync();
+    query.addEventListener("change", sync);
+    return () => {
+      query.removeEventListener("change", sync);
+      stop?.();
+    };
+  }, []);
 
   return (
-    <section id="projects" ref={sectionRef} className="relative overflow-visible pt-4 md:pt-6">
+    <section id="projects" className="pj relative pt-4 md:pt-6">
       <PageTitle subtitle="Software Engineer" />
 
-      {!reduceMotion ? (
-        <>
-          <motion.div
-            aria-hidden
-            className="pointer-events-none absolute left-10 top-40 h-56 w-56 rounded-full bg-amber-200/8 blur-3xl"
-            animate={{ x: [0, 18, -8, 0], y: [0, -16, 6, 0], opacity: [0.08, 0.18, 0.11, 0.08] }}
-            transition={{ duration: 28, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" }}
-          />
-          <motion.div
-            aria-hidden
-            className="pointer-events-none absolute right-0 top-60 h-72 w-72 rounded-full bg-blue-300/10 blur-3xl"
-            animate={{ x: [0, -24, 10, 0], y: [0, 14, -8, 0], opacity: [0.08, 0.16, 0.1, 0.08] }}
-            transition={{ duration: 32, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut", delay: 0.55 }}
-          />
-        </>
-      ) : null}
+      <p className="pj-kicker rise" style={{ "--rise": "10px", "--rise-delay": "0.2s" } as CSSProperties}>
+        <span>Selected work</span>
+        <span className="pj-kicker-hand">things I&apos;ve built</span>
+      </p>
 
-      <div className="mx-auto mt-5 w-full max-w-[46rem] space-y-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:mt-7 sm:space-y-5 sm:pb-[calc(7rem+env(safe-area-inset-bottom))] md:mt-9 md:space-y-0 md:pb-[calc(3rem+env(safe-area-inset-bottom))]">
-        {stackItems.map((item, index) => (
-          <div
-            key={item.key}
-            className="relative h-[15.5rem] sm:h-[16.5rem] md:sticky md:top-[calc(9.75rem+env(safe-area-inset-top))] md:h-[min(72vh,32rem)]"
-          >
-            {/* the first cards are on screen at once: they rise in by CSS, so they show at first paint instead of
-                waiting for the scripts; the cards further down still arrive as they are scrolled to */}
-            <motion.div
-              initial={index < 2 ? false : { opacity: 0, y: reduceMotion ? 0 : 26 }}
-              whileInView={index < 2 ? undefined : { opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.8, delay: Math.min(index * 0.08, 0.36), ease: [0.22, 1, 0.36, 1] }}
-              className={`${index < 2 ? "rise " : ""}relative h-full origin-top md:h-[15.9rem] md:top-[var(--stack-offset)] lg:h-[16.95rem]`}
-              style={{
-                "--stack-offset": `${Math.min(index * 4, 12)}%`,
-                "--rise": "26px",
-                "--rise-time": "0.8s",
-                "--rise-delay": `${index * 0.08}s`,
-                zIndex: index + 10,
-              } as CSSProperties}
-            >
-              {item.type === "project" ? (
-                <ProjectCard project={item.project} index={index} />
-              ) : (
-                <ProjectCard variant="contact" index={index} />
-              )}
-            </motion.div>
-          </div>
+      <div ref={railRef} className="pj-rail">
+        <ol className="pj-list">
+          {runs.map((run) =>
+            cards.map((project, index) => {
+              const clone = run !== 1;
+              return (
+                <li
+                  key={`${run}-${index}`}
+                  className={`pj-slot rise${clone ? " pj-clone" : ""}`}
+                  data-i={index}
+                  data-first={!clone && index === 0 ? "" : undefined}
+                  aria-hidden={clone || undefined}
+                  style={{ "--i": index, "--rise": "22px", "--rise-time": "0.7s", "--rise-delay": `${0.06 + index * 0.07}s` } as CSSProperties}
+                >
+                  <div className="pj-depth">
+                    <ProjectCard project={project ?? undefined} index={index} clone={clone} />
+                  </div>
+                </li>
+              );
+            }),
+          )}
+        </ol>
+      </div>
+
+      <div className="pj-dots" aria-hidden ref={dotsRef}>
+        {cards.map((_, index) => (
+          <span key={index} data-on={index === 0 ? "" : undefined} />
         ))}
       </div>
     </section>

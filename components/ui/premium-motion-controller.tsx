@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { useHydratedReducedMotion } from "@/components/ui/use-hydrated-reduced-motion";
 
@@ -14,7 +14,6 @@ type PremiumElement = {
   maxTilt: number;
   proximityRadius: number;
   transformEnabled: boolean;
-  glowSize: number;
 };
 
 function clamp(value: number, min: number, max: number) {
@@ -27,51 +26,31 @@ function parseNumberish(value: string | undefined, fallback: number) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function ensureLayer(el: HTMLElement, className: string) {
-  let layer = el.querySelector<HTMLElement>(`:scope > .${className}`);
-  if (layer) return layer;
-
-  layer = document.createElement("span");
-  layer.className = `pm-layer ${className}`;
-  layer.dataset.pmGenerated = "true";
-  layer.setAttribute("aria-hidden", "true");
-  el.appendChild(layer);
-  return layer;
-}
-
-function ensureDecorationLayers(el: HTMLElement) {
-  ensureLayer(el, "pm-border-flow");
-  ensureLayer(el, "pm-shimmer-sweep");
-  ensureLayer(el, "pm-cursor-glow");
-
-  const particleLayer = ensureLayer(el, "pm-particles");
-  if (particleLayer.childElementCount > 0) return;
-
-  const vectors = [
-    { dx: -22, dy: -20, delay: 0.02 },
-    { dx: -12, dy: -26, delay: 0.12 },
-    { dx: 0, dy: -30, delay: 0.21 },
-    { dx: 11, dy: -25, delay: 0.31 },
-    { dx: 21, dy: -19, delay: 0.41 },
-    { dx: -5, dy: -33, delay: 0.51 },
-  ];
-
-  vectors.forEach(({ dx, dy, delay }) => {
-    const particle = document.createElement("span");
-    particle.className = "pm-particle";
-    particle.style.setProperty("--pm-particle-x", `${dx}px`);
-    particle.style.setProperty("--pm-particle-y", `${dy}px`);
-    particle.style.setProperty("--pm-particle-delay", `${delay}s`);
-    particleLayer.appendChild(particle);
-  });
-}
+/*
+  The pull and tilt of a button or card towards the pointer. It is for a mouse only: on a touch screen a tap
+  leaves an element "hovered" until the next tap somewhere else, so there the controller does nothing at all
+  (no listeners, no layers, no work) and a plain pressed state in the stylesheet answers the finger instead.
+  It no longer adds glow, shimmer, running-border or spark layers: only the element itself moves.
+*/
+const MOUSE = "(hover: hover) and (pointer: fine)";
+const watchMouse = (changed: () => void) => {
+  const query = window.matchMedia(MOUSE);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+};
+const hasMouse = () => window.matchMedia(MOUSE).matches;
+const noMouse = () => false;
+// a finger or a pen never drives this, even on a laptop whose screen can be touched
+const fromMouse = (event: PointerEvent) => event.pointerType === "mouse";
 
 export function PremiumMotionController() {
   const pathname = usePathname();
   const reduceMotion = useHydratedReducedMotion();
+  // follows the device: a laptop that gains or loses its mouse is picked up without a reload
+  const mouse = useSyncExternalStore(watchMouse, hasMouse, noMouse);
 
   useEffect(() => {
-    if (reduceMotion) {
+    if (reduceMotion || !mouse) {
       return;
     }
 
@@ -84,15 +63,14 @@ export function PremiumMotionController() {
       const variant = (el.dataset.premiumVariant as "button" | "card") ?? "button";
       const defaults =
         variant === "card"
-          ? { magnetic: 0.075, zoom: 0.034, maxTilt: 2.9, proximityRadius: 1.35, glowSize: 290 }
-          : { magnetic: 0.115, zoom: 0.048, maxTilt: 4.8, proximityRadius: 1.78, glowSize: 190 };
+          ? { magnetic: 0.075, zoom: 0.034, maxTilt: 2.9, proximityRadius: 1.35 }
+          : { magnetic: 0.115, zoom: 0.048, maxTilt: 4.8, proximityRadius: 1.78 };
 
       const transformEnabled = el.dataset.premiumTransform !== "off";
       el.classList.add("premium-interactive", variant === "card" ? "premium-card" : "premium-button");
       if (!transformEnabled) {
         el.classList.add("premium-static");
       }
-      ensureDecorationLayers(el);
 
       return {
         el,
@@ -104,7 +82,6 @@ export function PremiumMotionController() {
         maxTilt: parseNumberish(el.dataset.premiumTilt, defaults.maxTilt),
         proximityRadius: parseNumberish(el.dataset.premiumRadius, defaults.proximityRadius),
         transformEnabled,
-        glowSize: parseNumberish(el.dataset.premiumGlow, defaults.glowSize),
       };
     });
 
@@ -145,9 +122,6 @@ export function PremiumMotionController() {
         const rx = -ny * item.maxTilt * transformProximity;
         const ry = nx * item.maxTilt * transformProximity;
 
-        const glowX = clamp(((pointerX - rect.left) / rect.width) * 100, 0, 100);
-        const glowY = clamp(((pointerY - rect.top) / rect.height) * 100, 0, 100);
-
         const pressFactor = item.pressed ? 1 : 0;
         const scale =
           1 + activeProximity * item.zoom + (item.hovered ? 0.008 : 0) - pressFactor * (item.transformEnabled ? 0.022 : 0.012);
@@ -161,7 +135,6 @@ export function PremiumMotionController() {
         const warpY = ny * 0.7 * activeProximity;
 
         item.el.style.setProperty("--pm-prox", activeProximity.toFixed(4));
-        item.el.style.setProperty("--pm-hover", item.hovered ? "1" : "0");
         item.el.style.setProperty("--pm-press", pressFactor.toFixed(2));
         item.el.style.setProperty("--pm-tx", `${tx.toFixed(3)}px`);
         item.el.style.setProperty("--pm-ty", `${ty.toFixed(3)}px`);
@@ -172,9 +145,6 @@ export function PremiumMotionController() {
         item.el.style.setProperty("--pm-shadow-y", `${shadowY.toFixed(3)}px`);
         item.el.style.setProperty("--pm-shadow-blur", `${shadowBlur.toFixed(3)}px`);
         item.el.style.setProperty("--pm-shadow-alpha", shadowAlpha.toFixed(4));
-        item.el.style.setProperty("--pm-x", `${glowX.toFixed(2)}%`);
-        item.el.style.setProperty("--pm-y", `${glowY.toFixed(2)}%`);
-        item.el.style.setProperty("--pm-glow-size", `${item.glowSize.toFixed(1)}px`);
         item.el.style.setProperty("--pm-text-x", `${textX.toFixed(3)}px`);
         item.el.style.setProperty("--pm-text-y", `${textY.toFixed(3)}px`);
         item.el.style.setProperty("--pm-warp-x", `${warpX.toFixed(3)}deg`);
@@ -183,6 +153,7 @@ export function PremiumMotionController() {
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      if (!fromMouse(event)) return;
       pointerX = event.clientX;
       pointerY = event.clientY;
       requestUpdate();
@@ -197,7 +168,8 @@ export function PremiumMotionController() {
     const cleanups: Array<() => void> = [];
 
     for (const item of records) {
-      const onEnter = () => {
+      const onEnter = (event: PointerEvent) => {
+        if (!fromMouse(event)) return;
         item.hovered = true;
         requestUpdate(true);
       };
@@ -206,7 +178,8 @@ export function PremiumMotionController() {
         item.pressed = false;
         requestUpdate(true);
       };
-      const onDown = () => {
+      const onDown = (event: PointerEvent) => {
+        if (!fromMouse(event)) return;
         item.pressed = true;
         requestUpdate(true);
       };
@@ -259,8 +232,15 @@ export function PremiumMotionController() {
       if (rafId) {
         window.cancelAnimationFrame(rafId);
       }
+      // leave nothing behind: no class and no number that could tilt an element once the mouse is gone
+      for (const item of records) {
+        item.el.classList.remove("premium-interactive", "premium-card", "premium-button", "premium-static");
+        for (const name of Array.from(item.el.style)) {
+          if (name.startsWith("--pm-")) item.el.style.removeProperty(name);
+        }
+      }
     };
-  }, [pathname, reduceMotion]);
+  }, [pathname, reduceMotion, mouse]);
 
   return null;
 }
