@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { FaGithub, FaLinkedinIn } from "react-icons/fa";
 import {
-  FiArrowUpRight,
   FiBriefcase,
   FiChevronDown,
   FiFileText,
@@ -39,9 +38,9 @@ const barLinks = [
 ];
 
 const moreLinks = [
-  { href: "/experience", label: "Experience", note: "How I work, and what I have built so far", icon: FiBriefcase },
-  { href: "/chat", label: "AyushGPT", note: "Ask anything about my work and skills", icon: FiMessageSquare },
-  { href: "/contact", label: "Contact", note: "Email, LinkedIn and résumé", icon: FiSend },
+  { href: "/experience", label: "Experience", icon: FiBriefcase },
+  { href: "/chat", label: "AyushGPT", icon: FiMessageSquare },
+  { href: "/contact", label: "Contact", icon: FiSend },
 ];
 
 const find = (label: string) => socialLinks.find((link) => link.label === label)?.href ?? "#";
@@ -64,8 +63,11 @@ export function Navbar() {
   const pathname = usePathname();
   const normalizedPath = pathname === "/account" ? "/about" : pathname;
   const [hoveredLink, setHoveredLink] = useState<string | null>(null);
-  const headerRef = useRef<HTMLElement | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement | null>(null);
+  // the menu remembers the page it was opened on, so going anywhere else shuts it without a second thought
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const moreOpen = openOn === pathname;
+  const closeMore = () => setOpenOn(null);
   const moreActive = moreLinks.some((link) => link.href === normalizedPath);
   // the phone bar is bare at the top of a page and takes a surface once the page moves under it
   const scrolled = useSyncExternalStore(
@@ -76,9 +78,9 @@ export function Navbar() {
 
   useEffect(() => {
     if (!moreOpen) return;
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setMoreOpen(false);
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpenOn(null);
     const onDown = (event: PointerEvent) => {
-      if (headerRef.current && !headerRef.current.contains(event.target as Node)) setMoreOpen(false);
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) setOpenOn(null);
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("pointerdown", onDown);
@@ -158,8 +160,8 @@ export function Navbar() {
         <span className="rail-line" aria-hidden />
       </aside>
 
-      {/* phone: a few small words at the top, nothing else */}
-      <header ref={headerRef} className="mnav md:hidden" data-solid={scrolled || moreOpen}>
+      {/* phone: a few small words at the top; "more" opens a small menu that hangs from its own button */}
+      <header className="mnav md:hidden" data-solid={scrolled || moreOpen}>
         <nav className="mnav-bar" aria-label="Primary">
           {barLinks.map((link) => {
             const isActive = normalizedPath === link.href;
@@ -171,95 +173,81 @@ export function Navbar() {
                 aria-current={isActive ? "page" : undefined}
                 data-active={isActive}
                 className="mnav-link"
-                onClick={() => setMoreOpen(false)}
+                onClick={closeMore}
               >
                 {isActive ? <motion.span layoutId="mnav-pill" transition={spring} className="mnav-pill" /> : null}
                 <span>{link.label}</span>
               </Link>
             );
           })}
-          <button
-            type="button"
-            aria-expanded={moreOpen}
-            aria-controls="mnav-panel"
-            data-active={moreActive || moreOpen}
-            className="mnav-link"
-            onClick={() => setMoreOpen((open) => !open)}
-          >
-            {moreActive ? <motion.span layoutId="mnav-pill" transition={spring} className="mnav-pill" /> : null}
-            <span>more</span>
-            <FiChevronDown className="mnav-chevron" aria-hidden />
-          </button>
-          <MusicToggle className="mnav-music" />
-        </nav>
-
-        <AnimatePresence>
-          {moreOpen ? (
-            <motion.div
-              id="mnav-panel"
-              className="mnav-panel"
-              initial={{ opacity: 0, y: -8, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.985 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          <div ref={moreRef} className="mnav-more">
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              aria-controls="mnav-menu"
+              data-active={moreActive || moreOpen}
+              className="mnav-link"
+              onClick={() => setOpenOn((at) => (at === pathname ? null : pathname))}
             >
-              <ul className="mnav-list">
-                {moreLinks.map((link) => {
-                  const isActive = normalizedPath === link.href;
+              {moreActive ? <motion.span layoutId="mnav-pill" transition={spring} className="mnav-pill" /> : null}
+              <span>more</span>
+              <FiChevronDown className="mnav-chevron" aria-hidden />
+            </button>
 
-                  return (
-                    <li key={link.href}>
+            <AnimatePresence>
+              {moreOpen ? (
+                <motion.div
+                  id="mnav-menu"
+                  role="menu"
+                  aria-label="More pages"
+                  className="mnav-menu"
+                  initial={{ opacity: 0, scale: 0.9, y: -6 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.94, y: -4, transition: { duration: 0.12, ease: "easeIn" } }}
+                  transition={{ duration: 0.2, ease: [0.22, 1.2, 0.36, 1] }}
+                >
+                  {moreLinks.map((link) => {
+                    const isActive = normalizedPath === link.href;
+
+                    return (
                       <Link
+                        key={link.href}
                         href={link.href}
-                        className="mnav-card"
+                        role="menuitem"
+                        className="mnav-item"
                         aria-current={isActive ? "page" : undefined}
                         data-active={isActive}
-                        onClick={() => setMoreOpen(false)}
+                        onClick={closeMore}
                       >
-                        <span className="mnav-card-icon" aria-hidden>
-                          <link.icon />
-                        </span>
-                        <span className="mnav-card-text">
-                          <b>{link.label}</b>
-                          <i>{link.note}</i>
-                        </span>
-                        {isActive ? <em>Here</em> : <FiArrowUpRight className="mnav-card-go" aria-hidden />}
+                        <link.icon aria-hidden />
+                        <span>{link.label}</span>
+                        {isActive ? <i aria-hidden /> : null}
                       </Link>
-                    </li>
-                  );
-                })}
-                <li>
-                  <button
-                    type="button"
-                    className="mnav-card"
-                    onClick={() => {
-                      setMoreOpen(false);
-                      setSceneView(true);
-                    }}
-                  >
-                    <span className="mnav-card-icon" aria-hidden>
+                    );
+                  })}
+                  <div className="mnav-menu-foot">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="mnav-item"
+                      onClick={() => {
+                        closeMore();
+                        setSceneView(true);
+                      }}
+                    >
                       <SceneIcon />
-                    </span>
-                    <span className="mnav-card-text">
-                      <b>Just the view</b>
-                      <i>Hide the page and keep the scenery</i>
-                    </span>
-                  </button>
-                </li>
-              </ul>
-              <div className="mnav-foot">
-                <div className="mnav-links">
-                  {railLinks.map((link) => (
-                    <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" aria-label={link.label}>
-                      <link.icon aria-hidden />
-                    </a>
-                  ))}
-                </div>
-                <ThemeToggle className="mnav-theme" />
-              </div>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
+                      <span>Just the view</span>
+                    </button>
+                    <ThemeToggle className="mnav-theme" />
+                  </div>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+          </div>
+          <span className="mnav-rule" aria-hidden />
+          <MusicToggle className="mnav-music" />
+        </nav>
       </header>
     </>
   );

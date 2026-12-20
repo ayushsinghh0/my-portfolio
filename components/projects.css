@@ -1506,3 +1506,367 @@ html:not(.dark) .pd {
     zoom: 1.4;
   }
 }
+
+/* =====================================================================================================
+   Round 13: arriving, answering a finger, and a smaller phone
+   ===================================================================================================== */
+
+/* dark: the cards let a little more of the drawing behind them through */
+.dark .pj-card {
+  --pj-a: 76%;
+}
+
+/* ---------- arriving: each card rises, a hair small, goes a touch past its place and settles ----------
+   It starts a hair above nothing, like every first-screen thing here, so the cards are in the first paint. */
+@keyframes pj-arrive {
+  from {
+    opacity: 0.01;
+    translate: 0 28px;
+    scale: 0.95;
+  }
+  58% {
+    opacity: 1;
+    translate: 0 -3px;
+    scale: 1.008;
+  }
+}
+
+@keyframes pj-logo-arrive {
+  from {
+    opacity: 0.01;
+    rotate: -10deg;
+    scale: 0.78;
+  }
+  60% {
+    opacity: 1;
+    rotate: 2deg;
+    scale: 1.05;
+  }
+}
+
+.pj-slot.rise {
+  animation: pj-arrive 0.82s cubic-bezier(0.22, 0.9, 0.3, 1) calc(var(--rise-delay, 0s) + 0.04s) backwards;
+}
+
+.pj-logo {
+  animation: pj-logo-arrive 0.7s cubic-bezier(0.22, 0.9, 0.3, 1) calc(var(--rise-delay, 0s) + 0.3s) backwards;
+}
+
+/* ---------- pointer: the logo lifts as it turns, the arrow goes a little further ---------- */
+.pj-logo {
+  transition:
+    rotate 0.45s cubic-bezier(0.2, 0.85, 0.25, 1.35),
+    scale 0.45s cubic-bezier(0.2, 0.85, 0.25, 1.35),
+    translate 0.45s cubic-bezier(0.2, 0.85, 0.25, 1.35);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pj-card:hover .pj-logo {
+    translate: 0 -3px;
+  }
+
+  .pj-card:hover .pj-open svg {
+    translate: 3px -3px;
+  }
+}
+
+/* ---------- touch: pressed, the card sinks; let go, it springs back past its place ---------- */
+@media (hover: none), (pointer: coarse) {
+  .pj-card {
+    transition:
+      scale 0.5s cubic-bezier(0.3, 2.6, 0.5, 1),
+      --pj-a 0.35s ease;
+  }
+
+  .pj-card:active {
+    scale: 0.965;
+    transition-duration: 0.08s;
+    transition-timing-function: ease-out;
+  }
+
+  .pj-card:active .pj-logo {
+    rotate: -6deg;
+    scale: 1.07;
+    translate: 0 -3px;
+    transition-duration: 0.1s;
+  }
+
+  .pj-open svg {
+    transition: translate 0.5s cubic-bezier(0.3, 2.6, 0.5, 1);
+  }
+
+  .pj-card:active .pj-open svg {
+    translate: 4px -4px;
+    transition-duration: 0.1s;
+  }
+
+  .pd-row,
+  .pd-btn,
+  .pd-back {
+    transition: scale 0.45s cubic-bezier(0.3, 2.6, 0.5, 1);
+  }
+
+  .pd-row:active,
+  .pd-btn:active,
+  .pd-back:active {
+    scale: 0.97;
+    transition-duration: 0.08s;
+  }
+}
+
+/* ---------- phone carousel ---------- */
+@media (max-width: 767.98px) {
+  .dark .pj-card {
+    --pj-a: 84%;
+  }
+
+  /* the card in the middle stands a little higher than the two beside it; nothing is blurred, a phone
+     moves these by transform and opacity alone */
+  .pj-rail[data-ready] .pj-slot:not([data-active]) .pj-depth {
+    translate: 0 7px;
+    filter: none;
+  }
+
+  .pj-depth {
+    transition:
+      scale 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      translate 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.4s ease;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (max-width: 767.98px) {
+    .pj-depth,
+    .pj-rail[data-ready] .pj-slot:not([data-active]) .pj-depth {
+      translate: none;
+      animation-name: pj-side-lift;
+    }
+  }
+}
+
+@keyframes pj-side-lift {
+  0%,
+  10% {
+    scale: 0.88;
+    opacity: 0.66;
+    translate: 0 7px;
+  }
+  50% {
+    scale: 1;
+    opacity: 1;
+    translate: 0 -4px;
+  }
+  90%,
+  100% {
+    scale: 0.88;
+    opacity: 0.66;
+    translate: 0 7px;
+  }
+}
+
+/* ---------- phone: smaller cards, further apart ---------- */
+@media (max-width: 480px) {
+  .pj {
+    --pj-w: min(57vw, 15.5rem);
+    --pj-gap: 5.5vw;
+    --pj-h: clamp(19rem, calc(var(--pj-w) * 1.5), 56svh);
+  }
+
+  .pj-kicker {
+    margin-top: 1.5rem;
+    gap: 0.55rem;
+    font-size: 0.6rem;
+  }
+
+  .pj-kicker-hand {
+    font-size: 0.86rem;
+  }
+
+  .pj-kicker-hand::before {
+    width: 1rem;
+    margin-right: 0.55rem;
+  }
+
+  .pj-rail {
+    margin-top: 1rem;
+    padding-block: 1.6rem 2.2rem;
+  }
+
+  .pj-card {
+    --pj-logo: 3.3rem;
+    padding: 0.75rem 0.8rem 0.8rem;
+    border-radius: 1.25rem;
+  }
+
+  .pj-index,
+  .pj-year {
+    font-size: 0.64rem;
+  }
+
+  .pj-gh {
+    width: 2rem;
+    height: 2rem;
+    font-size: 0.88rem;
+  }
+
+  /* finger-sized whatever its looks */
+  .pj-gh::after {
+    content: "";
+    position: absolute;
+    inset: -0.3rem;
+  }
+
+  .pj-logo {
+    margin-top: 0.6rem;
+    border-radius: 0.8rem;
+  }
+
+  .pj-title {
+    margin-top: 0.75rem;
+    font-size: 1.1rem;
+  }
+
+  .pj-copy {
+    margin-top: 0.4rem;
+    margin-bottom: 0.7rem;
+  }
+
+  .pj-pitch {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    -webkit-line-clamp: 3;
+  }
+
+  .pj-tags {
+    margin-top: 0.6rem;
+    max-height: 1.45rem;
+  }
+
+  .pj-tags li {
+    padding: 0.14rem 0.5rem;
+    font-size: 0.66rem;
+  }
+
+  .pj-open {
+    height: 2.5rem;
+    padding: 0 0.85rem 0 0.95rem;
+    font-size: 0.8rem;
+  }
+
+  .pj-dots {
+    margin-top: 0;
+  }
+
+  .pj-dots span {
+    width: 0.3rem;
+    height: 0.3rem;
+  }
+
+  .pj-dots span[data-on] {
+    width: 1rem;
+  }
+
+  /* one project */
+  .pd {
+    margin-top: 1.9rem;
+    padding: 0.95rem 1rem 1.6rem;
+  }
+
+  .pd-back {
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0.22rem 0.8rem 0.22rem 0.22rem;
+    font-size: 0.8rem;
+  }
+
+  .pd-back-arrow {
+    width: 1.9rem;
+    height: 1.9rem;
+    font-size: 0.88rem;
+  }
+
+  .pd-count {
+    font-size: 0.68rem;
+  }
+
+  .pd-hero {
+    margin-top: 1.9rem;
+  }
+
+  .pd-logo {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.75rem;
+  }
+
+  .pd-eyebrow {
+    font-size: 0.64rem;
+  }
+
+  .pd-title {
+    font-size: 1.85rem;
+  }
+
+  .pd-pitch {
+    font-size: 0.9rem;
+    line-height: 1.6;
+  }
+
+  .pd-actions {
+    margin-top: 1.5rem;
+  }
+
+  .pd-btn {
+    height: 2.5rem;
+    padding: 0 1rem;
+    font-size: 0.8125rem;
+  }
+
+  .pd-facts {
+    margin-top: 2.4rem;
+  }
+
+  .pd-fact {
+    padding-block: 0.85rem 0.9rem;
+  }
+
+  .pd-fact dt {
+    font-size: 0.6rem;
+  }
+
+  .pd-fact dd {
+    font-size: 0.84rem;
+  }
+
+  .pd-sec {
+    margin-top: 3.2rem;
+  }
+
+  .pd-h {
+    font-size: 1.08rem;
+  }
+
+  .pd-why {
+    font-size: 0.875rem;
+    line-height: 1.65;
+  }
+
+  .pd-row {
+    padding-block: 0.85rem;
+  }
+
+  .pd-row-t,
+  .pd-row-link {
+    font-size: 0.92rem;
+  }
+
+  .pd-row-sub {
+    font-size: 0.8125rem;
+  }
+
+  .pd-chips li {
+    padding: 0.4rem 0.75rem 0.4rem 0.65rem;
+    font-size: 0.8rem;
+  }
+}

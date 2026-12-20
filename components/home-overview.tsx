@@ -701,6 +701,12 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
             </motion.div>
             <HomeBento contributions={contributions} />
           </div>
+          {/* phone and tablet: open ground under the last card, so the cards can be scrolled away and the
+              scene touched. The words are the stylesheet's (they differ by theme) and say nothing to a reader. */}
+          <div className="home-roam" aria-hidden>
+            <span className="home-roam-line" />
+            <span className="home-roam-words" />
+          </div>
         </div>
       ) : null}
 

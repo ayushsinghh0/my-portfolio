@@ -864,6 +864,129 @@ void main(){
   outColor = vec4(c * a, a);
 }`;
 
+// ---------------------------------------------------------------- butterflies over the flowers
+
+/*
+  A few small ones, warm white, soft yellow and a pale orange. Each is four flat wings (two triangles apiece)
+  hinged on the line of its body, all drawn in one call. Where each one is comes in a handful of numbers a
+  frame; the beat of its wings, the bob of its body and the slow opening and closing while it rests are
+  worked out here from the time and a seed of its own. One that has settled rides the flower it sits on.
+*/
+const FLIES = 8;
+
+const FLY_VS = HEAD3 + WIND3 + /* glsl */ `
+layout(location = 0) in vec4 aVert;    // a wing's corner: out from the body (0, 1), along it (0, 1), side (-1, 1), hind wing (0, 1)
+layout(location = 1) in vec4 aFly;     // the length of a forewing, seed, tint
+uniform vec4 uFlyA[${FLIES}];          // where it is (x, y, z), and how settled (0 in the air .. 1 at rest)
+uniform vec4 uFlyB[${FLIES}];          // its heading, its pitch, how hard it is flying
+uniform vec4 uFlyC[${FLIES}];          // the flower it is on: x, z, height, stiffness
+uniform vec4 uFlyD[${FLIES}];          // that flower's turn, the ground under it, how far above it the butterfly sits
+out vec2 vUv;
+out vec3 vN;
+out vec4 vK;
+out float vDist;
+out float vFade;
+void main(){
+  vec4 A = uFlyA[gl_InstanceID];
+  vec4 B = uFlyB[gl_InstanceID];
+  vec4 C = uFlyC[gl_InstanceID];
+  vec4 D = uFlyD[gl_InstanceID];
+  float L = aFly.x;
+  float seed = aFly.y;
+  float hind = aVert.w;
+  float s = A.w * A.w * (3.0 - 2.0 * A.w);
+  vec3 c = A.xyz;
+  if (s > 0.0) {
+    // at rest it is wherever the wind, or the pointer, has carried its flower
+    vec2 b = vec2(cos(D.x), sin(D.x)) * 0.1 + breeze(C.xy, C.w) + pushed(C.xy) * C.w;
+    float h = C.z;
+    c = mix(c, vec3(C.x + b.x * h, D.y + h * (1.0 - 0.3 * dot(b, b)) + D.z, C.y + b.y * h), s);
+  }
+  // the beat: never quite regular, with short glides on half-open wings; the hind wings follow a little late
+  float ph = uTime * (20.0 + 6.0 * fract(seed * 7.3)) + seed * 40.0 + 2.2 * sin(uTime * 1.3 + seed * 17.0) + 1.4 * sin(uTime * 0.47 + seed * 5.0);
+  float glide = smoothstep(0.72, 0.92, 0.5 + 0.5 * sin(uTime * 0.8 + seed * 31.0 + 2.0 * sin(uTime * 0.33 + seed * 3.0)));
+  float lag = hind * 0.5;
+  float th = mix(0.3 + 1.02 * sin(ph - lag), 0.5 + 0.06 * sin(uTime * 2.6 + seed * 11.0), glide);
+  th = mix(0.55, th, B.z);
+  // at rest the wings open and close slowly
+  float rest = 0.78 + 0.56 * sin(uTime * (0.75 + 0.5 * fract(seed * 3.7)) + seed * 50.0 - lag * 0.5);
+  th = mix(th, rest, s);
+  c.y += L * 0.32 * sin(ph - 1.3) * (1.0 - glide) * B.z * (1.0 - s);
+
+  float cy = cos(B.x);
+  float sy = sin(B.x);
+  float cp = cos(B.y);
+  float sp = sin(B.y);
+  vec3 f = vec3(cy * cp, sp, sy * cp);
+  vec3 r0 = vec3(-sy, 0.0, cy);
+  vec3 u0 = cross(r0, f);
+  vec3 o = r0 * (aVert.z * cos(th)) + u0 * sin(th);
+  float dist = length(uCam - c);
+  // softer with distance, and never drawn finer than the screen can show
+  float px = dist * 0.728 / uRes.y;
+  float soft = clamp(0.02 + 0.5 * px / L, 0.0, 0.4);
+  float mg = soft + 0.07;
+  vec2 lo = hind < 0.5 ? vec2(0.0, -0.3) : vec2(0.0, -0.75);
+  vec2 hi = hind < 0.5 ? vec2(1.0, 0.84) : vec2(0.8, 0.1);
+  vec2 uv = mix(lo - mg, hi + mg, aVert.xy);
+  vec3 p = c + f * (uv.y * L) + o * (uv.x * L);
+  vUv = uv;
+  vN = cross(f, o) * -aVert.z;
+  vK = vec4(hind, aFly.z, seed, soft);
+  vDist = dist;
+  vFade = clamp(L / px / 2.5, 0.0, 1.0);
+  gl_Position = uVP * vec4(p, 1.0);
+}`;
+
+const FLY_FS = HEAD3 + FRAG3 + /* glsl */ `
+in vec2 vUv;
+in vec3 vN;
+in vec4 vK;
+in float vDist;
+in float vFade;
+out vec4 outColor;
+float softMin(float a, float b, float k){
+  float h = max(k - abs(a - b), 0.0) / k;
+  return min(a, b) - h * h * k * 0.25;
+}
+void main(){
+  float hind = vK.x;
+  float tint = vK.y;
+  float sf = vK.w;
+  // a wing's outline: a fan about its root, between a leading edge and a trailing one. The forewing's leading
+  // edge is straight and its longest reach, so the tip is a soft point; the hind wing is a broad round lobe
+  vec2 dq = vUv - (hind < 0.5 ? vec2(0.0, 0.1) : vec2(0.0, -0.04));
+  float rho = length(dq);
+  float phi = atan(dq.x, dq.y);
+  vec2 fan = hind < 0.5 ? vec2(0.8, 2.02) : vec2(1.5, 3.05);
+  float t = clamp((phi - fan.x) / (fan.y - fan.x), 0.0, 1.0);
+  float reach = hind < 0.5 ? 0.98 * (mix(1.0, 0.56, t) + 0.07 * sin(3.1416 * t)) : 0.7 * (1.0 - 0.22 * (2.0 * t - 1.0) * (2.0 * t - 1.0)) * (1.0 + 0.025 * sin(t * 25.0));
+  float corner = hind < 0.5 ? 0.13 : 0.3;
+  float e = softMin(softMin(reach - rho, sin(clamp(phi - fan.x, -1.5, 1.5)) * rho, corner), sin(clamp(fan.y - phi, -1.5, 1.5)) * rho, corner);
+  float fw = fwidth(e) + 1e-4;
+  float wing = smoothstep(-0.5 * sf, 0.5 * sf + fw, e);
+  // warm white, a soft yellow, now and then a pale orange; fine veins, a brown dusting at the rim and the
+  // forewing's tip
+  vec3 c = mix(vec3(0.985, 0.965, 0.9), vec3(0.985, 0.9, 0.56), smoothstep(0.42, 0.6, tint));
+  c = mix(c, vec3(0.97, 0.74, 0.47), smoothstep(0.8, 0.88, tint));
+  float vein = pow(abs(sin(t * 3.1416 * (hind < 0.5 ? 7.0 : 6.0))), 10.0) * smoothstep(0.1, 0.4, rho) / (1.0 + 6.0 * sf);
+  float rim = smoothstep(0.1, 0.0, e) * 0.7 + (1.0 - hind) * 0.6 * smoothstep(0.7, 0.96, rho);
+  c = mix(c, vec3(0.5, 0.37, 0.25), clamp(vein * 0.26 + rim * 0.36, 0.0, 0.55));
+  c *= 0.9 + 0.1 * smoothstep(0.0, 0.5, rho);
+  vec2 bq = vec2(vUv.x / 0.06, (vUv.y + 0.05) / 0.46);
+  float body = smoothstep(1.0, 0.55 - sf, length(bq));
+  c = mix(c, vec3(0.2, 0.16, 0.13), body);
+  float alpha = max(wing * mix(0.88, 0.97, max(vein, rim)), body * 0.95) * vFade;
+  if (alpha < 0.01) discard;
+  // full sun on one face, the same sun glowing through from the other
+  vec3 n = normalize(vN);
+  float sun = dot(n, uSun);
+  vec3 col = c * (uSky * 0.5 + uSunCol * (0.36 + max(sun, 0.0) * 0.52 + max(-sun, 0.0) * 0.42 * (1.0 - body)));
+  col = mix(col, col * vec3(0.8, 0.86, 1.1), uDusk * 0.45);
+  col = finish3(air(col, vDist));
+  outColor = vec4(col * alpha, alpha);
+}`;
+
 // ---------------------------------------------------------------- noon, golden afternoon, rose dusk
 
 const GRADES: Grade[] = [
@@ -1092,6 +1215,8 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
   yield;
   const petalP = start("petals", PETAL_VS, PETAL_FS);
   yield;
+  const flyP = start("butterflies", FLY_VS, FLY_FS);
+  yield;
 
   // smooth noise for the wind and the ground's patches
   const noiseData = yield* smoothNoise(256);
@@ -1309,6 +1434,9 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
   blooms.count = 0;
   let built = [0, 0];
   const fieldInfo = { blades: 0, blooms: 0 };
+  // flowers a butterfly may settle on: x, d, height, stiffness, turn, the ground there
+  let perches: number[][] = [];
+  let hatch = () => {};
   const buildField = function* (s0: number, s1: number): Generator<unknown, void, unknown> {
     const fr = rng(4409);
     const inView = (x: number, d: number) => {
@@ -1381,6 +1509,16 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     blooms.count = m;
     if (dev) fieldInfo.blooms = m;
     built = [s0, s1];
+    // a few dozen of the nearer flowers, well inside the view, for the butterflies
+    const seats: number[][] = [];
+    for (let i = 0; i < m; i++) {
+      const o = i * 8;
+      const sx = sceneX(fd[o], -fd[o + 1]);
+      if (-fd[o + 1] > 2.3 && -fd[o + 1] < 8.5 && sx > s0 + 0.06 && sx < s1 - 0.06) seats.push([fd[o], -fd[o + 1], fd[o + 2], fd[o + 5], fd[o + 4], fd[o + 7]]);
+    }
+    const stride = Math.max(1, Math.ceil(seats.length / 48));
+    perches = seats.filter((_, i) => i % stride === 0);
+    hatch();
   };
   // the field for the view as the engine will first draw it (its view from the same aspect)
   {
@@ -1415,6 +1553,190 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
       a: rand() * 6.28, va: (rand() - 0.5) * 9, f: rand() * 6.28, vf: 3 + rand() * 5,
       size: 0.036 + rand() * 0.026, tint: rand() * 0.6, life: 1, burst: true, wait: 0,
     });
+  };
+
+  // ---- the butterflies: a few wandering over the flowers (two to four on a touch screen), each drifting
+  // from flower to flower by a line that is never straight, settling a few seconds, and lifted gently into
+  // the air when a stroke of the pointer passes near
+  type Fly = {
+    x: number; y: number; d: number; vx: number; vy: number; vd: number; yaw: number; pit: number; go: number; settle: number;
+    /** 0 in the air, 1 coming in to land, 2 at rest */
+    mode: number; t: number; age: number; wx: number; wy: number; wd: number; perch: number; held: number; seed: number; speed: number; rise: number;
+  };
+  // (a touch screen's best is 0.6 of the full geometry, a slow desktop's 0.5: the desktop still gets five)
+  const nFly = dens >= 0.95 ? 7 : dens >= 0.7 ? 6 : dens > 0.55 ? 4 : dens >= 0.45 ? 5 : dens >= 0.4 ? 3 : 2;
+  let flyOk = true;
+  const flies: Fly[] = Array.from({ length: nFly }, () => ({
+    x: 0, y: 0, d: 4, vx: 0, vy: 0, vd: 0, yaw: 0, pit: 0.2, go: 1, settle: 0, mode: 0, t: 0, age: 0, wx: 0, wy: 0, wd: 4, perch: -1, held: 0, seed: rand(), speed: 0.17 + 0.09 * rand(), rise: 0,
+  }));
+  const flyA = new Float32Array(FLIES * 4);
+  const flyB = new Float32Array(FLIES * 4);
+  const flyC = new Float32Array(FLIES * 4);
+  const flyD = new Float32Array(FLIES * 4);
+  const flyMesh = (() => {
+    const v: number[] = [];
+    for (const hind of [1, 0]) for (const side of [-1, 1]) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) v.push(a, b, side, hind);
+    const each = new Float32Array(FLIES * 4);
+    flies.forEach((b, i) => each.set([0.04 + 0.016 * rand(), b.seed, rand(), 0], i * 4));
+    const vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, each, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(1, 1);
+    gl.bindVertexArray(null);
+    return vao;
+  })();
+  const SEAT = 0.028; // how far above a flower's middle a butterfly sits
+  const seatY = (s: number[]) => s[5] + s[2] * 0.997 + SEAT;
+  // where to next: a flower to land on, or somewhere in the air above one
+  const choose = (b: Fly) => {
+    b.age = 0;
+    b.mode = 0;
+    b.perch = -1;
+    if (!perches.length) return;
+    const i = Math.floor(rand() * perches.length);
+    const s = perches[i];
+    // not too far off in one go, when there is a choice
+    if (Math.hypot(s[0] - b.x, s[1] - b.d) > 3.2 && rand() < 0.75) {
+      const j = Math.floor(rand() * perches.length);
+      if (Math.hypot(perches[j][0] - b.x, perches[j][1] - b.d) < Math.hypot(s[0] - b.x, s[1] - b.d)) return go(b, j);
+    }
+    go(b, i);
+  };
+  const go = (b: Fly, i: number) => {
+    const s = perches[i];
+    if (rand() < 0.5 && !flies.some((o) => o !== b && o.perch === i)) {
+      b.perch = i;
+      b.mode = 1;
+      b.wx = s[0] + 0.1 * s[2] * Math.cos(s[4]);
+      b.wd = s[1] - 0.1 * s[2] * Math.sin(s[4]);
+      b.wy = seatY(s);
+    } else {
+      b.wx = s[0] + (rand() - 0.5) * 0.9;
+      b.wd = Math.max(2, s[1] + (rand() - 0.5) * 0.9);
+      b.wy = ground(b.wx, b.wd) + 0.3 + 0.42 * rand();
+    }
+  };
+  hatch = () => {
+    if (!perches.length) return;
+    flies.forEach((b, i) => {
+      const s = perches[Math.floor(rand() * perches.length)];
+      b.x = s[0] + (rand() - 0.5) * 0.6;
+      b.d = Math.max(2, s[1] + (rand() - 0.5) * 0.6);
+      b.y = ground(b.x, b.d) + 0.2 + 0.3 * rand();
+      b.vx = 0;
+      b.vy = 0;
+      b.vd = 0;
+      b.settle = 0;
+      b.go = 1;
+      b.rise = 0;
+      choose(b);
+      // the first is found already at rest on a flower
+      if (i === 0) {
+        const k = perches.indexOf(s);
+        b.perch = k;
+        b.held = k;
+        b.x = s[0];
+        b.d = s[1];
+        b.y = seatY(s);
+        b.mode = 2;
+        b.settle = 1;
+        b.go = 0;
+        b.t = 5 + 4 * rand();
+      }
+    });
+  };
+  hatch();
+  const stepFlies = (ctx: FrameContext) => {
+    const dt = ctx.dt;
+    const t = ctx.time;
+    const p = ctx.pointer;
+    for (let i = 0; i < flies.length; i++) {
+      const b = flies[i];
+      // a stroke of the pointer passing close on the screen lifts it
+      let stirred = false;
+      if (p.here && p.push > 0.05) {
+        const sx = sceneX(b.x - cam.x, b.d);
+        const sy = sceneY(b.y - cam.y + CAM_Y, b.d);
+        stirred = Math.hypot(sx - p.x, sy - p.y) < 0.085;
+      }
+      if (stirred && b.rise < 0.5) {
+        b.rise = 1;
+        b.mode = 0;
+        b.perch = -1;
+        b.age = 0;
+        b.wx = b.x + (rand() - 0.5) * 0.5;
+        b.wd = Math.max(2, b.d + (rand() - 0.5) * 0.4);
+        b.wy = Math.min(ground(b.wx, b.wd) + 1.1, Math.max(b.y, ground(b.wx, b.wd) + 0.15) + 0.4 + 0.25 * rand());
+      }
+      b.rise = Math.max(0, b.rise - dt * 0.5);
+      let yawT = b.yaw;
+      let pitT = 0.25;
+      if (b.mode === 2) {
+        const at = perches[b.perch];
+        b.t -= dt;
+        b.settle = Math.min(1, b.settle + dt * 1.3);
+        b.go = Math.max(0, b.go - dt * 2);
+        b.vx = 0;
+        b.vy = 0;
+        b.vd = 0;
+        yawT = b.seed * 12.566;
+        if (b.t <= 0 || !at) {
+          choose(b);
+          b.vy = 0.05;
+        }
+      } else {
+        b.age += dt;
+        b.settle = Math.max(0, b.settle - dt * 1.1);
+        b.go = Math.min(1, b.go + dt * 2.5);
+        const dx = b.wx - b.x;
+        const dy = b.wy - b.y;
+        const dd = b.wd - b.d;
+        const dist = Math.hypot(dx, dy, dd) + 1e-5;
+        if (b.mode === 1 && dist < 0.02 && b.settle <= 0) {
+          // (the flower it rides is only changed once it has quite left the last one)
+          b.held = b.perch;
+          b.mode = 2;
+          b.t = 3.5 + 4.5 * rand();
+        } else if ((b.mode === 0 && dist < 0.12) || b.age > 20) choose(b);
+        // toward where it is going, by a wandering line that straightens as it arrives, slowing to land
+        const sp = b.speed * (b.mode === 1 ? Math.min(1, Math.max(0.25, dist / 0.35)) : 1) * (1 + 0.7 * b.rise);
+        const wob = Math.min(1, dist / 0.5) * (0.8 * Math.sin(t * 0.83 + b.seed * 10) + 0.5 * Math.sin(t * 1.9 + b.seed * 23));
+        const cw = Math.cos(wob);
+        const sw = Math.sin(wob);
+        const wantX = ((dx * cw - dd * sw) / dist) * sp;
+        const wantD = ((dx * sw + dd * cw) / dist) * sp;
+        const wantY = (dy / dist) * sp + Math.min(1, dist / 0.5) * 0.05 * Math.sin(t * 1.3 + b.seed * 31);
+        const k = 1 - Math.exp(-dt * 1.8);
+        b.vx += (wantX - b.vx) * k;
+        b.vy += (wantY - b.vy) * k;
+        b.vd += (wantD - b.vd) * k;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.d += b.vd * dt;
+        if (b.mode === 0) b.y = Math.max(b.y, ground(b.x, b.d) + 0.14);
+        if (Math.abs(b.vx) + Math.abs(b.vd) > 0.01) yawT = Math.atan2(-b.vd, b.vx);
+        pitT = 0.22 + Math.min(0.35, Math.max(-0.25, b.vy * 1.6));
+      }
+      let turn = yawT - b.yaw;
+      turn -= Math.round(turn / 6.2832) * 6.2832;
+      b.yaw += turn * (1 - Math.exp(-dt * 2.6));
+      b.pit += (pitT - b.pit) * (1 - Math.exp(-dt * 3));
+      const o = i * 4;
+      flyA.set([b.x, b.y, -b.d, b.settle], o);
+      flyB.set([b.yaw, b.pit, b.go, 0], o);
+      const at = perches[b.held];
+      if (at) {
+        flyC.set([at[0], -at[1], at[2], at[3]], o);
+        flyD.set([at[4], at[5], SEAT, 0], o);
+      }
+    }
   };
 
   // ---- the pointer: its strokes over the grass, and its touch on the tree
@@ -1730,6 +2052,20 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, blooms.count);
     }
 
+    if (flyOk && perches.length) {
+      stepFlies(ctx);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      shared(flyP, ctx);
+      gl.uniform4fv(flyP.u("uFlyA"), flyA);
+      gl.uniform4fv(flyP.u("uFlyB"), flyB);
+      gl.uniform4fv(flyP.u("uFlyC"), flyC);
+      gl.uniform4fv(flyP.u("uFlyD"), flyD);
+      gl.bindVertexArray(flyMesh);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 24, flies.length);
+    }
+
     if (n > 0) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1753,11 +2089,16 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     yield* l.wait();
     if (!l.ok()) {
       console.warn(`[hill ${name}]`, l.log());
+      // the hill stands without its butterflies
+      if (name === "butterflies") {
+        flyOk = false;
+        continue;
+      }
       return null;
     }
   }
   if (dev) {
-    (globalThis as unknown as Record<string, unknown>).__hill = () => ({ state: "ready", density: dens, ...fieldInfo, leaves: leaves.count, wood: wood.count, petals: petals.length });
+    (globalThis as unknown as Record<string, unknown>).__hill = () => ({ state: "ready", density: dens, ...fieldInfo, leaves: leaves.count, wood: wood.count, petals: petals.length, flies: flyOk ? flies.length : 0, perches: perches.length });
   }
   return { frame, draw, press };
 }
