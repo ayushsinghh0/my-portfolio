@@ -6,7 +6,8 @@ import { mountStage, type StageSource } from "@/lib/stage-host";
 /*
   The canvas a light-mode scene is drawn on. The scene itself (its shaders, its grass and leaves) is not part
   of the page's code at all: it lives in a worker of its own, started once the page has loaded, so the page
-  never waits for it. The wrapper carries the scene's colour wash, which shows until the picture fades in.
+  never waits for it. Until it is ready the wrapper shows a still of the same scene (a tiny soft picture of a
+  few kilobytes, from public/posters), and if that takes a while, a small handwritten note says it is coming.
 */
 
 export type StageKind = "valley" | "hill" | "road" | "peak" | "snow";
@@ -49,6 +50,12 @@ export function Stage({ kind }: { kind: StageKind }) {
     <div className="stage pointer-events-none fixed inset-0 z-0" aria-hidden="true" data-stage={kind}>
       <canvas key={useWorker ? "worker" : "page"} ref={canvasRef} className="stage-canvas" />
       <div className="stage-veil" />
+      <span className="stage-wait">
+        painting the scene
+        <i />
+        <i />
+        <i />
+      </span>
     </div>
   );
 }

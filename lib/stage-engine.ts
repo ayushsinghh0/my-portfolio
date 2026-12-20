@@ -276,7 +276,9 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   viewport.height = env.winH;
   const dev = process.env.NODE_ENV !== "production";
   const hooks = globalThis as unknown as { __stageTime?: number; __stageScroll?: number; __stage?: unknown };
-  const parallax = config.parallax ?? 0.35;
+  // the picture leans after a mouse; never after a finger, which would drag the whole scene about while the
+  // reader only meant to swipe a row of cards or scroll
+  const parallax = env.coarse ? 0 : (config.parallax ?? 0.35);
   let disposed = false;
   let raf = 0;
   let built = false;
@@ -509,9 +511,18 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       judged++;
       if (pace > Math.max(quickest * 1.6, 21)) slow++;
       if (judged >= 45) {
+        // A soft, smeared picture is what makes a scene look fake, and an ambient scene drawn a little less
+        // often is hard to notice. So it softens a step, then draws less often, then softens once more, and
+        // never below a floor: a phone keeps two thirds of its sharpness however hard it is pressed.
         if (slow > 24) {
-          if (quality > 0.42) {
-            quality = Math.max(0.4, quality * 0.8);
+          const floor = env.coarse ? 0.66 : 0.5;
+          const slower = env.coarse ? 24 : 30;
+          if (quality > 0.8) {
+            quality = Math.max(0.8, quality * 0.85);
+            resize();
+          } else if (fps > slower) fps = slower;
+          else if (quality > floor + 0.01) {
+            quality = Math.max(floor, quality * 0.88);
             resize();
           } else if (fps > 20) fps = 20;
         }

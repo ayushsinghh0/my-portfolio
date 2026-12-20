@@ -8,6 +8,7 @@ import { FaGithub, FaLinkedinIn } from "react-icons/fa";
 import {
   FiBriefcase,
   FiChevronDown,
+  FiChevronRight,
   FiFileText,
   FiFolder,
   FiHome,
@@ -17,9 +18,9 @@ import {
 } from "react-icons/fi";
 import { SiLeetcode } from "react-icons/si";
 import { profile, socialLinks } from "@/data/portfolio";
-import { ThemeToggle } from "./theme-toggle";
-import { MusicToggle } from "./ambient-music";
+import { LightToggle } from "./theme-toggle";
 import { SceneIcon, setSceneView } from "./scene-view";
+import { BrandMark } from "./brand-mark";
 
 const sideLinks = [
   { href: "/projects", label: "Projects", icon: FiFolder },
@@ -38,9 +39,9 @@ const barLinks = [
 ];
 
 const moreLinks = [
-  { href: "/experience", label: "Experience", icon: FiBriefcase },
-  { href: "/chat", label: "AyushGPT", icon: FiMessageSquare },
-  { href: "/contact", label: "Contact", icon: FiSend },
+  { href: "/experience", label: "Experience", hint: "how I work", icon: FiBriefcase, tint: "exp" },
+  { href: "/chat", label: "AyushGPT", hint: "ask me anything", icon: FiMessageSquare, tint: "gpt" },
+  { href: "/contact", label: "Contact", hint: "say hello", icon: FiSend, tint: "mail" },
 ];
 
 const find = (label: string) => socialLinks.find((link) => link.label === label)?.href ?? "#";
@@ -97,12 +98,7 @@ export function Navbar() {
       <aside className="side-dock fixed left-4 top-1/2 z-40 hidden -translate-y-1/2 md:block">
         <nav className="dock" aria-label="Pages" onMouseLeave={() => setHoveredLink(null)}>
           <Link href="/" className="dock-mark" aria-label="Ayush Raj, home">
-            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M4.2 23 10.4 8.6 16.6 23" />
-              <path d="M6.9 17.6h7" />
-              <path d="M20 23V9h3.4a4 4 0 0 1 0 8H20" />
-              <path d="m23.6 17 4 6" />
-            </svg>
+            <BrandMark />
           </Link>
           <span className="dock-rule" aria-hidden />
           <ul className="dock-list">
@@ -160,8 +156,24 @@ export function Navbar() {
         <span className="rail-line" aria-hidden />
       </aside>
 
-      {/* phone: a few small words at the top; "more" opens a small menu that hangs from its own button */}
+      {/* phone: a few small words at the top, then the light switch; "more" opens a small menu that hangs from
+          its own button. The sound switch lives in the bottom right corner (components/ambient-music.tsx). */}
       <header className="mnav md:hidden" data-solid={scrolled || moreOpen}>
+        {/* while the menu is open the page dims a little behind it, and a tap anywhere on it closes the menu */}
+        <AnimatePresence>
+          {moreOpen ? (
+            <motion.div
+              key="scrim"
+              className="mnav-scrim"
+              aria-hidden
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.15 } }}
+              transition={{ duration: 0.22 }}
+              onClick={closeMore}
+            />
+          ) : null}
+        </AnimatePresence>
         <nav className="mnav-bar" aria-label="Primary">
           {barLinks.map((link) => {
             const isActive = normalizedPath === link.href;
@@ -220,9 +232,14 @@ export function Navbar() {
                         data-active={isActive}
                         onClick={closeMore}
                       >
-                        <link.icon aria-hidden />
-                        <span>{link.label}</span>
-                        {isActive ? <i aria-hidden /> : null}
+                        <span className="mnav-ico" data-tint={link.tint} aria-hidden>
+                          <link.icon />
+                        </span>
+                        <span className="mnav-item-text">
+                          <b>{link.label}</b>
+                          <small>{isActive ? "you are here" : link.hint}</small>
+                        </span>
+                        {isActive ? <i aria-hidden /> : <FiChevronRight className="mnav-go" aria-hidden />}
                       </Link>
                     );
                   })}
@@ -230,7 +247,7 @@ export function Navbar() {
                     <button
                       type="button"
                       role="menuitem"
-                      className="mnav-item"
+                      className="mnav-view"
                       onClick={() => {
                         closeMore();
                         setSceneView(true);
@@ -239,14 +256,20 @@ export function Navbar() {
                       <SceneIcon />
                       <span>Just the view</span>
                     </button>
-                    <ThemeToggle className="mnav-theme" />
+                    <span className="mnav-socials">
+                      {railLinks.slice(0, 3).map((link) => (
+                        <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" role="menuitem" aria-label={link.label} className="mnav-social">
+                          <link.icon aria-hidden />
+                        </a>
+                      ))}
+                    </span>
                   </div>
                 </motion.div>
               ) : null}
             </AnimatePresence>
           </div>
           <span className="mnav-rule" aria-hidden />
-          <MusicToggle className="mnav-music" />
+          <LightToggle />
         </nav>
       </header>
     </>

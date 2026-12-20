@@ -61,10 +61,14 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
   const shown = () => {
     if (disposed) return;
     canvas.style.opacity = "1";
+    // the still picture under it (and the "painting" note) can go once the live one has faded in
+    canvas.parentElement?.setAttribute("data-ready", "");
     window.dispatchEvent(new Event("stage-ready"));
   };
+  // a machine that cannot draw the scene keeps its still picture for good, without the "painting" note
   const hide = () => {
     canvas.style.display = "none";
+    canvas.parentElement?.setAttribute("data-failed", "");
   };
 
   const start = () => {
@@ -114,18 +118,22 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     const queue = () => {
       if (!tick) tick = requestAnimationFrame(flush);
     };
+    // a finger on a row that scrolls sideways (the project cards) is working that row, not touching the scene
+    const onRow = (t: EventTarget | null) => t instanceof Element && !!t.closest(".pj-rail, [data-own-touch]");
     const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" && onRow(e.target)) return;
       moveTo = { x: e.clientX, y: e.clientY };
       queue();
     };
     const onTouch = (e: TouchEvent) => {
-      if (!e.touches[0]) return;
+      if (!e.touches[0] || onRow(e.target)) return;
       moveTo = { x: e.touches[0].clientX, y: e.touches[0].clientY };
       queue();
     };
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null;
       if (t && t.closest("a, button, input, textarea, select, label, [role=button], [contenteditable]")) return;
+      if (e.pointerType !== "mouse" && onRow(t)) return;
       send({ type: "down", x: e.clientX, y: e.clientY });
     };
     const onLeave = () => send({ type: "leave" });

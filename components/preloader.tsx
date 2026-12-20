@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { BrandMark } from "@/components/brand-mark";
 
 /*
   The loading counter, shown once a visit. A script in the page head marks <html data-preload> before
@@ -89,12 +90,7 @@ export function Preloader() {
   return (
     <div ref={rootRef} className="preloader" aria-hidden="true">
       <div className="preloader-top">
-        <svg className="preloader-mark" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M4.2 23 10.4 8.6 16.6 23" />
-          <path d="M6.9 17.6h7" />
-          <path d="M20 23V9h3.4a4 4 0 0 1 0 8H20" />
-          <path d="m23.6 17 4 6" />
-        </svg>
+        <BrandMark className="preloader-mark" />
         <span className="preloader-note">Portfolio · 2026</span>
       </div>
       <div className="preloader-foot">

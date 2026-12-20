@@ -35,7 +35,7 @@ export function PageTitle({ subtitle = "Backend Engineer" }: PageTitleProps) {
         </CinematicRevealText>
       </motion.h1>
       <motion.p
-        className="rise mt-1.5 text-[0.95rem] font-semibold tracking-[0.02em] text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] sm:text-[1.05rem]"
+        className="page-sub rise mt-1.5"
         style={{ y: reduceMotion ? 0 : subtitleDepth, "--rise": "12px", "--rise-delay": "0.14s" } as MotionStyle}
       >
         <CinematicRevealText

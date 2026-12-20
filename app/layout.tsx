@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, Fraunces, JetBrains_Mono, Kalam, Instrument_Serif, Sacramento, Unbounded } from "next/font/google";
+import { DM_Sans, JetBrains_Mono, Kalam, Instrument_Serif, Sacramento } from "next/font/google";
 import { HangingThemeToggle } from "@/components/hanging-theme-toggle";
 import { AmbientMusic } from "@/components/ambient-music";
+import { FaviconSync } from "@/components/brand-mark";
 import { Preloader } from "@/components/preloader";
 import { SceneView } from "@/components/scene-view";
 import { ThemeProvider } from "@/components/providers/theme-provider";
@@ -48,31 +49,32 @@ const jetBrainsMono = JetBrains_Mono({
   preload: false,
 });
 
-const fraunces = Fraunces({
-  variable: "--font-fraunces",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
-
-const unbounded = Unbounded({
-  variable: "--font-unbounded",
-  subsets: ["latin"],
-  display: "swap",
-  // not needed for the first paint, so it is fetched when used rather than preloaded
-  preload: false,
-});
-
 const themeInitScript = `
 (() => {
   const storageKey = "theme";
   const root = document.documentElement;
   const classList = root.classList;
 
+  // the tab's pick icon in the page's theme from the first moment (components/brand-mark.tsx keeps it in step)
+  const setIcon = (theme) => {
+    try {
+      let icon = document.getElementById("theme-icon");
+      if (!icon) {
+        icon = document.createElement("link");
+        icon.id = "theme-icon";
+        icon.rel = "icon";
+        icon.type = "image/svg+xml";
+        document.head.appendChild(icon);
+      }
+      icon.href = "/brand/mark-" + theme + ".svg";
+    } catch {}
+  };
+
   const applyTheme = (theme) => {
     classList.remove("light", "dark");
     classList.add(theme);
     root.style.colorScheme = theme;
+    setIcon(theme);
   };
 
   try {
@@ -152,6 +154,12 @@ export const metadata: Metadata = {
   title: "Ayush Raj | Backend Engineer & Full Stack Developer",
   description:
     "Portfolio of Ayush Raj, Backend Engineer and Full Stack Developer focused on distributed systems and scalable architectures.",
+  // the pick: the .ico for anything that wants one; the sharp drawing, in the page's theme, is added by the
+  // theme script in the head and kept in step by components/brand-mark.tsx
+  icons: {
+    icon: [{ url: "/favicon.ico", sizes: "48x48" }],
+    apple: "/brand/apple-touch-icon.png",
+  },
 };
 
 // Both themes are the site's own, so a phone's "force dark" has nothing to repaint. The page may draw under
@@ -161,6 +169,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   colorScheme: "dark light",
+  // on Android the keyboard shrinks the page instead of covering it, so the chat field stays above it
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({
@@ -177,7 +187,7 @@ export default function RootLayout({
       </head>
       <body
         suppressHydrationWarning
-        className={`${dmSans.variable} ${kalam.variable} ${signature.variable} ${script.variable} ${jetBrainsMono.variable} ${fraunces.variable} ${unbounded.variable} bg-background font-sans text-foreground antialiased`}
+        className={`${dmSans.variable} ${kalam.variable} ${signature.variable} ${script.variable} ${jetBrainsMono.variable} bg-background font-sans text-foreground antialiased`}
       >
         <ThemeProvider
           attribute="class"
@@ -187,6 +197,7 @@ export default function RootLayout({
           disableTransitionOnChange
           storageKey="theme"
         >
+          <FaviconSync />
           <Preloader />
           <HangingThemeToggle />
           <AmbientMusic />

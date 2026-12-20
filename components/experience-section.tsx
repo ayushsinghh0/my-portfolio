@@ -1,144 +1,83 @@
 "use client";
 
 import { useRef } from "react";
-import { motion, useScroll, useSpring, useTransform, type MotionStyle } from "framer-motion";
-import {
-  FiActivity,
-  FiCpu,
-  FiGitBranch,
-  FiLayers,
-  FiTarget,
-  FiZap,
-} from "react-icons/fi";
-import { CinematicRevealText } from "@/components/ui/cinematic-text";
-import { useHydratedReducedMotion } from "@/components/ui/use-hydrated-reduced-motion";
+import { FiActivity, FiCpu, FiGitBranch, FiLayers } from "react-icons/fi";
+import { Heading } from "@/components/ui/jt-type";
+import { useReveal } from "@/components/ui/use-reveal";
 
-const creativityBlocks = [
+/*
+  Experience, set like the About words: a heading with one handwritten word, a short light lead, a quiet
+  status pill, then the ways I work as rows on hairlines (a small icon tile, a name, a line about it). With a
+  mouse, the row pointed at lifts onto a soft card and the others dim. In the light theme the whole sheet sits
+  on a pale plate so it reads over the hill.
+*/
+
+const ways = [
   {
     icon: FiCpu,
-    title: "Systems-First Thinking",
-    detail:
-      "Designed event-driven microservice flows with Kafka, secure auth boundaries, and measurable API performance gains.",
+    title: "Systems first",
+    detail: "Event-driven microservices with Kafka, clear auth boundaries, and API speed I can measure.",
+    tag: "Kafka · Auth",
   },
   {
     icon: FiLayers,
-    title: "End-to-End Product Shipping",
-    detail:
-      "Built full-stack features from architecture to UI polish, including resilient backend APIs and production-like deployment setup.",
+    title: "End-to-end shipping",
+    detail: "Features carried from the architecture to the last pixel, with sturdy APIs and a real deployment.",
+    tag: "Full stack",
   },
   {
     icon: FiGitBranch,
-    title: "Engineering Discipline",
-    detail:
-      "Worked with typed contracts, clean Git practices, and modular services to keep code scalable and maintainable as projects grow.",
+    title: "Engineering discipline",
+    detail: "Typed contracts, tidy Git history and modular services, so the code stays easy to grow.",
+    tag: "TypeScript",
   },
   {
     icon: FiActivity,
-    title: "Realtime Problem Solving",
-    detail:
-      "Implemented low-latency collaboration patterns with WebSockets and conflict-aware interaction models for fluid UX.",
+    title: "Realtime problem solving",
+    detail: "Low-latency collaboration over WebSockets, with conflict-aware edits that keep the feel fluid.",
+    tag: "WebSockets",
   },
 ];
 
 export function ExperienceSection() {
-  const sectionRef = useRef<HTMLElement | null>(null);
-  const reduceMotion = useHydratedReducedMotion();
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ["start end", "end start"],
-  });
-  const headingDepthRaw = useTransform(scrollYProgress, [0, 1], [-7, 7]);
-  const bodyDepthRaw = useTransform(scrollYProgress, [0, 1], [-16, 16]);
-  const headingDepth = useSpring(headingDepthRaw, {
-    stiffness: 108,
-    damping: 24,
-    mass: 0.72,
-  });
-  const bodyDepth = useSpring(bodyDepthRaw, {
-    stiffness: 94,
-    damping: 26,
-    mass: 0.8,
-  });
+  const ref = useRef<HTMLElement | null>(null);
+  useReveal(ref);
 
   return (
-    <section id="experience" ref={sectionRef} className="pt-6 md:pt-8">
-      {/* the top of the page rises in by CSS, so it shows at first paint instead of waiting for the scripts */}
-      <div className="exp-intro rise mx-auto max-w-5xl">
-        <motion.h2
-          style={{ y: reduceMotion ? 0 : headingDepth }}
-          className="font-edgy text-3xl sm:text-4xl"
-        >
-          <CinematicRevealText className="inline-block" duration={1}>
-            Experience
-          </CinematicRevealText>
-        </motion.h2>
-        <motion.p
-          style={{ y: reduceMotion ? 0 : bodyDepth, "--rise": "20px", "--rise-delay": "0.12s" } as MotionStyle}
-          className="rise rise-soft mt-3 max-w-3xl text-[clamp(0.95rem,1.02vw,1.08rem)] leading-relaxed text-[var(--muted-foreground)]"
-        >
-          No formal industry experience yet, but strong execution in real
-          project environments. As a fresher, I focus on building systems that
-          feel production-ready, measurable, and useful.
-        </motion.p>
-      </div>
-
-      <div className="mx-auto mt-6 grid max-w-5xl gap-3.5 md:grid-cols-2">
-        {creativityBlocks.map((item, index) => (
-          <motion.article
-            key={item.title}
-            initial={{ opacity: 0, y: 24 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.05 }}
-            transition={{
-              duration: 0.6,
-              delay: index * 0.05,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            whileHover={{ y: -6 }}
-            data-premium
-            data-premium-variant="card"
-            data-premium-strength="0.08"
-            className="panel-strong rounded-2xl p-4"
-          >
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] text-[var(--foreground)]">
-              <item.icon className="h-5 w-5" />
-            </span>
-            <h3
-              data-premium-text
-              className="font-edgy mt-3.5 text-lg text-[var(--foreground)]"
-            >
-              {item.title}
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-[var(--muted-foreground)] sm:text-[0.95rem]">
-              {item.detail}
-            </p>
-          </motion.article>
-        ))}
-      </div>
-
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.05 }}
-        transition={{ duration: 0.6, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        data-premium
-        data-premium-variant="card"
-        data-premium-strength="0.07"
-        className="panel mx-auto mt-4.5 flex max-w-5xl flex-wrap items-center gap-3 rounded-2xl px-4 py-3.5"
-      >
-        <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)]">
-          <FiTarget className="h-5 w-5" />
-        </span>
-        <p className="flex-1 text-sm text-[var(--foreground)] sm:text-base">
-          Current goal: convert project depth into first high-impact
-          professional role by delivering engineering quality above fresher
-          expectations.
+    <section id="experience" ref={ref} className="exp jt-sheet mx-auto w-full max-w-[44rem]">
+      <Heading as="h2" muted="Experience," hand="so far" />
+      <div className="jt-body">
+        <p className="jt-reveal">
+          No formal industry role <b>yet</b>, but real work in real project settings. As a fresher I build systems
+          that feel <b>production-ready</b>, measurable and useful.
         </p>
-        <span className="inline-flex items-center gap-2 rounded-full border border-[var(--panel-border)] px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--muted-foreground)]">
-          <FiZap className="h-3.5 w-3.5" />
-          Fresher Mode
-        </span>
-      </motion.div>
+      </div>
+      <p className="exp-status jt-reveal">
+        <span className="exp-dot" aria-hidden />
+        Open to a first full-time role
+      </p>
+
+      <Heading muted="How I" hand="work" />
+      <ul className="exp-ways">
+        {ways.map((way) => (
+          <li key={way.title} className="exp-way jt-reveal">
+            <span className="exp-way-ico" aria-hidden>
+              <way.icon />
+            </span>
+            <span className="exp-way-text">
+              <b>{way.title}</b>
+              <span>{way.detail}</span>
+            </span>
+            <span className="exp-way-tag">{way.tag}</span>
+          </li>
+        ))}
+      </ul>
+
+      <Heading muted="Where I'm" hand="headed" />
+      <p className="jt-body jt-reveal">
+        Turning project depth into a first <b>high-impact role</b>, with engineering quality above what is expected
+        of a fresher.
+      </p>
     </section>
   );
 }

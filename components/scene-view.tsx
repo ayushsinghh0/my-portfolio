@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { MusicToggle } from "@/components/ambient-music";
 import { switchThemeFrom } from "@/components/ui/theme-reveal";
@@ -25,8 +25,6 @@ const scenes = [
   { href: "/contact", label: "Contact" },
   { href: "/chat", label: "AyushGPT" },
 ];
-
-type LockableOrientation = ScreenOrientation & { lock?: (orientation: string) => Promise<void> };
 
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -57,8 +55,9 @@ export function setSceneView(on: boolean) {
 
 export const useSceneView = () => useSyncExternalStore(subscribe, isOn, never);
 
-/* true full screen, and on a phone the long side of the picture: asked for, never forced. iPhone Safari has
-   neither, so there the button is simply not shown and the view fills the browser window instead. */
+/* true full screen, upright or sideways, whichever way the phone is held: the scenes are drawn for both, so
+   nothing is locked. iPhone Safari has none, so there the button is simply not shown and the view fills the
+   browser window instead. */
 async function toggleFullscreen() {
   try {
     if (document.fullscreenElement) {
@@ -66,9 +65,6 @@ async function toggleFullscreen() {
       return;
     }
     await document.documentElement.requestFullscreen({ navigationUI: "hide" });
-    try {
-      await (screen.orientation as LockableOrientation | undefined)?.lock?.("landscape");
-    } catch {}
   } catch {}
 }
 
@@ -106,7 +102,10 @@ export function SceneViewToggle({ className = "", tip = false }: { className?: s
 
 function SceneViewBar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
+  const at = Math.max(0, scenes.findIndex((scene) => (scene.href === "/" ? pathname === "/" : pathname.startsWith(scene.href))));
+  const go = (step: number) => router.push(scenes[(at + step + scenes.length) % scenes.length].href);
   const fullscreen = useSyncExternalStore(watchFullscreen, isFullscreen, never);
   const offerFullscreen = useSyncExternalStore(subscribe, canFullscreen, never);
   const isDark = resolvedTheme === "dark";
@@ -121,8 +120,23 @@ function SceneViewBar() {
 
   return (
     <div className="view-bar" role="group" aria-label="Scene view">
-      <p className="view-hint">Turn the phone sideways for the whole picture</p>
       <div className="view-row">
+        {/* a phone: one scene at a time, stepped through with the arrows */}
+        <div className="view-step">
+          <button type="button" className="view-btn" aria-label="Previous scene" onClick={() => go(-1)}>
+            <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="m14.5 6-6 6 6 6" />
+            </svg>
+          </button>
+          <span className="view-now" aria-live="polite">
+            {scenes[at].label}
+          </span>
+          <button type="button" className="view-btn" aria-label="Next scene" onClick={() => go(1)}>
+            <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="m9.5 6 6 6-6 6" />
+            </svg>
+          </button>
+        </div>
         <nav className="view-scenes" aria-label="Scenes">
           {scenes.map((scene) => {
             const current = scene.href === "/" ? pathname === "/" : pathname.startsWith(scene.href);

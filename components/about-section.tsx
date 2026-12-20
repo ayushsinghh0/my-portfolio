@@ -1,202 +1,75 @@
 "use client";
 
 import { useRef } from "react";
-import { motion, useScroll, useSpring, useTransform } from "framer-motion";
 import { achievements, skillGroups } from "@/data/portfolio";
-import {
-  BoxHighlight,
-  MarkerHighlight,
-  UnderlineHighlight,
-} from "@/components/ui/animated-highlight";
-import { CinematicRevealText } from "@/components/ui/cinematic-text";
-import { useHydratedReducedMotion } from "@/components/ui/use-hydrated-reduced-motion";
+import { useReveal } from "@/components/ui/use-reveal";
+import { Heading, Scribble } from "@/components/ui/jt-type";
+
+/*
+  The words under the About cards, set the quiet way: small light text, a few words in full ink, headings with
+  one word muted and one written by hand, and lists as rows on hairlines. Each block rises softly into place
+  the first time it scrolls in; a single hand-drawn stroke draws itself under the one figure worth underlining.
+  Nothing is hidden until the script has run, so the words are always there to read.
+*/
+
+const specs = [
+  { label: "Location", value: "Noida, Uttar Pradesh, India" },
+  { label: "Education", value: "B.Tech Computer Science, JIIT Noida · 2022–2026" },
+  { label: "Core focus", value: "Backend engineering, microservices, system design" },
+];
 
 export function AboutSection() {
-  const sectionRef = useRef<HTMLElement | null>(null);
-  const reduceMotion = useHydratedReducedMotion();
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ["start end", "end start"],
-  });
-  const headingDepthRaw = useTransform(scrollYProgress, [0, 1], [-8, 8]);
-  const bodyDepthRaw = useTransform(scrollYProgress, [0, 1], [-18, 18]);
-  const headingDepth = useSpring(headingDepthRaw, {
-    stiffness: 108,
-    damping: 24,
-    mass: 0.72,
-  });
-  const bodyDepth = useSpring(bodyDepthRaw, {
-    stiffness: 92,
-    damping: 26,
-    mass: 0.8,
-  });
+  const ref = useRef<HTMLElement | null>(null);
+
+  useReveal(ref);
 
   return (
-    <section id="about" ref={sectionRef} className="pt-8 md:pt-10">
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.05 }}
-        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto max-w-[48rem]"
-      >
-        <motion.h2
-          style={{ y: reduceMotion ? 0 : headingDepth }}
-          className="text-[clamp(1.5rem,2vw,1.85rem)] font-semibold leading-[1.15] tracking-[-0.025em]"
-        >
-          <CinematicRevealText className="inline-block" duration={1}>
-            About Me
-          </CinematicRevealText>
-        </motion.h2>
+    <section id="about" ref={ref} className="about-text mx-auto w-full max-w-[48rem]">
+      <Heading as="h2" muted="A little" hand="about me" />
+      <div className="jt-body about-copy">
+        <p className="jt-reveal">
+          I&apos;m Ayush, a software engineer in <b>Noida, India</b>. I build <b>backend systems</b> that stay fast under
+          load, and I care about the small details that make them dependable.
+        </p>
+        <p className="jt-reveal">
+          I enjoy designing <b>distributed architectures</b>, tuning APIs until they are quick, and shipping features
+          that make real workflows simpler.
+        </p>
+        <p className="jt-reveal">
+          On <b>WorkWizard</b> I reworked the queries behind the API, and its responses came back{" "}
+          <Scribble>about 35% faster</Scribble>.
+        </p>
+      </div>
 
-        <motion.div
-          style={{ y: reduceMotion ? 0 : bodyDepth }}
-          className="mt-6 space-y-4.5 text-[clamp(0.98rem,1.04vw,1.18rem)] leading-[1.44] tracking-[-0.006em] text-[var(--foreground)]"
-        >
-          <motion.p
-            initial={{ opacity: 0, y: 18, filter: "blur(8px)" }}
-            whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            viewport={{ once: true, amount: 0.05 }}
-            transition={{
-              duration: 0.6,
-              delay: 0.08,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-          >
-            I am Ayush Raj, a software engineer based in Noida, Uttar Pradesh,
-            India with a passion for building resilient backend systems and
-            scalable products.
-          </motion.p>
+      <Heading muted="The" hand="specs" />
+      <ul className="jt-rows">
+        {specs.map((spec) => (
+          <li key={spec.label} className="jt-reveal">
+            <span className="jt-row-label">{spec.label}</span>
+            <span className="jt-row-value">{spec.value}</span>
+          </li>
+        ))}
+      </ul>
 
-          <motion.p
-            initial={{ opacity: 0, y: 18, filter: "blur(8px)" }}
-            whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            viewport={{ once: true, amount: 0.05 }}
-            transition={{
-              duration: 0.6,
-              delay: 0.18,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-          >
-            I enjoy designing{" "}
-            <UnderlineHighlight>distributed architectures</UnderlineHighlight>,
-            optimizing API performance, and shipping features that improve real
-            user workflows.
-          </motion.p>
+      <Heading muted="Tech I" hand="work with" />
+      <ul className="jt-rows jt-rows-stack">
+        {skillGroups.map((group) => (
+          <li key={group.title} className="jt-reveal">
+            <span className="jt-row-label">{group.title}</span>
+            <span className="jt-row-value">{group.skills.join(" · ")}</span>
+          </li>
+        ))}
+      </ul>
 
-          <motion.p
-            initial={{ opacity: 0, y: 18, filter: "blur(8px)" }}
-            whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            viewport={{ once: true, amount: 0.05 }}
-            transition={{
-              duration: 0.6,
-              delay: 0.28,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-          >
-            I built <BoxHighlight>WorkWizard</BoxHighlight> and improved query
-            performance to deliver{" "}
-            <MarkerHighlight>about 35% faster API responses</MarkerHighlight>.
-          </motion.p>
-        </motion.div>
-
-        <div className="mt-9">
-          <h3 className="text-[clamp(1.5rem,2vw,1.85rem)] font-semibold leading-[1.15] tracking-[-0.025em]">
-            <CinematicRevealText
-              className="inline-block"
-              delay={0.06}
-              duration={1}
-            >
-              The Specs
-            </CinematicRevealText>
-          </h3>
-          <motion.ul
-            initial={{ opacity: 0, y: 14, filter: "blur(6px)" }}
-            whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            viewport={{ once: true, amount: 0.05 }}
-            transition={{
-              duration: 0.6,
-              delay: 0.12,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            className="about-list mt-3 text-[0.95rem] leading-[1.5]"
-          >
-            <li>
-              <span>Location</span>
-              <span>Noida, Uttar Pradesh, India</span>
-            </li>
-            <li>
-              <span>Education</span>
-              <span>B.Tech Computer Science, Jaypee Institute of Information Technology (2022-2026)</span>
-            </li>
-            <li>
-              <span>Core focus</span>
-              <span>Backend engineering, microservices, system design, and full stack delivery</span>
-            </li>
-          </motion.ul>
-        </div>
-
-        <div className="mt-9">
-          <h3 className="text-[clamp(1.5rem,2vw,1.85rem)] font-semibold leading-[1.15] tracking-[-0.025em]">
-            <CinematicRevealText
-              className="inline-block"
-              delay={0.06}
-              duration={1}
-            >
-              Tech Stack
-            </CinematicRevealText>
-          </h3>
-          <motion.ul
-            initial={{ opacity: 0, y: 14, filter: "blur(6px)" }}
-            whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            viewport={{ once: true, amount: 0.05 }}
-            transition={{
-              duration: 0.6,
-              delay: 0.12,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            className="about-list mt-3 text-[0.95rem] leading-[1.5]"
-          >
-            {skillGroups.map((group) => (
-              <li key={group.title}>
-                <span>{group.title}</span>
-                <span className="about-chips">
-                  {group.skills.map((skill) => (
-                    <span key={skill}>{skill}</span>
-                  ))}
-                </span>
-              </li>
-            ))}
-          </motion.ul>
-        </div>
-
-        <div className="mt-9">
-          <h3 className="text-[clamp(1.5rem,2vw,1.85rem)] font-semibold leading-[1.15] tracking-[-0.025em]">
-            <CinematicRevealText
-              className="inline-block"
-              delay={0.06}
-              duration={1}
-            >
-              Achievements
-            </CinematicRevealText>
-          </h3>
-          <motion.ul
-            initial={{ opacity: 0, y: 14, filter: "blur(6px)" }}
-            whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            viewport={{ once: true, amount: 0.05 }}
-            transition={{
-              duration: 0.6,
-              delay: 0.12,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            className="about-list mt-3 text-[0.95rem] leading-[1.5]"
-          >
-            {achievements.map((item) => (
-              <li key={item} className="!grid-cols-1">{item}</li>
-            ))}
-          </motion.ul>
-        </div>
-      </motion.div>
+      <Heading muted="Proud" hand="moments" />
+      <ul className="jt-rows jt-rows-wins">
+        {achievements.map((item, index) => (
+          <li key={item} className="jt-reveal">
+            <span className="jt-row-num">{String(index + 1).padStart(2, "0")}</span>
+            <span className="jt-row-value">{item}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

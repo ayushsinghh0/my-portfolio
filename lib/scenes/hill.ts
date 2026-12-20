@@ -1186,7 +1186,10 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
   // how much geometry this machine gets (1 on a strong desktop): a modest one gets fewer leaves and blades,
   // each a little bigger, so the crown and the slope still read full
   const dens = Math.min(1, Math.max(0.3, ctx.density));
-  const fill = 1 / Math.sqrt(dens);
+  // a phone's picture is small, so its grass and leaves can be finer: more of each, each smaller and thinner,
+  // for about the same pixels to fill (the cost of a blade or a leaf is mostly its area on the screen)
+  const gd = small ? Math.min(1, dens + 0.3) : dens;
+  const fill = (small ? 0.8 : 1) / Math.sqrt(gd);
 
   // the programs compile off the main thread where the browser allows; their status is read only once they
   // are ready (at the end of the build), so nothing waits on the GPU
@@ -1363,9 +1366,9 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
       if (kind === 0 && outer > 0.75) crownLeaves.push(p);
     }
   };
-  const leafSize = (small ? 0.06 : 0.05) * fill;
-  const CLUSTERS = small ? 54 : 80;
-  const PER = Math.round((small ? 84 : 104) * dens);
+  const leafSize = (small ? 0.054 : 0.05) * fill;
+  const CLUSTERS = small ? 66 : 80;
+  const PER = Math.round((small ? 98 : 104) * gd);
   for (let i = 0; i < CLUSTERS; i++) {
     // points spread evenly over the crown's dome (a golden-angle spiral, jittered), none on its underside
     const yy = 1 - ((i + 0.5) / CLUSTERS) * 1.45;
@@ -1394,7 +1397,7 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
   }
   // small sprays of leaves at the ends of the low limb, so it is not bare
   for (const tp of lowTips) {
-    cluster([tp[0], tp[1] + 0.06, tp[2]], [0.24, 0.15, 0.2], Math.round((small ? 50 : 70) * dens), leafSize, 0, crownC, crownR, 0, 0.3 + rand() * 0.3);
+    cluster([tp[0], tp[1] + 0.06, tp[2]], [0.24, 0.15, 0.2], Math.round((small ? 60 : 70) * gd), leafSize, 0, crownC, crownR, 0, 0.3 + rand() * 0.3);
     yield;
   }
   const wood = instanced(gl, (() => {
@@ -1413,8 +1416,8 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
       yield;
     }
   };
-  const bushK = (small ? 0.5 : 1) * dens;
-  const bushSize = (small ? 1.25 : 1) * fill;
+  const bushK = (small ? 0.7 : 1) * gd;
+  const bushSize = (small ? 1.1 : 1) * fill;
   yield* bush(-0.15, 6.0, [0.42, 0.3, 0.34], Math.round(800 * bushK), 0.047 * bushSize, 1);
   yield* bush(-7.7, 12.4, [0.7, 0.45, 0.55], Math.round(450 * bushK), 0.08 * bushSize, 1);
   yield* bush(2.15, 4.75, [0.3, 0.24, 0.26], Math.round(430 * bushK), 0.036 * bushSize, 2);
@@ -1443,7 +1446,9 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
       const sx = sceneX(x, d);
       return sx > s0 - 0.04 && sx < s1 + 0.04;
     };
-    const total = Math.round((small ? 3800 : 7600) * Math.min(1.35, Math.max(0.6, (s1 - s0) / 1.9)) * dens);
+    const total = Math.round((small ? 5600 : 7600) * Math.min(1.35, Math.max(0.6, (s1 - s0) / 1.9)) * gd);
+    // and shorter, so a phone's meadow reads as a fine lawn and not as a few tall tufts
+    const tall = small ? 0.82 : 1;
     const data = new Float32Array(total * 12);
     let n = 0;
     const addBlade = (x: number, d: number, h: number) => {
@@ -1460,7 +1465,7 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
       const d0 = crestD(x);
       if (fr() > Math.min(1, d0 / 7)) continue;
       const d = d0 + 0.05 - Math.pow(fr(), 1.6) * 0.95;
-      addBlade(x, d, 0.12 + Math.pow(fr(), 1.4) * 0.2);
+      addBlade(x, d, (0.12 + Math.pow(fr(), 1.4) * 0.2) * tall);
     }
     // the slope, as evenly over the screen as can be: spread in depth so that each band of the screen gets
     // its share
@@ -1472,7 +1477,7 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
       if (d > 11 && fr() < 0.45) continue;
       const x = 2 * TAN_Y * d * (s0 - 0.04 + fr() * (s1 - s0 + 0.08));
       if (d > crestD(x) - 0.2) continue;
-      addBlade(x, d, 0.1 + Math.pow(fr(), 1.5) * 0.2);
+      addBlade(x, d, (0.1 + Math.pow(fr(), 1.5) * 0.2) * tall);
     }
     yield;
     gl.bindBuffer(gl.ARRAY_BUFFER, blades.buf);
@@ -1481,7 +1486,7 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     if (dev) fieldInfo.blades = n;
 
     // flowers, in drifts of one colour with a few strays, and a few alone
-    const want = Math.round((small ? 240 : 560) * dens);
+    const want = Math.round((small ? 300 : 560) * gd);
     const fd = new Float32Array(want * 8);
     let m = 0;
     guard = 0;

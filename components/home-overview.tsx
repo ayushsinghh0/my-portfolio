@@ -250,6 +250,12 @@ function trackTile(event: React.PointerEvent<HTMLElement>) {
   tile.style.setProperty("--my", `${event.clientY - rect.top}px`);
 }
 
+/** a home tile with something that pops out of it (a portrait, a fan of small cards) */
+function popTile(target: EventTarget | null) {
+  const tile = (target as HTMLElement | null)?.closest<HTMLElement>(".tile");
+  return tile && tile.querySelector(":scope > .tile-pop, :scope > .tile-fan, :scope > .proj-fan") ? tile : null;
+}
+
 const cardMotion = {
   initial: false as const,
   animate: { opacity: 1, y: 0 },
@@ -309,7 +315,88 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
   const canListen = mounted && Boolean(listenerMaker());
   const [listening, setListening] = useState(false);
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
+  const chatFieldRef = useRef<HTMLTextAreaElement | null>(null);
+  // the chat page: a short "typing" moment before each answer, so it reads as a reply and not a swap
+  const [thinking, setThinking] = useState(false);
+  const replyTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(replyTimer.current), []);
   const listenerRef = useRef<Listener | null>(null);
+  const roamRef = useRef<HTMLDivElement | null>(null);
+  // phone: the AyushGPT bar stays out of the way at first and comes up once the last card (GitHub) is passed
+  const [dockShown, setDockShown] = useState(false);
+  const popRef = useRef({ tile: null as HTMLElement | null, x: 0, y: 0, timer: 0, touch: false });
+
+  useEffect(() => {
+    if (chatMode) return;
+    const roam = roamRef.current;
+    if (!roam) return;
+    // shown once the reader has scrolled and the open ground under the GitHub card has come up, so on a tall
+    // phone where every card fits at once it still waits for a scroll; back at the top it goes away again
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      setDockShown(window.scrollY > 24 && roam.getBoundingClientRect().top < window.innerHeight * 0.94);
+    };
+    const queue = () => {
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    queue();
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", queue);
+      window.removeEventListener("resize", queue);
+    };
+  }, [chatMode]);
+
+  /* Phone and tablet: a press on a card pops out what a pointer's hover shows on a laptop (the portrait, the
+     small fanned cards), and the page opens a moment later, once they have been seen. A finger that moves
+     is scrolling, so they go back at once. */
+  const dropPop = () => {
+    const p = popRef.current;
+    window.clearTimeout(p.timer);
+    p.tile?.removeAttribute("data-pop");
+    p.tile = null;
+  };
+
+  function onGridPointerDown(event: React.PointerEvent<HTMLElement>) {
+    const p = popRef.current;
+    p.touch = event.pointerType !== "mouse";
+    if (!p.touch) return;
+    dropPop();
+    const tile = popTile(event.target);
+    if (!tile) return;
+    p.tile = tile;
+    p.x = event.clientX;
+    p.y = event.clientY;
+    p.timer = window.setTimeout(() => tile.setAttribute("data-pop", ""), 60);
+  }
+
+  function onGridPointerMove(event: React.PointerEvent<HTMLElement>) {
+    trackTile(event);
+    const p = popRef.current;
+    if (p.tile && event.pointerType !== "mouse" && Math.hypot(event.clientX - p.x, event.clientY - p.y) > 10) dropPop();
+  }
+
+  function onGridPointerUp() {
+    const p = popRef.current;
+    if (!p.tile) return;
+    window.clearTimeout(p.timer);
+    // a press that does not become a tap (a long press) lets the cards settle back on their own
+    p.timer = window.setTimeout(dropPop, 1400);
+  }
+
+  function onGridClick(event: React.MouseEvent<HTMLElement>) {
+    if (!popRef.current.touch || event.defaultPrevented) return;
+    const tile = popTile(event.target);
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
+    if (!tile || !link || link.parentElement !== tile || link.target === "_blank") return;
+    event.preventDefault();
+    tile.setAttribute("data-pop", "");
+    const href = link.getAttribute("href") ?? "/";
+    window.setTimeout(() => router.push(href), 430);
+  }
 
   // the bar cycles through a few things worth asking, and "/" jumps straight into it
   useEffect(() => {
@@ -395,14 +482,40 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
       return;
     }
 
+    if (thinking) return;
+    listenerRef.current?.stop();
     const assistantReply = getAssistantReply(cleanPrompt);
-    setMessages((prev) => [
-      ...prev.slice(-5),
-      { role: "user", text: cleanPrompt },
-      { role: "assistant", text: assistantReply.text, suggestion: assistantReply.suggestion },
-    ]);
+    setMessages((prev) => [...prev.slice(-5), { role: "user", text: cleanPrompt }]);
     setPrompt("");
+    setThinking(true);
+    const wait = 520 + Math.min(700, assistantReply.text.length * 4);
+    replyTimer.current = window.setTimeout(() => {
+      setThinking(false);
+      setMessages((prev) => [...prev, { role: "assistant", text: assistantReply.text, suggestion: assistantReply.suggestion }]);
+    }, wait);
   }
+
+  function handleChatKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    submitQuestion(prompt);
+  }
+
+  // the chat field grows with what is typed, up to a few lines, then scrolls
+  useEffect(() => {
+    const field = chatFieldRef.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${Math.min(field.scrollHeight, 136)}px`;
+  }, [prompt]);
+
+  // each new message is brought into view, above the field
+  useEffect(() => {
+    if (!chatMode) return;
+    const log = document.querySelector(".chat-log");
+    const last = log?.lastElementChild as HTMLElement | null;
+    if (last && messages.length > 1) last.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [chatMode, messages, thinking]);
 
   function handleQuestionClick(question: string) {
     if (chatMode) {
@@ -434,7 +547,14 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
     >
       {!chatMode ? (
         <div className="mx-auto w-full max-w-full px-1 sm:px-3">
-          <div className="home-grid focus-group" onPointerMove={trackTile}>
+          <div
+            className="home-grid focus-group"
+            onPointerDown={onGridPointerDown}
+            onPointerMove={onGridPointerMove}
+            onPointerUp={onGridPointerUp}
+            onPointerCancel={dropPop}
+            onClick={onGridClick}
+          >
             <motion.div
               {...cardMotion}
               className="focus-item tile hg-about"
@@ -703,7 +823,7 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
           </div>
           {/* phone and tablet: open ground under the last card, so the cards can be scrolled away and the
               scene touched. The words are the stylesheet's (they differ by theme) and say nothing to a reader. */}
-          <div className="home-roam" aria-hidden>
+          <div ref={roamRef} className="home-roam" aria-hidden>
             <span className="home-roam-line" />
             <span className="home-roam-words" />
           </div>
@@ -711,11 +831,9 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
       ) : null}
 
       {!chatMode ? (
-        <motion.div
-          initial={false}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 1.2, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed bottom-0 left-0 right-0 z-40 w-full pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
+        <div
+          className="gpt-dock fixed bottom-0 left-0 right-0 z-40 w-full pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
+          data-shown={dockShown ? "" : undefined}
         >
           <div className="gpt-bar relative mx-auto w-full max-w-3xl px-2 sm:px-2 md:px-4 md:pl-[calc(6rem+0.75rem)] lg:px-8 lg:pl-[calc(7.5rem+1rem)]">
             <form onSubmit={handleSubmit} className="gpt-shell" data-listening={listening} data-filled={prompt.length > 0}>
@@ -782,114 +900,96 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
               </div>
             </form>
           </div>
-        </motion.div>
+        </div>
       ) : (
-        <motion.div
-          initial={false}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 1.2, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="mx-auto mt-5 flex min-h-[63vh] max-w-6xl flex-col px-1 sm:mt-6 sm:px-0"
-        >
-          <h2 className="py-2 text-center text-lg font-medium sm:text-[2rem]">
-            <span className="relative mx-auto inline-block text-[color-mix(in_oklab,var(--foreground)_64%,transparent)]">
-              Ask AyushGPT
-              <span aria-hidden className="pointer-events-none absolute inset-0 shiny-overlay-text">
-                Ask AyushGPT
-              </span>
+        <div className="chat mx-auto flex w-full max-w-[40rem] flex-col">
+          <header className="chat-head">
+            <span className="chat-avatar chat-avatar-lg" aria-hidden>
+              <Image src="/finalincon.png" alt="" width={96} height={96} priority />
             </span>
-          </h2>
+            <h2 className="chat-title">
+              <span className="jt-mute">Ask</span> <span className="jt-hand">AyushGPT</span>
+            </h2>
+            <p className="chat-sub">A small assistant that knows my work: projects, skills, and how to reach me.</p>
+          </header>
 
-          <div className="mt-2 flex flex-nowrap gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:justify-center sm:overflow-visible sm:px-2 sm:pb-0">
+          <div className="chat-pills" role="group" aria-label="Questions to try">
             {questionPills.map((pill) => (
-              <button
-                key={pill}
-                type="button"
-                onClick={() => handleQuestionClick(pill)}
-                data-premium
-                data-premium-variant="button"
-                className="shrink-0 rounded-full border border-[var(--panel-border)] bg-[var(--panel)] px-3 py-1.5 text-[0.78rem] whitespace-nowrap text-[var(--foreground)] hover:bg-[var(--panel-strong)] sm:px-4 sm:py-2 sm:text-[0.88rem]"
-              >
-                <span data-premium-text>{pill}</span>
+              <button key={pill} type="button" className="chat-pill" onClick={() => handleQuestionClick(pill)}>
+                {pill}
               </button>
             ))}
           </div>
 
-          <div className="mb-5 mt-3 flex-1 space-y-3">
-            {messages.slice(-5).map((message, index) => (
-              <div key={`${message.role}-${index}-${message.text.slice(0, 30)}`}>
-                <motion.div
-                  initial={false}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-                  className={`panel rounded-xl px-4 py-3 text-sm ${
-                    message.role === "user"
-                      ? "ml-auto max-w-[80%] text-[var(--foreground)]"
-                      : "mr-auto max-w-[96%] text-[var(--muted-foreground)]"
-                  }`}
-                >
-                  <p>{message.text}</p>
-                </motion.div>
-
-                {message.role === "assistant" && message.suggestion ? (
-                  <motion.div
-                    initial={false}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
-                    className="panel-strong mt-2 mr-auto flex w-full max-w-[48rem] flex-col gap-3 rounded-xl px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div>
-                      <p className="text-[1.06rem] font-semibold tracking-[-0.01em] text-[var(--foreground)] sm:text-[1.32rem]">
-                        {message.suggestion.title}
-                      </p>
-                      <p className="mt-1 text-sm text-[var(--muted-foreground)]">{message.suggestion.description}</p>
-                    </div>
-                    <Link
-                      href={message.suggestion.href}
-                      data-premium
-                      data-premium-variant="button"
-                      className="inline-flex items-center gap-2 self-start rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)] hover:brightness-95 sm:self-center"
-                    >
-                      <span data-premium-text>Visit Page</span>
-                      <FiArrowRight className="h-4 w-4" />
-                    </Link>
-                  </motion.div>
+          <div className="chat-log" aria-live="polite">
+            {messages.slice(-6).map((message, index) => (
+              <div key={`${message.role}-${index}-${message.text.slice(0, 30)}`} className="chat-turn" data-role={message.role}>
+                {message.role === "assistant" ? (
+                  <span className="chat-avatar" aria-hidden>
+                    <Image src="/finalincon.png" alt="" width={56} height={56} />
+                  </span>
                 ) : null}
+                <div className="chat-stack">
+                  <p className="chat-bubble">{message.text}</p>
+                  {message.role === "assistant" && message.suggestion ? (
+                    <Link href={message.suggestion.href} className="chat-card">
+                      <span className="chat-card-text">
+                        <b>{message.suggestion.title}</b>
+                        <small>{message.suggestion.description}</small>
+                      </span>
+                      <span className="chat-card-go">
+                        Visit
+                        <FiArrowUpRight aria-hidden />
+                      </span>
+                    </Link>
+                  ) : null}
+                </div>
               </div>
             ))}
+            {thinking ? (
+              <div className="chat-turn" data-role="assistant">
+                <span className="chat-avatar" aria-hidden>
+                  <Image src="/finalincon.png" alt="" width={56} height={56} />
+                </span>
+                <p className="chat-bubble chat-typing" aria-label="AyushGPT is typing">
+                  <i />
+                  <i />
+                  <i />
+                </p>
+              </div>
+            ) : null}
           </div>
 
-          <form onSubmit={handleSubmit} className="mt-3 w-full pb-[env(safe-area-inset-bottom)]">
-            <div className="group/input panel relative flex w-full min-w-0 flex-col rounded-t-3xl rounded-b-none border border-[var(--input)] shadow-xs sm:rounded-md">
-              <textarea
-                rows={1}
-                placeholder="What would you like to know?"
-                value={prompt}
-                onChange={(event) => setPrompt(event.target.value)}
-                className="max-h-48 min-h-12 w-full resize-none border-0 bg-transparent px-4 pb-0 pt-3.5 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)] md:px-4 md:text-sm"
-              />
-              <div className="order-last flex w-full items-center justify-between gap-1 px-3 pb-3 pt-2">
-                <button
-                  type="button"
-                  aria-label="Voice input"
-                  data-premium
-                  data-premium-variant="button"
-                  className="inline-flex size-8 items-center justify-center rounded-md text-[var(--muted-foreground)] transition-all duration-200 hover:bg-[var(--accent)] hover:text-[var(--accent-foreground)]"
-                >
-                  <FiMic className="size-4" />
-                </button>
-                <button
-                  type="submit"
-                  aria-label="Send question"
-                  data-premium
-                  data-premium-variant="button"
-                  className="inline-flex size-8 items-center justify-center rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] transition-all hover:brightness-95"
-                >
-                  <FiSend className="size-4" />
-                </button>
-              </div>
-            </div>
+          <form onSubmit={handleSubmit} className="chat-compose" data-listening={listening || undefined}>
+            <textarea
+              ref={chatFieldRef}
+              rows={1}
+              enterKeyHint="send"
+              autoComplete="off"
+              placeholder={listening ? "Listening…" : "Ask about Ayush…"}
+              aria-label="Ask AyushGPT a question"
+              value={prompt}
+              onChange={(event) => setPrompt(event.target.value)}
+              onKeyDown={handleChatKey}
+              className="chat-input"
+            />
+            {canListen ? (
+              <button
+                type="button"
+                aria-label={listening ? "Stop listening" : "Ask by voice"}
+                aria-pressed={listening}
+                onClick={toggleListening}
+                className="chat-btn chat-mic"
+              >
+                <FiMic aria-hidden />
+              </button>
+            ) : null}
+            <button type="submit" aria-label="Send question" className="chat-btn chat-send" disabled={!prompt.trim() || thinking}>
+              <FiArrowUp aria-hidden />
+            </button>
           </form>
-        </motion.div>
+          <p className="chat-note">Answers come from what is on this site. Enter sends, Shift + Enter adds a line.</p>
+        </div>
       )}
     </section>
   );

@@ -91,6 +91,9 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
     const SPRIG_TUFT = { width: 0.42, edge: "rgba(255, 255, 255, 0.13)", middle: "rgba(255, 255, 255, 0.07)" };
     // the bushes behind the cards: all but invisible until fire runs through them
     const INNER = "rgba(255, 255, 255, 0.045)";
+    // a phone has no hover to wake them, and its middle would be bare: there they show, as a quiet lace
+    const INNER_PHONE = "rgba(255, 255, 255, 0.085)";
+    let inner = INNER;
 
     let w = 0;
     let h = 0;
@@ -213,7 +216,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
         used[sort] += 1;
         const middle = inMiddle((x + nx) / 2, (y + ny) / 2);
         const kind = sort === SPRIG ? (tuft ? SPRIG_TUFT : SPRIG_STEM) : tuft ? TUFT : STEM;
-        const id = add(x, y, nx, ny, from, sort === BUSH ? INNER : middle ? kind.middle : kind.edge, kind.width);
+        const id = add(x, y, nx, ny, from, sort === BUSH ? inner : middle ? kind.middle : kind.edge, kind.width);
         if (tree.fresh) {
           tree.fresh = false;
           tree.root = id;
@@ -329,7 +332,14 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       if (landed >= 0) {
         joins.push(landed);
         group[find(r.job.a.id)] = find(r.job.b.id);
-      } else if (++r.job.tries < 3) jobs.push(r.job);
+        return;
+      }
+      // a runner that gives up does not stop dead in the open: it frays into a small tuft, as a root does
+      if (r.n > 0 && count < MAX - 40) {
+        sprout(r.x, r.y, r.rad - 0.35 - Math.random() * 0.3, r.from);
+        sprout(r.x, r.y, r.rad + 0.35 + Math.random() * 0.3, r.from);
+      }
+      if (++r.job.tries < 3) jobs.push(r.job);
     };
 
     /**
@@ -503,8 +513,9 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
     };
 
     const start = () => {
-      // a touch screen's canvas is kept smaller: the lines are just as fine and there are far fewer pixels to fill
-      const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2);
+      // a touch screen's canvas is kept a little smaller, but sharp enough that the hair-thin lines stay thin
+      // (a canvas stretched much further would blur them thicker); a weak phone keeps the smaller one
+      const dpr = Math.min(window.devicePixelRatio || 1, coarse ? (memory >= 6 && cores >= 6 ? 2 : 1.5) : 2);
       w = window.innerWidth;
       h = window.innerHeight;
       cols = Math.ceil(w / CELL) + 1;
@@ -537,7 +548,8 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       const area = (w * h) / 1296000;
       const within = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)) * power);
       room[EDGE] = coarse ? within(26000 * area, 9000, 20000) : within(44000 * area, 26000, 62000);
-      room[BUSH] = coarse ? within(8000 * area, 2400, 6000) : within(16000 * area, 9000, 20000);
+      room[BUSH] = coarse ? within(12000 * area, 3600, 8000) : within(16000 * area, 9000, 20000);
+      inner = w < 640 ? INNER_PHONE : INNER;
       room[SPRIG] = coarse ? within(5000 * area, 2200, 4500) : within(7000 * area, 4000, 10000);
       // on a narrow screen the trees are smaller, and there are more of them; on a very wide one a little larger
       tuftScale = Math.max(0.7, Math.min(1, w / 560)) * Math.max(1, Math.min(1.15, w / 1650));
@@ -641,7 +653,8 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
         cur = next;
       }
       // ...and a few long runners between trees on far sides of the screen, by way of the open middle
-      const long = Math.round((coarse ? 4 : 9) * Math.max(0.75, Math.min(1.3, Math.sqrt(area))) * power);
+      // (a phone gets more of them for its size: its middle is where the eye is while it scrolls)
+      const long = Math.round((coarse ? 7 : 9) * Math.max(0.75, Math.min(1.3, Math.sqrt(area))) * power);
       for (let k = 0; k < long; k++) {
         const a = edge[Math.floor(Math.random() * edge.length)];
         let b = a;
@@ -952,8 +965,24 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       if (!document.hidden) raf = requestAnimationFrame(frame);
     };
 
+    // a phone, while it scrolls: now and then a little fire runs through the roots in the middle of the
+    // screen, behind the words, so the open middle is alive under a moving page
+    let lastScrollFire = 0;
+    const onScroll = () => {
+      if (!coarse || w >= 640 || !root.classList.contains("dark") || document.hidden) return;
+      const now = performance.now();
+      if (now - lastScrollFire < 1100) return;
+      for (let k = 0; k < 4; k++) {
+        if (strike(w * (0.2 + 0.6 * Math.random()), h * (0.22 + 0.56 * Math.random()), 46, 150)) {
+          lastScrollFire = now;
+          break;
+        }
+      }
+    };
+
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerdown", onDown, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     if (process.env.NODE_ENV !== "production") {
       const dev = window as unknown as { __twigs?: () => number[]; __twigStats?: () => object };
       dev.__twigs = () => [count, used[BUSH]];
@@ -1014,6 +1043,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       cancelAnimationFrame(raf);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [baseRef, glowRef]);
@@ -1125,7 +1155,10 @@ export function SceneCanvas() {
       const queue = () => {
         if (!tick) tick = requestAnimationFrame(flush);
       };
+      // a finger working a row that scrolls sideways (the project cards) is not touching the roots
+      const onRow = (t: EventTarget | null) => t instanceof Element && !!t.closest(".pj-rail, [data-own-touch]");
       const onPointer = (e: PointerEvent) => {
+        if (e.pointerType !== "mouse" && onRow(e.target)) return;
         moveTo = { x: e.clientX, y: e.clientY };
         const was = card.on;
         readCard(e.target);
@@ -1134,7 +1167,7 @@ export function SceneCanvas() {
       };
       const onDown = (e: PointerEvent) => send({ type: "down", x: e.clientX, y: e.clientY });
       const onTouch = (e: TouchEvent) => {
-        if (!e.touches[0]) return;
+        if (!e.touches[0] || onRow(e.target)) return;
         moveTo = { x: e.touches[0].clientX, y: e.touches[0].clientY };
         queue();
       };

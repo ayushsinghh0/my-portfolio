@@ -599,7 +599,7 @@ void main(){
   and closing while it rests are all worked out here from the time and a seed of its own. One that has
   settled rides the stem it sits on: the same wind bends both.
 */
-const FLIES = 8;
+const FLIES = 12;
 
 const FLY_VS = /* glsl */ `#version 300 es
 precision highp float;
@@ -837,7 +837,7 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     const top0 = 0.112 + 0.518 * wide + (sgn > 0 ? -0.035 * wide : 0.006 * (1 - wide));
     // the tall shape, in pixels as the page is laid out: how far in from the edge the head sits, how far down,
     // and how wide it is (about a sixth of a phone's width)
-    const across = bar ? Math.min(96, Math.max(58, 0.175 * winW)) : sgn < 0 ? 96 : 84;
+    const across = bar ? Math.min(76, Math.max(46, 0.135 * winW)) : sgn < 0 ? 84 : 74;
     const inPx = bar ? Math.min(0.17 * winW, Math.max(34, (winW - 210) / 4)) : sgn < 0 ? Math.min(104, (winW - 472) / 2 - 56) : 74;
     const downPx = bar ? (sgn < 0 ? 118 : 184) : sgn < 0 ? 96 : 160;
     const leanPx = Math.min(inPx - 5, 76);
@@ -855,7 +855,7 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
       const foot = -0.05;
       const sx = sgn * (edge - (sgn < 0 ? 0.1 : 0.085));
       heroes.push({ sx, foot, top: sgn < 0 ? 0.13 : 0.185, d: (0.5 * CAM_Y) / ((HOR - foot) * TAN), hx: sx, tall: 0 });
-      shape.push({ len: sgn < 0 ? 0.04 : 0.044, stiff: 0.36 });
+      shape.push({ len: sgn < 0 ? 0.033 : 0.036, stiff: 0.36 });
     }
   }
 
@@ -995,9 +995,9 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     const centreKey = camDist(head.P[0] + head.A[0] * fwd, head.P[1] + head.A[1] * fwd, head.P[2] + head.A[2] * fwd);
 
     if (tiny) {
-      const n = d > 8 ? 4 : 5;
+      const n = d > 8 ? 5 : 6;
       const open = 0.95 + 0.4 * rand();
-      for (let i = 0; i < n; i++) petal(p0 + (i / n) * 6.283, len * (0.9 + 0.2 * rand()), len * 0.36, open, 0.3 + 0.3 * rand(), 0.3, TINY);
+      for (let i = 0; i < n; i++) petal(p0 + (i / n) * 6.283, len * (0.9 + 0.2 * rand()), len * 0.31, open, 0.3 + 0.3 * rand(), 0.3, TINY);
       part(centreKey, band, [x, d, h, 1, ...B4, 0, len * 0.22, len * 0.06, 0, 0, 0, CENTRE, TINY, fa, tilt, tintV, nod]);
       return { lx, lz, stiff, seed, A: head.A };
     }
@@ -1008,10 +1008,12 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
       part(grown(fr, 0, l, th0, k), band, [...A4(t), ...B4, 0, l, w, th0, k, 0.4, LEAF, 1, face, 0, rand(), 0]);
     };
     const out = Math.atan2(-d, -x);
-    leaf(0.42 + 0.06 * rand(), out + 1.2, len * 1.4, len * 0.23, 0.95, 0.7);
-    // (on a tall stem the upper leaf and the bud sit higher, in the part the cards leave in view)
-    leaf(0.58 + 0.06 * rand() + 0.2 * k, out - 1.5, len * 1.15, len * 0.19, 0.8, 0.9);
-    leaf(0.24, out - 1.1, len * 1.5, len * 0.22, 1.05, 0.6);
+    leaf(0.42 + 0.06 * rand(), out + 1.2, len * 1.2, len * 0.18, 0.95, 0.7);
+    // (on a tall stem the upper leaves and the bud sit higher, in the part the cards leave in view)
+    leaf(0.58 + 0.06 * rand() + 0.2 * k, out - 1.5, len * 1.0, len * 0.15, 0.8, 0.9);
+    leaf(0.24, out - 1.1, len * 1.3, len * 0.18, 1.05, 0.6);
+    leaf(0.33 + 0.04 * rand(), out + 2.6, len * 0.95, len * 0.14, 0.9, 0.8);
+    leaf(0.68 + 0.05 * rand() + 0.15 * k, out + 0.4, len * 0.8, len * 0.12, 0.75, 1.0);
     {
       // the bud: five petals still furled to a point, in a cup of small green sepals
       const t = 0.82 + 0.07 * k;
@@ -1034,20 +1036,21 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     // the bloom, whorl on whorl: the outermost petals broad and thrown right back, then wide open ones, then
     // smaller and more and more cupped, down to a few half-open at the heart
     const rows: [number, number, number, number, number, number][] = [
-      [8, 1.06, 0.5, 1.34, 0.6, 0.3],
-      [7, 1.0, 0.52, 1.04, 0.56, 0.36],
-      [7, 0.88, 0.5, 0.76, 0.5, 0.42],
-      [6, 0.73, 0.46, 0.52, 0.43, 0.42],
-      [5, 0.57, 0.41, 0.32, 0.36, 0.5],
-      [3, 0.42, 0.32, 0.14, 0.3, 0.6],
+      [11, 1.06, 0.42, 1.36, 0.6, 0.3],
+      [10, 1.0, 0.43, 1.08, 0.56, 0.35],
+      [9, 0.9, 0.42, 0.82, 0.5, 0.4],
+      [8, 0.78, 0.4, 0.6, 0.45, 0.42],
+      [7, 0.65, 0.37, 0.42, 0.39, 0.46],
+      [5, 0.51, 0.33, 0.25, 0.33, 0.54],
+      [3, 0.38, 0.27, 0.12, 0.28, 0.62],
     ];
     rows.forEach(([n, l, w, open, curl, cup], row) => {
       for (let i = 0; i < n; i++) {
-        petal(p0 + row * 0.5 + (i / n) * 6.283 + (rand() - 0.5) * 0.22, len * l * (0.93 + 0.14 * rand()), len * w * (0.94 + 0.12 * rand()), open + (rand() - 0.5) * 0.16, curl + (rand() - 0.5) * 0.18, cup + 0.1 * rand(), BLOOM, Math.min(1, row / 5 + 0.12 * rand()));
+        petal(p0 + row * 0.45 + (i / n) * 6.283 + (rand() - 0.5) * 0.2, len * l * (0.93 + 0.14 * rand()), len * w * (0.94 + 0.12 * rand()), open + (rand() - 0.5) * 0.16, curl + (rand() - 0.5) * 0.18, cup + 0.1 * rand(), BLOOM, Math.min(1, row / 6 + 0.1 * rand()));
       }
     });
-    for (let i = 0; i < 26; i++) {
-      const phi = (i / 26) * 6.283 + rand() * 0.3;
+    for (let i = 0; i < 22; i++) {
+      const phi = (i / 22) * 6.283 + rand() * 0.3;
       const th0 = 0.2 + 0.5 * rand();
       part(grown(head, phi, len * 0.3, th0, 0.25) - len * 0.25, band, [...A4(1), ...B4, phi, len * (0.24 + 0.1 * rand()), len * 0.022, th0, 0.25, 0, PETAL, STAMEN, fa, tilt, rand(), nod]);
     }
@@ -1068,7 +1071,7 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
   // ---- the two flowers, each with tiny blossoms gathered about its foot
   let blossoms = 0;
   // a head about a tenth of the window's width beside the page; smaller in a phone's corner
-  const lenS = 0.046 + (Math.min(0.1, 0.054 * aspect) - 0.046) * wide;
+  const lenS = 0.04 + (Math.min(0.086, 0.047 * aspect) - 0.04) * wide;
   let bloom = 0.1;
   for (let hi = 0; hi < heroes.length; hi++) {
     yield;
@@ -1082,7 +1085,7 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     const made = flower({ tiny: false, x, d, h, len, bend: { x: ((hr.hx - sx) * 2 * TAN * d) / h, z: -0.035, stiff: shape[hi].stiff, k: hr.tall } });
     hr.hx = perch(made, x, d, h, len * (0.45 + 0.3 * made.A[1]), -len * 0.3 * made.A[2], hi);
     if (hi < 2) bloom = hi ? Math.min(bloom, len) : len;
-    const n = Math.round((hi < 2 ? 70 : 30) * (0.5 + 0.5 * dens));
+    const n = Math.round((hi < 2 ? 92 : 40) * (0.5 + 0.5 * dens));
     for (let i = 0; i < n; i++) {
       if (i % 6 === 5) yield;
       const a = rand() * 6.283;
@@ -1090,20 +1093,20 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
       const dd = Math.max(Math.min(1.3, d - 0.15), d + Math.sin(a) * r * 1.3 - 0.15);
       const bx = x + Math.cos(a) * r * (0.8 + 0.4 * wide);
       const bh = Math.min(0.14 + 0.24 * rand(), h * 0.6);
-      const bl = (0.02 + 0.016 * rand()) * (0.7 + 0.3 * wide);
+      const bl = (0.016 + 0.013 * rand()) * (0.7 + 0.3 * wide);
       const tiny = flower({ tiny: true, x: bx, d: dd, h: bh, len: bl });
       // the taller blossoms in front of the flower, where the page leaves them in view, are somewhere to settle
-      if ((tall < 0.5 || hi >= 2) && bh > 0.22 && dd < d - 0.1 && dd > 0.62 * d && Math.abs(bx / (2 * TAN * dd)) < edge - 0.04 && perches.length < 18) perch(tiny, bx, dd, bh, bl * 0.35, bl * 0.3, -1);
+      if ((tall < 0.5 || hi >= 2) && bh > 0.22 && dd < d - 0.1 && dd > 0.62 * d && Math.abs(bx / (2 * TAN * dd)) < edge - 0.04 && perches.length < 28) perch(tiny, bx, dd, bh, bl * 0.35, bl * 0.3, -1);
       blossoms++;
     }
   }
   // and a thin scatter of them over the rest of the field
-  const loose = Math.round(170 * dens * span);
+  const loose = Math.round(230 * dens * span);
   for (let i = 0; i < loose; i++) {
     if (i % 6 === 5) yield;
     const d = 1 / (1 / 1.4 + (1 / 14 - 1 / 1.4) * Math.pow(rand(), 0.8));
     const sx = (rand() * 2 - 1) * (edge + 0.08);
-    flower({ tiny: true, x: sx * 2 * TAN * d, d, h: 0.16 + 0.22 * rand(), len: 0.018 + 0.016 * rand() });
+    flower({ tiny: true, x: sx * 2 * TAN * d, d, h: 0.14 + 0.2 * rand(), len: 0.014 + 0.013 * rand() });
     blossoms++;
   }
   yield;
@@ -1475,7 +1478,7 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     }
   };
 
-  // ---- the butterflies: a few on a desktop, two to four on a touch screen. Each drifts between places it
+  // ---- the butterflies: up to ten on a desktop, four to six on a touch screen. Each drifts between places it
   // picks (a flower's head, a blossom, somewhere in the air near them), slowly and never straight, sits a few
   // seconds where it lands, and moves off gently if the pointer comes near.
   type Fly = {
@@ -1483,7 +1486,7 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     /** 0 in the air, 1 coming in to land, 2 at rest */
     mode: number; t: number; age: number; wx: number; wy: number; wd: number; perch: number; held: number; home: number; seed: number; speed: number; route: number[];
   };
-  const nFly = dens >= 0.95 ? 6 : dens >= 0.7 ? 5 : dens >= 0.45 ? 4 : dens >= 0.4 ? 3 : 2;
+  const nFly = dens >= 0.95 ? 10 : dens >= 0.7 ? 8 : dens >= 0.45 ? 6 : dens >= 0.4 ? 5 : 4;
   let flyOk = true;
   let wentDown = false;
   const flies: Fly[] = Array.from({ length: nFly }, (_, i) => ({
