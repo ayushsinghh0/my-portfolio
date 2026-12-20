@@ -8,7 +8,7 @@ export type Contributions = { total: number; weeks: ContributionDay[][] };
 export async function getContributions(user: string): Promise<Contributions | null> {
   try {
     const res = await fetch(`https://github-contributions-api.jogruber.de/v4/${user}?y=last`, {
-      next: { revalidate: 60 * 60 * 6 },
+      next: { revalidate: 60 * 30 },
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return null;

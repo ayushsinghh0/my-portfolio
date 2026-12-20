@@ -34,6 +34,9 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
   let handle: StageHandle | null = null;
   const cleanups: (() => void)[] = [];
 
+  // while the reader types, or scrolls, the scene steps back so the page stays quick
+  let typing = false;
+  let scrolling = false;
   const scrollNow = () => Math.min(1, Math.max(0, window.scrollY / Math.max(1, document.documentElement.scrollHeight - window.innerHeight)));
   const readEnv = (): StageEnv => ({
     width: canvas.clientWidth || window.innerWidth,
@@ -44,6 +47,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     scroll: scrollNow(),
     hidden: document.hidden,
     coarse: window.matchMedia("(pointer: coarse)").matches,
+    busy: typing || scrolling,
   });
 
   const send = (m: ToStage) => {
@@ -129,6 +133,26 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
       envDue = true;
       queue();
     };
+    let scrollRest = 0;
+    const onScroll = () => {
+      scrolling = true;
+      window.clearTimeout(scrollRest);
+      scrollRest = window.setTimeout(() => {
+        scrolling = false;
+        onEnv();
+      }, 220);
+      onEnv();
+    };
+    const field = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    const onFocusIn = (e: FocusEvent) => {
+      if (!field(e.target)) return;
+      typing = true;
+      onEnv();
+    };
+    const onFocusOut = () => {
+      typing = false;
+      onEnv();
+    };
     // a hidden tab runs no frames, so this one is sent at once
     const onVisibility = () => send({ type: "env", env: { hidden: document.hidden } });
 
@@ -138,7 +162,9 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     window.addEventListener("blur", onLeave);
     document.documentElement.addEventListener("pointerleave", onLeave);
     window.addEventListener("resize", onEnv);
-    window.addEventListener("scroll", onEnv, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
     document.addEventListener("visibilitychange", onVisibility);
     // a scrollbar appearing or leaving changes the canvas width, and a page growing changes how far "the
     // bottom" is, without any window resize
@@ -154,7 +180,10 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
       window.removeEventListener("blur", onLeave);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       window.removeEventListener("resize", onEnv);
-      window.removeEventListener("scroll", onEnv);
+      window.removeEventListener("scroll", onScroll);
+      window.clearTimeout(scrollRest);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("visibilitychange", onVisibility);
     });
   };

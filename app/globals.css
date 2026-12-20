@@ -6240,3 +6240,16 @@ html:not(.dark) .nf-line {
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------- touch screens: no live blur
+   A frosted panel over a moving scene has to be blurred again for every frame the scene draws. A laptop
+   shrugs that off; on phones and tablets it is the single most expensive thing on the page and makes
+   scrolling, tapping and typing lag. So there the glass is a plain translucent pane, a shade more solid. */
+@media (hover: none), (pointer: coarse) {
+  *,
+  *::before,
+  *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}

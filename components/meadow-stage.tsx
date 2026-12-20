@@ -556,7 +556,10 @@ export function MeadowStage() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    // touch screens are dense: one drawn pixel per CSS pixel is plenty there, and 30 frames a second leaves the
+    // graphics chip room for scrolling and tapping
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    const dpr = Math.min(window.devicePixelRatio || 1, touch ? 1 : 1.5);
     const gl = canvas.getContext("webgl2", {
       antialias: dpr < 1.4,
       alpha: false,
@@ -869,8 +872,9 @@ export function MeadowStage() {
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
+      if (touch && now - last < 29) return;
       const dt = Math.min((now - last) / 1000, 0.05);
-      if (now - last > 30) slow += 1;
+      if (now - last > (touch ? 50 : 30)) slow += 1;
       else slow = Math.max(0, slow - 0.2);
       last = now;
       if (slow > 40) {

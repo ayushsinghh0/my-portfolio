@@ -236,6 +236,8 @@ export type StageEnv = {
   hidden: boolean;
   /** a touch screen */
   coarse: boolean;
+  /** the reader is typing or scrolling: the scene steps back so the page stays quick under the finger */
+  busy?: boolean;
 };
 
 export type StageEvents = {
@@ -298,13 +300,26 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   const noise = gl.createTexture();
 
   let quality = 1;
+  // How strong the machine looks, from what the browser will say: 0 a modest phone or tablet, 1 middling, 2 strong.
+  const machine = (() => {
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const cores = nav.hardwareConcurrency || 4;
+    const mem = nav.deviceMemory || 4;
+    if (env.coarse) return cores >= 8 && mem >= 8 ? 1 : 0;
+    return cores >= 8 ? 2 : cores >= 4 ? 1 : 0;
+  })();
+  // A scene is ambient: phones and tablets draw it 30 times a second, which halves what it asks of the graphics
+  // chip and leaves the rest for scrolling, tapping and typing. It drops further if the machine still struggles.
+  let fps = env.coarse ? 30 : 60;
   // The drawing buffer is sized to the canvas as displayed (which leaves out a desktop scrollbar), so fine
   // detail is drawn 1:1 instead of resampled.
   const viewW = () => Math.max(env.width, 1);
   const viewH = () => Math.max(env.height, 1);
   const resize = () => {
     const w = viewW();
-    const scale = Math.min(env.dpr || 1, config.maxScale ?? 1.25, 2000 / w) * quality;
+    // touch screens are dense: one drawn pixel per CSS pixel is plenty there, fewer on a modest one
+    const cap = env.coarse ? (machine === 0 ? 0.8 : 1) : 9;
+    const scale = Math.min(env.dpr || 1, config.maxScale ?? 1.25, 2000 / w, cap) * quality;
     const cw = Math.max(2, Math.round(w * scale));
     const ch = Math.max(2, Math.round(viewH() * scale));
     if (canvas.width !== cw) canvas.width = cw;
@@ -337,7 +352,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     const nav = navigator as Navigator & { deviceMemory?: number };
     const cores = nav.hardwareConcurrency || 4;
     const mem = nav.deviceMemory || 4;
-    if (env.coarse) return cores >= 6 && mem >= 6 ? 0.6 : 0.42;
+    if (env.coarse) return cores >= 8 && mem >= 8 ? 0.6 : cores >= 6 && mem >= 4 ? 0.42 : 0.3;
     return cores >= 8 ? 1 : cores >= 4 ? 0.75 : 0.5;
   })();
   const par = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
@@ -422,8 +437,22 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   let last = 0;
   let frames = 0;
   let slow = 0;
+  let judged = 0;
+  // how often the browser offers a frame, and how often it would on a free machine (the quickest it has managed)
+  let offered = 0;
+  let pace = 16.7;
+  let quickest = 100;
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
+    if (offered) {
+      const gap = now - offered;
+      pace += (gap - pace) * 0.08;
+      if (gap > 4) quickest = Math.min(quickest, gap);
+    }
+    offered = now;
+    // draw no more often than the cap allows; far less while the reader is typing or scrolling on a touch screen
+    const want = env.busy ? (env.coarse ? 10 : 30) : fps;
+    if (last && now - last < 1000 / want - 4) return;
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
     last = now;
     time += dt;
@@ -473,17 +502,24 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     if (frames === 2) events.ready();
     // a machine that struggles gets a softer picture rather than a slow page. This is judged from the time
     // between frames, never by waiting on the GPU, so nothing is ever held up.
-    if (frames > 20 && frames <= 200) {
-      if (dt > 1 / 42) slow++;
-      if (frames % 60 === 20) {
-        if (slow > 30 && quality > 0.5) {
-          quality = quality > 0.8 ? 0.72 : 0.52;
-          resize();
+    // It keeps judging for as long as the scene runs: a frame counts as slow when the browser is offering
+    // frames well behind its own best pace, or behind the cap. First the picture softens, step by step; if that
+    // is not enough the scene draws less often.
+    if (frames > 20 && !env.busy) {
+      judged++;
+      if (pace > Math.max(quickest * 1.6, 21)) slow++;
+      if (judged >= 45) {
+        if (slow > 24) {
+          if (quality > 0.42) {
+            quality = Math.max(0.4, quality * 0.8);
+            resize();
+          } else if (fps > 20) fps = 20;
         }
         slow = 0;
+        judged = 0;
       }
     }
-    if (dev) hooks.__stage = { name: config.name, quality, scroll, rings: rings.length, canvas: [canvas.width, canvas.height] };
+    if (dev) hooks.__stage = { name: config.name, quality, fps, machine, pace, scroll, rings: rings.length, canvas: [canvas.width, canvas.height] };
   };
 
   const onVisibility = () => {
