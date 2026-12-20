@@ -307,10 +307,6 @@ export const profile = {
   email: "ayushraj4820@gmail.com",
   resumePath: "/resume/Ayush-Raj-Resume.pdf",
   githubUser: "ayushsinghh0",
-  // Optional: a looping clip in /public (e.g. "/bg/light.mp4") to use as the light-theme background.
-  // Light-theme backdrop: "White clouds during sunrise" by Joe Green on Unsplash (free licence).
-  // {w} is replaced with the width that suits the screen, up to 3840.
-  lightPhoto: "https://images.unsplash.com/photo-1508272177474-2c854127df86?auto=format&fit=max&q=82&w={w}",
   leetcodeUrl: "https://leetcode.com/u/ayushraj4820/",
   city: "Noida",
   timeZone: "Asia/Kolkata",
