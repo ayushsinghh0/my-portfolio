@@ -246,6 +246,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
     let h = 0;
     let cols = 1;
     let segs: number[] = [];
+    let depth: number[] = [];
     let buckets = new Map<number, number[]>();
     let steps: Array<() => void> = [];
     let raf = 0;
@@ -253,7 +254,6 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
     let grownFor = "";
     let glowLive = 0;
     const pointer = { x: -9999, y: -9999, at: -1e9 };
-    const pulses: Array<{ x: number; y: number; at: number }> = [];
 
     const step = (x: number, y: number, rad: number, counter: { n: number }) => {
       if (segs.length >= MAX * 4) return;
@@ -272,6 +272,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
         let bucket = buckets.get(key);
         if (!bucket) buckets.set(key, (bucket = []));
         bucket.push(segs.length);
+        depth[segs.length / 4] = counter.n;
         segs.push(x, y, nx, ny);
       }
       if (nx < -100 || nx > w + 100 || ny < -100 || ny > h + 100) return;
@@ -306,6 +307,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       bctx.lineWidth = 1;
       bctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
       segs = [];
+      depth = [];
       buckets = new Map();
       const any = () => Math.random() * 0.9 + 0.05;
       const turn = () => Math.random() * Math.PI * 2;
@@ -344,7 +346,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
      */
     const strokeTwigs = (
       x0: number, y0: number, x1: number, y1: number,
-      pick: (mx: number, my: number) => boolean,
+      pick: (mx: number, my: number, i: number) => boolean,
       style: string, width: number,
     ) => {
       gctx.beginPath();
@@ -357,7 +359,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
           const bucket = buckets.get(r * cols + c);
           if (!bucket) continue;
           for (const i of bucket) {
-            if (!pick((segs[i] + segs[i + 2]) / 2, (segs[i + 1] + segs[i + 3]) / 2)) continue;
+            if (!pick((segs[i] + segs[i + 2]) / 2, (segs[i + 1] + segs[i + 3]) / 2, i / 4)) continue;
             gctx.moveTo(segs[i], segs[i + 1]);
             gctx.lineTo(segs[i + 2], segs[i + 3]);
           }
@@ -393,7 +395,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
         hovered = card;
         if (card) hoverTint = toRgb(getComputedStyle(card).getPropertyValue("--tint"));
       }
-      const active = now - pointer.at < 2200 || pulses.length > 0 || hovered !== null;
+      const active = now - pointer.at < 2200 || hovered !== null;
       if (!active && glowLive <= 0) return;
       glowLive = active ? 30 : glowLive - 1;
 
@@ -403,49 +405,36 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       gctx.fillRect(0, 0, w, h);
       gctx.globalCompositeOperation = "source-over";
 
-      const flow = now * 0.09;
+      // Light runs along each branch from root to tip, in short coloured dashes.
+      // It follows the wood, so it never reads as rings spreading from the pointer.
+      const flow = now * 0.03;
+      const dash = (i: number, lane: number) => {
+        const along = (((depth[i] - flow) % 54) + 54) % 54;
+        return along < 6 && Math.floor((depth[i] - flow) / 54 + 1e4) % 3 === lane;
+      };
+      const lanes = ["150 200 255", "186 160 255", "130 232 208"];
+
       if (now - pointer.at < 2200 && !hovered) {
         const fade = Math.min(1, (2200 - (now - pointer.at)) / 800);
-        const R = 150;
+        const R = 170;
         const px = pointer.x;
         const py = pointer.y;
-        // the wire itself, barely lit
-        strokeTwigs(px - R, py - R, px + R, py + R, (mx, my) => Math.hypot(mx - px, my - py) < R, "rgba(170, 200, 255, " + 0.07 * fade + ")", 1);
-        // crests of current travelling outwards along it
-        strokeTwigs(px - R, py - R, px + R, py + R, (mx, my) => {
-          const dist = Math.hypot(mx - px, my - py);
-          return dist < R && (dist - flow) % 46 > -9 && Math.random() < 1.15 - dist / R;
-        }, "rgba(215, 232, 255, " + 0.42 * fade + ")", 1.1);
+        const near = (mx: number, my: number) => Math.hypot(mx - px, my - py) < R;
+        strokeTwigs(px - R, py - R, px + R, py + R, near, "rgba(170 200 255 / " + 0.06 * fade + ")", 1);
+        lanes.forEach((rgb, lane) => {
+          strokeTwigs(px - R, py - R, px + R, py + R, (mx, my, i) => near(mx, my) && dash(i, lane), "rgba(" + rgb + " / " + 0.5 * fade + ")", 1.15);
+        });
       }
 
       // a hovered card wakes the twigs running under and around it, in its own colour
       if (hovered) {
         const rect = hovered.getBoundingClientRect();
         const pad = 38;
-        const cx = (rect.left + rect.right) / 2;
-        const cy = (rect.top + rect.bottom) / 2;
+        const inside = (mx: number, my: number) =>
+          mx > rect.left - pad && mx < rect.right + pad && my > rect.top - pad && my < rect.bottom + pad;
+        strokeTwigs(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad, inside, "rgba(" + hoverTint + " / 0.07)", 1);
         strokeTwigs(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad,
-          (mx, my) => mx > rect.left - pad && mx < rect.right + pad && my > rect.top - pad && my < rect.bottom + pad,
-          "rgba(" + hoverTint + " / 0.08)", 1);
-        strokeTwigs(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad,
-          (mx, my) => mx > rect.left - pad && mx < rect.right + pad && my > rect.top - pad && my < rect.bottom + pad
-            && (Math.hypot(mx - cx, my - cy) - flow) % 58 > -10,
-          "rgba(" + hoverTint + " / 0.4)", 1.1);
-      }
-
-      for (let i = pulses.length - 1; i >= 0; i--) {
-        const age = now - pulses[i].at;
-        if (age > 1500) {
-          pulses.splice(i, 1);
-          continue;
-        }
-        const radius = age * 0.5;
-        const px = pulses[i].x;
-        const py = pulses[i].y;
-        strokeTwigs(px - radius, py - radius, px + radius, py + radius, (mx, my) => {
-          const dist = Math.hypot(mx - px, my - py);
-          return dist < radius && dist > radius - 26;
-        }, "rgba(215, 232, 255, " + (1 - age / 1500) * 0.5 + ")", 1.1);
+          (mx, my, i) => inside(mx, my) && (dash(i, 0) || dash(i, 1) || dash(i, 2)), "rgba(" + hoverTint + " / 0.45)", 1.15);
       }
     };
 
@@ -454,11 +443,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       pointer.y = e.clientY;
       pointer.at = performance.now();
     };
-    const onDown = (e: PointerEvent) => {
-      onMove(e);
-      pulses.push({ x: e.clientX, y: e.clientY, at: performance.now() });
-      if (pulses.length > 3) pulses.shift();
-    };
+    const onDown = onMove;
     const onVisibility = () => {
       cancelAnimationFrame(raf);
       if (!document.hidden) raf = requestAnimationFrame(frame);
@@ -485,6 +470,46 @@ export function SceneCanvas() {
   const flockRef = useRef<HTMLDivElement>(null);
   const branchRef = useRef<HTMLCanvasElement>(null);
   const glowRef = useRef<HTMLCanvasElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  // the clip only plays while the light theme is showing
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const root = document.documentElement;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const sync = () => {
+      if (root.classList.contains("dark") || reduced || document.hidden) video.pause();
+      else video.play().catch(() => {});
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    document.addEventListener("visibilitychange", sync);
+    // show the clip as soon as a frame is ready (a still frame, under reduced motion)
+    const live = () => video.setAttribute("data-live", "true");
+    video.addEventListener("loadeddata", live, { once: true });
+    video.addEventListener("playing", live, { once: true });
+    if (video.readyState >= 2) live();
+    // loop only the bright part of the clip, with a short dip so the cut is not seen
+    const end = profile.lightVideoLoopEnd;
+    let rewinding = false;
+    const onTime = () => {
+      if (!end || rewinding || video.currentTime < end - 0.7) return;
+      rewinding = true;
+      video.style.opacity = "0.25";
+      window.setTimeout(() => {
+        video.currentTime = 0;
+        video.style.opacity = "";
+        rewinding = false;
+      }, 650);
+    };
+    video.addEventListener("timeupdate", onTime);
+    sync();
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
 
   useBranches(branchRef, glowRef);
 
@@ -663,6 +688,7 @@ export function SceneCanvas() {
       mouse.x += (target.x - mouse.x) * ease;
       mouse.y += (target.y - mouse.y) * ease;
 
+      if (!isDark && videoRef.current?.dataset.live) return;
       const start = performance.now();
       const prog = isDark ? programs.dark! : programs.light!;
       gl.useProgram(prog.program);
@@ -720,7 +746,14 @@ export function SceneCanvas() {
     <>
       <canvas ref={canvasRef} className="scene-canvas" aria-hidden="true" />
       {profile.lightVideo ? (
-        <video className="scene-video" src={profile.lightVideo} autoPlay muted loop playsInline preload="metadata" aria-hidden="true" />
+        <>
+          <video ref={videoRef} className="scene-video" muted loop playsInline preload="auto" aria-hidden="true">
+            {profile.lightVideoSmall ? <source src={profile.lightVideoSmall} media="(max-width: 768px)" type="video/mp4" /> : null}
+            {profile.lightVideoLarge ? <source src={profile.lightVideoLarge} media="(min-width: 1600px)" type="video/mp4" /> : null}
+            <source src={profile.lightVideo} type="video/mp4" />
+          </video>
+          <div className="scene-video-light" aria-hidden="true" />
+        </>
       ) : null}
       <canvas ref={branchRef} className="scene-branches" aria-hidden="true" />
       <canvas ref={glowRef} className="scene-branches scene-branches-glow" aria-hidden="true" />
