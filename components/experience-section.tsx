@@ -63,7 +63,7 @@ export function ExperienceSection() {
   return (
     <section id="experience" ref={sectionRef} className="pt-6 md:pt-8">
       {/* the top of the page rises in by CSS, so it shows at first paint instead of waiting for the scripts */}
-      <div className="rise mx-auto max-w-5xl">
+      <div className="exp-intro rise mx-auto max-w-5xl">
         <motion.h2
           style={{ y: reduceMotion ? 0 : headingDepth }}
           className="font-edgy text-3xl sm:text-4xl"

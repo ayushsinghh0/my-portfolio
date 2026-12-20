@@ -15,11 +15,14 @@ export function ResumeSection() {
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         className="mx-auto max-w-5xl"
       >
-        <h2 className="font-edgy text-3xl sm:text-4xl">Resume</h2>
-        <p className="mt-2.5 max-w-3xl text-[clamp(0.95rem,1vw,1.08rem)] leading-relaxed text-[var(--muted-foreground)]">
-          Download or open my latest resume to review project depth, technical
-          stack, and problem-solving track record.
-        </p>
+        {/* phone and tablet, light: on the same quiet plate as the Experience intro, so it reads over the grass */}
+        <div className="exp-intro">
+          <h2 className="font-edgy text-3xl sm:text-4xl">Resume</h2>
+          <p className="mt-2.5 max-w-3xl text-[clamp(0.95rem,1vw,1.08rem)] leading-relaxed text-[var(--muted-foreground)]">
+            Download or open my latest resume to review project depth, technical
+            stack, and problem-solving track record.
+          </p>
+        </div>
 
         <div className="mt-4 flex flex-wrap gap-2.5">
           <a

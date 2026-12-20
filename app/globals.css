@@ -7200,3 +7200,18 @@ html:not(.dark) .mnav-bar .mnav-music.mnav-music[aria-pressed="true"] {
   }
 }
 
+
+/* phone and tablet, light: the Experience intro sits on a quiet white plate, so it reads over the red tree */
+@media (max-width: 1023.98px) {
+  html:not(.dark) .exp-intro {
+    padding: 0.85rem 1rem 0.95rem;
+    border-radius: 1.1rem;
+    background: rgba(255, 253, 251, 0.74);
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    box-shadow: 0 16px 32px -24px rgba(60, 30, 20, 0.5);
+  }
+
+  html:not(.dark) .exp-intro p {
+    color: rgb(72 62 58);
+  }
+}
