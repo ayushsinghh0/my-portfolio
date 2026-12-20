@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { motion, useScroll, useSpring, useTransform } from "framer-motion";
+import { motion, useScroll, useSpring, useTransform, type MotionStyle } from "framer-motion";
 import {
   FiActivity,
   FiCpu,
@@ -62,13 +62,8 @@ export function ExperienceSection() {
 
   return (
     <section id="experience" ref={sectionRef} className="pt-6 md:pt-8">
-      <motion.div
-        initial={{ opacity: 0, y: 18 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.05 }}
-        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto max-w-5xl"
-      >
+      {/* the top of the page rises in by CSS, so it shows at first paint instead of waiting for the scripts */}
+      <div className="rise mx-auto max-w-5xl">
         <motion.h2
           style={{ y: reduceMotion ? 0 : headingDepth }}
           className="font-edgy text-3xl sm:text-4xl"
@@ -78,18 +73,14 @@ export function ExperienceSection() {
           </CinematicRevealText>
         </motion.h2>
         <motion.p
-          style={{ y: reduceMotion ? 0 : bodyDepth }}
-          initial={{ opacity: 0, y: 20, filter: "blur(8px)" }}
-          whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-          viewport={{ once: true, amount: 0.05 }}
-          transition={{ duration: 0.6, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-3 max-w-3xl text-[clamp(0.95rem,1.02vw,1.08rem)] leading-relaxed text-[var(--muted-foreground)]"
+          style={{ y: reduceMotion ? 0 : bodyDepth, "--rise": "20px", "--rise-delay": "0.12s" } as MotionStyle}
+          className="rise rise-soft mt-3 max-w-3xl text-[clamp(0.95rem,1.02vw,1.08rem)] leading-relaxed text-[var(--muted-foreground)]"
         >
           No formal industry experience yet, but strong execution in real
           project environments. As a fresher, I focus on building systems that
           feel production-ready, measurable, and useful.
         </motion.p>
-      </motion.div>
+      </div>
 
       <div className="mx-auto mt-6 grid max-w-5xl gap-3.5 md:grid-cols-2">
         {creativityBlocks.map((item, index) => (

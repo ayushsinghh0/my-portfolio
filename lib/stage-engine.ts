@@ -5,6 +5,9 @@
   crosses water, the eye drifting with it for depth, and the time of day following the scroll. A scene adds
   its own shader and, if it likes, its own moving things through onFrame.
 
+  Nothing here touches the page: a scene and this engine run in a worker (lib/stage-worker.ts), so building
+  and drawing never hold up the words and cards. lib/stage-host.ts is the page's side of it.
+
   Scene units: y runs 0 at the bottom of the screen to 1 at the top; x is centred and measured in screen
   heights, shifted by the scene's own view offset so narrow screens still frame the subject.
 */
@@ -69,16 +72,17 @@ vec3 finish(vec3 col){
 
 // ---------------------------------------------------------------- birds, shared by the scenes that have sky
 
-export const BIRDS = 4;
+/** room for this many birds in the shader; a scene asks for as many as it wants, up to this */
+export const BIRDS = 10;
 
 export const BIRDS_GLSL = /* glsl */ `
-uniform vec4 uBird[${BIRDS}];     // x, y, wing beat, size
+uniform vec4 uBird[${BIRDS}];     // x, y, wing beat, size (0: no bird)
 // small birds gliding across the sky; their wings beat when the pointer brushes them
 vec3 drawBirds(vec2 s, vec3 c, vec3 ink, float amount){
   for (int i = 0; i < ${BIRDS}; i++) {
     vec4 b = uBird[i];
     vec2 d = s - b.xy;
-    if (abs(d.x) > b.w * 1.4 || abs(d.y) > b.w) continue;
+    if (b.w <= 0.0 || abs(d.x) > b.w * 1.4 || abs(d.y) > b.w) continue;
     float lift = sin(b.z) * b.w * 0.55;
     vec2 tipL = vec2(-b.w, lift), tipR = vec2(b.w * 0.95, lift * 0.9);
     vec2 midL = vec2(-b.w * 0.45, lift * 0.25 + b.w * 0.12), midR = vec2(b.w * 0.45, lift * 0.25 + b.w * 0.12);
@@ -92,36 +96,43 @@ vec3 drawBirds(vec2 s, vec3 c, vec3 ink, float amount){
 }
 `;
 
-type Bird = { x: number; y: number; vx: number; vy: number; phase: number; beat: number; size: number; flap: number };
+type Bird = { x: number; y: number; vx: number; vy: number; phase: number; beat: number; size: number; flap: number; rush: number };
 
-/** a few birds crossing the sky slowly from right to left, between two heights */
-export function makeBirds(low: number, high: number, size = 0.009) {
+/**
+ * birds crossing the sky slowly from right to left, between two heights. A bird the pointer brushes beats
+ * its wings, climbs and speeds up to half as fast again; while the page scrolls they all hurry a little.
+ */
+export function makeBirds(low: number, high: number, size = 0.009, count = 4) {
   const rand = Math.random;
-  const birds: Bird[] = Array.from({ length: BIRDS }, (_, i) => ({
-    x: 0.1 + i * 0.3 + rand() * 0.12, y: low + rand() * (high - low), vx: -(0.014 + rand() * 0.008), vy: 0,
-    phase: rand() * 6.28, beat: 0, size: size * (0.85 + rand() * 0.4), flap: rand() * 3,
+  const n = Math.min(BIRDS, count);
+  const birds: Bird[] = Array.from({ length: n }, (_, i) => ({
+    x: -0.9 + (i / n) * 2.4 + rand() * 0.12, y: low + rand() * (high - low), vx: -(0.014 + rand() * 0.008), vy: 0,
+    phase: rand() * 6.28, beat: 0, size: size * (0.75 + rand() * 0.5), flap: rand() * 3, rush: 0,
   }));
   const data = new Float32Array(BIRDS * 4);
-  // a slow glide with now and then a few wing beats; brushed by the pointer, a bird beats its wings and climbs
   return (ctx: FrameContext) => {
     const { dt, pointer } = ctx;
     birds.forEach((b, i) => {
-      if (pointer.here && Math.hypot(pointer.x - b.x, pointer.y - b.y) < 0.05) b.beat = Math.min(1, b.beat + dt * 4);
+      if (pointer.here && Math.hypot(pointer.x - b.x, pointer.y - b.y) < 0.06) b.beat = Math.min(1, b.beat + dt * 4);
       b.flap -= dt;
       if (b.flap < 0) {
         b.beat = Math.max(b.beat, 0.6);
         b.flap = 4 + rand() * 5;
       }
       b.beat = Math.max(0, b.beat - dt * 0.35);
-      b.phase += dt * (1.2 + b.beat * 9);
+      // how much faster than its glide: up to 1.5x, from the pointer or from scrolling
+      const want = Math.max(b.beat > 0.5 ? (b.beat - 0.5) * 2 : 0, ctx.scrollSpeed);
+      b.rush += (want - b.rush) * Math.min(1, dt * 2.5);
+      b.phase += dt * (1.2 + Math.max(b.beat, b.rush) * 9);
       b.vy += ((b.beat > 0.5 ? 0.012 : -0.002) - b.vy) * Math.min(1, dt * 1.5);
-      b.x += b.vx * (1 + b.beat * 0.6) * dt;
+      b.x += b.vx * (1 + 0.5 * b.rush) * dt;
       b.y = Math.min(high + 0.04, Math.max(low - 0.04, b.y + b.vy * dt));
-      if (b.x < -1.5) {
-        b.x = 1.5 + rand() * 0.4;
+      if (b.x < -1.6) {
+        b.x = 1.6 + rand() * 0.4;
         b.y = low + rand() * (high - low);
       }
-      data.set([b.x, b.y, b.beat < 0.4 ? 0.35 + Math.sin(b.phase) * 0.12 : b.phase, b.size], i * 4);
+      const flapping = b.beat >= 0.4 || b.rush > 0.3;
+      data.set([b.x, b.y, flapping ? b.phase : 0.35 + Math.sin(b.phase) * 0.12, b.size], i * 4);
     });
     ctx.gl.uniform4fv(ctx.u("uBird"), data);
   };
@@ -135,13 +146,42 @@ export type StagePointer = { x: number; y: number; here: boolean; push: number; 
 
 export type FrameContext = {
   gl: WebGLRenderingContext;
+  /** the same context when the browser gives WebGL2 (most do), for scenes that draw real geometry */
+  gl2: WebGL2RenderingContext | null;
   u: (name: string) => WebGLUniformLocation | null;
   time: number;
   dt: number;
   pointer: StagePointer;
   scroll: number;
+  /** how fast the page is scrolling, 0 (still) to 1 (quickly) */
+  scrollSpeed: number;
+  /** the eye's drift with the pointer, -1..1, already scaled by the scene's parallax */
+  look: { x: number; y: number };
+  width: number;
+  height: number;
+  /** the view offset in scene units, as the backdrop sees it */
+  view: number;
+  /** the grade over the whole picture, for a scene's own passes */
+  grade: Grade;
   addRing: (x: number, y: number, strength: number) => void;
   rings: { x: number; y: number; born: number; strength: number }[];
+  /** how much geometry this machine should get, 1 on a strong desktop down to about 0.4 on a modest phone:
+      multiply instance counts by it */
+  density: number;
+  /** compile and link a program of the scene's own without waiting on it: inside a generator onInit,
+      `yield* linked.wait()` lets other work run until it is ready, then check `linked.ok()` */
+  link: (vert: string, frag: string, attribs?: Record<string, number>) => Linked;
+  /** the window in CSS pixels (a scene may run in a worker, where there is no window to ask) */
+  viewWidth: number;
+  viewHeight: number;
+};
+
+export type Linked = {
+  program: WebGLProgram;
+  ready: () => boolean;
+  ok: () => boolean;
+  log: () => string;
+  wait: () => Generator<"frame", void, unknown>;
 };
 
 export type StageConfig = {
@@ -157,76 +197,115 @@ export type StageConfig = {
   onMove?: (ctx: FrameContext) => void;
   /** a press on the scene (not on a link or button) */
   onDown?: (x: number, y: number, ctx: FrameContext) => void;
-  /** set the scene's own uniforms */
+  /** set the backdrop's own uniforms (its program is current) */
   onFrame?: (ctx: FrameContext) => void;
+  /** once, after the backdrop is ready: build the scene's own programs and buffers. It may be a generator:
+      the engine then runs it in slices of a few milliseconds a frame, so building never blocks the page.
+      Yield inside long loops (every few hundred items); `yield "frame"` ends the slice at once. The scene's
+      onDraw is not called until it has finished. */
+  onInit?: (ctx: FrameContext) => void | Generator<unknown, void, unknown>;
+  /** every frame, after the backdrop is drawn: draw the scene's own geometry over it. Any GL state may be
+      changed; the engine sets its own again before the next frame. Use a vertex array object. */
+  onDraw?: (ctx: FrameContext) => void;
   /** the largest render scale, as a fraction of device pixels; heavy scenes lower it */
   maxScale?: number;
+  /** how far the view drifts with the pointer, 0 (still) to 1; default 0.35 */
+  parallax?: number;
 };
 
-export function startStage(canvas: HTMLCanvasElement, config: StageConfig): () => void {
-  const gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "high-performance", preserveDrawingBuffer: false });
+/** What the engine needs to know about the page. It never reads the page itself, so it can run in a worker:
+    whoever hosts it (lib/stage-host.ts) keeps this up to date. */
+export type StageEnv = {
+  /** the canvas as displayed, in CSS pixels */
+  width: number;
+  height: number;
+  /** the window, in CSS pixels */
+  winW: number;
+  winH: number;
+  dpr: number;
+  /** how far down the page the reader is, 0 at the top to 1 at the bottom */
+  scroll: number;
+  hidden: boolean;
+  /** a touch screen */
+  coarse: boolean;
+};
+
+export type StageEvents = {
+  /** the first frames are drawn: the picture can fade in */
+  ready: () => void;
+  /** the scene cannot run here: "context" if the browser gave no WebGL, "shader" if its picture failed to build */
+  fail: (why: "context" | "shader") => void;
+};
+
+export type StageHandle = {
+  /** the pointer, in window pixels */
+  move: (cx: number, cy: number) => void;
+  down: (cx: number, cy: number) => void;
+  leave: () => void;
+  /** something about the page changed */
+  update: (next: Partial<StageEnv>) => void;
+  dispose: () => void;
+};
+
+type Surface = HTMLCanvasElement | OffscreenCanvas;
+
+/** the window in CSS pixels, for a scene's own code: in a worker there is no window to ask. One scene runs
+    per worker (or per page), so one holder is enough. */
+export const viewport = { width: 1280, height: 720 };
+
+export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, events: StageEvents): StageHandle {
+  const opts: WebGLContextAttributes = { antialias: false, alpha: false, depth: true, powerPreference: "high-performance", preserveDrawingBuffer: false };
+  const el = canvas as HTMLCanvasElement;
+  const gl2 = el.getContext("webgl2", opts) as WebGL2RenderingContext | null;
+  const gl = (gl2 ?? el.getContext("webgl", opts)) as WebGLRenderingContext | null;
   if (!gl) {
-    canvas.style.display = "none";
-    return () => {};
+    events.fail("context");
+    return { move: () => {}, down: () => {}, leave: () => {}, update: () => {}, dispose: () => {} };
   }
+  viewport.width = env.winW;
+  viewport.height = env.winH;
   const dev = process.env.NODE_ENV !== "production";
+  const hooks = globalThis as unknown as { __stageTime?: number; __stageScroll?: number; __stage?: unknown };
+  const parallax = config.parallax ?? 0.35;
+  let disposed = false;
+  let raf = 0;
+  let built = false;
 
   const compile = (type: number, src: string) => {
     const sh = gl.createShader(type)!;
     gl.shaderSource(sh, src);
     gl.compileShader(sh);
-    if (dev && !gl.getShaderParameter(sh, gl.COMPILE_STATUS)) console.warn(`[${config.name}]`, gl.getShaderInfoLog(sh));
     return sh;
   };
   const program = gl.createProgram()!;
-  gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT));
-  gl.attachShader(program, compile(gl.FRAGMENT_SHADER, STAGE_HEADER + config.frag));
-  gl.bindAttribLocation(program, 0, "p");
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    canvas.style.display = "none";
-    return () => {};
-  }
-  gl.useProgram(program);
+  const vs = compile(gl.VERTEX_SHADER, VERT);
+  const fs = compile(gl.FRAGMENT_SHADER, STAGE_HEADER + config.frag);
   const cache = new Map<string, WebGLUniformLocation | null>();
   const u = (name: string) => {
     if (!cache.has(name)) cache.set(name, gl.getUniformLocation(program, name));
     return cache.get(name)!;
   };
 
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-  // noise made here from a fixed seed, so a scene is the same on every visit
-  const grain = new Uint8Array(256 * 256 * 4);
-  let seed = 7031;
-  for (let i = 0; i < grain.length; i++) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    grain[i] = seed >>> 24;
-  }
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, grain);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.uniform1i(u("uNoise"), 0);
+  const quad = gl.createBuffer();
+  const noise = gl.createTexture();
 
   let quality = 1;
+  // The drawing buffer is sized to the canvas as displayed (which leaves out a desktop scrollbar), so fine
+  // detail is drawn 1:1 instead of resampled.
+  const viewW = () => Math.max(env.width, 1);
+  const viewH = () => Math.max(env.height, 1);
   const resize = () => {
-    const w = Math.max(window.innerWidth, 1);
-    const scale = Math.min(window.devicePixelRatio || 1, config.maxScale ?? 1.5, 2200 / w) * quality;
-    canvas.width = Math.max(2, Math.round(window.innerWidth * scale));
-    canvas.height = Math.max(2, Math.round(window.innerHeight * scale));
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    const w = viewW();
+    const scale = Math.min(env.dpr || 1, config.maxScale ?? 1.25, 2000 / w) * quality;
+    const cw = Math.max(2, Math.round(w * scale));
+    const ch = Math.max(2, Math.round(viewH() * scale));
+    if (canvas.width !== cw) canvas.width = cw;
+    if (canvas.height !== ch) canvas.height = ch;
   };
-  const viewShift = () => (config.viewShift ? config.viewShift(window.innerWidth / Math.max(window.innerHeight, 1)) : 0);
+  const viewShift = () => (config.viewShift ? config.viewShift(viewW() / viewH()) : 0);
   const toScene = (x: number, y: number): [number, number] => {
-    const h = Math.max(window.innerHeight, 1);
-    return [(x - window.innerWidth / 2) / h + viewShift(), 1 - y / h];
+    const h = viewH();
+    return [(x - viewW() / 2) / h + viewShift(), 1 - y / h];
   };
 
   const rings: FrameContext["rings"] = [];
@@ -234,16 +313,45 @@ export function startStage(canvas: HTMLCanvasElement, config: StageConfig): () =
   const pointer: StagePointer = { x: -9, y: -9, here: false, push: 0, moved: 0 };
   const raw = { x: 0, y: 0, t: 0 };
   const look = { x: 0, y: 0 };
+  const grade: Grade = { mul: [1, 1, 1], add: [0, 0, 0], warm: 0 };
   let time = 0;
   let lastRing = 0;
   let scroll = 0;
+  let lastTarget = -1;
+  let scrollSpeed = 0;
   const addRing = (x: number, y: number, strength: number) => {
     rings.unshift({ x, y, born: time, strength });
     if (rings.length > TRAIL) rings.length = TRAIL;
   };
-  const ctx: FrameContext = { gl, u, time: 0, dt: 0, pointer, scroll: 0, addRing, rings };
+  // geometry for this machine: phones and few-core machines get less (the same judgement the cores and memory
+  // the browser reports allow; the frame-time check below still softens the picture if it is too much)
+  const density = (() => {
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const cores = nav.hardwareConcurrency || 4;
+    const mem = nav.deviceMemory || 4;
+    if (env.coarse) return cores >= 6 && mem >= 6 ? 0.6 : 0.42;
+    return cores >= 8 ? 1 : cores >= 4 ? 0.75 : 0.5;
+  })();
+  const par = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
+  const link = (vert: string, frag: string, attribs: Record<string, number> = {}): Linked => {
+    const prog = gl.createProgram()!;
+    const v = compile(gl.VERTEX_SHADER, vert);
+    const f = compile(gl.FRAGMENT_SHADER, frag);
+    gl.attachShader(prog, v);
+    gl.attachShader(prog, f);
+    for (const [name, at] of Object.entries(attribs)) gl.bindAttribLocation(prog, at, name);
+    gl.linkProgram(prog);
+    const ready = () => !par || !!gl.getProgramParameter(prog, par.COMPLETION_STATUS_KHR);
+    const ok = () => !!gl.getProgramParameter(prog, gl.LINK_STATUS);
+    const log = () => gl.getShaderInfoLog(v) || gl.getShaderInfoLog(f) || gl.getProgramInfoLog(prog) || "";
+    return { program: prog, ready, ok, log, wait: function* () { while (!ready()) yield "frame"; } };
+  };
+  const ctx: FrameContext = {
+    gl, gl2, u, time: 0, dt: 0, pointer, scroll: 0, scrollSpeed: 0, look, width: 0, height: 0, view: 0, grade, addRing, rings, density, link,
+    viewWidth: env.winW, viewHeight: env.winH,
+  };
 
-  const onMove = (cx: number, cy: number) => {
+  const move = (cx: number, cy: number) => {
     const [x, y] = toScene(cx, cy);
     const now = performance.now();
     if (raw.t) {
@@ -263,22 +371,15 @@ export function startStage(canvas: HTMLCanvasElement, config: StageConfig): () =
     }
     config.onMove?.(ctx);
   };
-  const onPointerMove = (e: PointerEvent) => onMove(e.clientX, e.clientY);
-  const onTouch = (e: TouchEvent) => {
-    if (e.touches[0]) onMove(e.touches[0].clientX, e.touches[0].clientY);
-  };
-  const onDown = (e: PointerEvent) => {
-    const t = e.target as Element | null;
-    if (t && t.closest("a, button, input, textarea, select, label, [role=button], [contenteditable]")) return;
-    const [x, y] = toScene(e.clientX, e.clientY);
+  const down = (cx: number, cy: number) => {
+    const [x, y] = toScene(cx, cy);
     if (config.waterLine !== undefined && y < config.waterLine) addRing(x, y, 1.6);
     config.onDown?.(x, y, ctx);
   };
-  const onLeave = () => {
+  const leave = () => {
     pointer.here = false;
   };
 
-  const grade: Grade = { mul: [1, 1, 1], add: [0, 0, 0], warm: 0 };
   const gradeAt = (sv: number) => {
     const g = config.grades;
     const x = Math.min(g.length - 1.001, Math.max(0, sv * (g.length - 1)));
@@ -294,20 +395,35 @@ export function startStage(canvas: HTMLCanvasElement, config: StageConfig): () =
     grade.warm = a.warm + (b.warm - a.warm) * k;
   };
 
-  let raf = 0;
-  let last = performance.now();
+  // the engine's own state, set again every frame since a scene's geometry may have changed it
+  const own = () => {
+    if (gl2) gl2.bindVertexArray(null);
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    if (gl2) gl2.vertexAttribDivisor(0, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, noise);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  };
+
+  let last = 0;
   let frames = 0;
-  let cost = 0;
+  let slow = 0;
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min((now - last) / 1000, 0.1);
+    const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
     last = now;
     time += dt;
-    const w = window as unknown as { __stageTime?: number; __stageScroll?: number };
-    const fixed = dev ? w.__stageTime : undefined;
+    const fixed = dev ? hooks.__stageTime : undefined;
 
-    const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    const target = dev && typeof w.__stageScroll === "number" ? w.__stageScroll : Math.min(1, window.scrollY / max);
+    const target = dev && typeof hooks.__stageScroll === "number" ? hooks.__stageScroll : Math.min(1, Math.max(0, env.scroll));
+    if (lastTarget >= 0) scrollSpeed = Math.max(scrollSpeed * Math.exp(-dt * 2.2), Math.min(1, (Math.abs(target - lastTarget) / Math.max(dt, 1e-3)) * 1.6));
+    lastTarget = target;
     scroll += (target - scroll) * Math.min(1, dt * 3);
     gradeAt(scroll);
 
@@ -315,20 +431,26 @@ export function startStage(canvas: HTMLCanvasElement, config: StageConfig): () =
     trailData.fill(0);
     rings.forEach((r, i) => trailData.set([r.x, r.y, time - r.born, r.strength], i * 4));
     pointer.push *= Math.exp(-dt * 2.5);
-    const lx = pointer.here ? (raw.x / window.innerWidth - 0.5) * 2 : 0;
-    const ly = pointer.here ? (0.5 - raw.y / window.innerHeight) * 2 : 0;
-    look.x += (lx - look.x) * Math.min(1, dt * 1.6);
-    look.y += (ly - look.y) * Math.min(1, dt * 1.6);
+    const lx = pointer.here ? (raw.x / Math.max(1, env.winW) - 0.5) * 2 * parallax : 0;
+    const ly = pointer.here ? (0.5 - raw.y / Math.max(1, env.winH)) * 2 * parallax : 0;
+    look.x += (lx - look.x) * Math.min(1, dt * 1.2);
+    look.y += (ly - look.y) * Math.min(1, dt * 1.2);
 
-    ctx.time = time;
+    ctx.time = typeof fixed === "number" ? fixed : time;
     ctx.dt = dt;
     ctx.scroll = scroll;
-    config.onFrame?.(ctx);
+    ctx.scrollSpeed = scrollSpeed;
+    ctx.width = canvas.width;
+    ctx.height = canvas.height;
+    ctx.view = viewShift();
+    ctx.viewWidth = env.winW;
+    ctx.viewHeight = env.winH;
 
-    const started = performance.now();
+    own();
+    config.onFrame?.(ctx);
     gl.uniform2f(u("uRes"), canvas.width, canvas.height);
-    gl.uniform1f(u("uTime"), typeof fixed === "number" ? fixed : time);
-    gl.uniform1f(u("uView"), viewShift());
+    gl.uniform1f(u("uTime"), ctx.time);
+    gl.uniform1f(u("uView"), ctx.view);
     gl.uniform2f(u("uLook"), look.x, look.y);
     gl.uniform4f(u("uPointer"), pointer.here ? pointer.x : -9, pointer.here ? pointer.y : -9, pointer.here ? 1 : 0, pointer.push);
     gl.uniform4fv(u("uTrail"), trailData);
@@ -337,52 +459,117 @@ export function startStage(canvas: HTMLCanvasElement, config: StageConfig): () =
     gl.uniform1f(u("uWarm"), grade.warm);
     gl.uniform1f(u("uScroll"), scroll);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    config.onDraw?.(ctx);
 
-    // a machine that struggles gets a softer picture rather than a slow page
-    if (frames < 120) {
-      gl.finish();
-      cost += performance.now() - started;
-      frames++;
-      // the loading counter waits for the first finished frames before it lifts
-      if (frames === 2) window.dispatchEvent(new Event("stage-ready"));
-      if (frames % 30 === 0) {
-        if (cost / 30 > 17 && quality > 0.5) {
+    frames++;
+    if (frames === 2) events.ready();
+    // a machine that struggles gets a softer picture rather than a slow page. This is judged from the time
+    // between frames, never by waiting on the GPU, so nothing is ever held up.
+    if (frames > 20 && frames <= 200) {
+      if (dt > 1 / 42) slow++;
+      if (frames % 60 === 20) {
+        if (slow > 30 && quality > 0.5) {
           quality = quality > 0.8 ? 0.72 : 0.52;
           resize();
         }
-        cost = 0;
+        slow = 0;
       }
     }
-    if (dev) (window as unknown as Record<string, unknown>).__stage = { name: config.name, quality, scroll, rings: rings.length, canvas: [canvas.width, canvas.height] };
+    if (dev) hooks.__stage = { name: config.name, quality, scroll, rings: rings.length, canvas: [canvas.width, canvas.height] };
   };
 
   const onVisibility = () => {
+    if (!built) return;
     cancelAnimationFrame(raf);
-    if (!document.hidden) {
-      last = performance.now();
+    if (!env.hidden && !disposed) {
+      last = 0;
       raf = requestAnimationFrame(frame);
     }
   };
 
-  window.addEventListener("pointermove", onPointerMove, { passive: true });
-  window.addEventListener("pointerdown", onDown, { passive: true });
-  window.addEventListener("touchmove", onTouch, { passive: true });
-  window.addEventListener("blur", onLeave);
-  document.documentElement.addEventListener("pointerleave", onLeave);
-  window.addEventListener("resize", resize);
-  document.addEventListener("visibilitychange", onVisibility);
-  resize();
-  raf = requestAnimationFrame(frame);
+  // The backdrop's shader compiles off the thread where the browser allows; it is only asked about once done.
+  const build = () => {
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.bindAttribLocation(program, 0, "p");
+    gl.linkProgram(program);
+    const ready = () => {
+      if (disposed) return;
+      if (par && !gl.getProgramParameter(program, par.COMPLETION_STATUS_KHR)) {
+        raf = requestAnimationFrame(ready);
+        return;
+      }
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        if (dev) console.warn(`[${config.name}]`, gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(program));
+        events.fail("shader");
+        return;
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      // noise made here from a fixed seed, so a scene is the same on every visit
+      const grain = new Uint8Array(256 * 256 * 4);
+      let seed = 7031;
+      for (let i = 0; i < grain.length; i++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        grain[i] = seed >>> 24;
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, noise);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, grain);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.useProgram(program);
+      gl.uniform1i(u("uNoise"), 0);
+      resize();
+      ctx.width = canvas.width;
+      ctx.height = canvas.height;
+      const begin = () => {
+        built = true;
+        if (!env.hidden) raf = requestAnimationFrame(frame);
+      };
+      const init = config.onInit?.(ctx);
+      if (!init) return begin();
+      // a generator builds in slices of about 6 ms a frame
+      const slice = () => {
+        if (disposed) return;
+        const end = performance.now() + 6;
+        try {
+          for (;;) {
+            const r = init.next();
+            if (r.done) return begin();
+            if (r.value === "frame" || performance.now() > end) break;
+          }
+        } catch (e) {
+          if (dev) console.warn(`[${config.name}] building failed`, e);
+          return begin();
+        }
+        raf = requestAnimationFrame(slice);
+      };
+      slice();
+    };
+    ready();
+  };
+  build();
 
-  return () => {
-    cancelAnimationFrame(raf);
-    window.removeEventListener("pointermove", onPointerMove);
-    window.removeEventListener("pointerdown", onDown);
-    window.removeEventListener("touchmove", onTouch);
-    window.removeEventListener("blur", onLeave);
-    document.documentElement.removeEventListener("pointerleave", onLeave);
-    window.removeEventListener("resize", resize);
-    document.removeEventListener("visibilitychange", onVisibility);
+  return {
+    move,
+    down,
+    leave,
+    update: (next) => {
+      const sized = (next.width !== undefined && next.width !== env.width) || (next.height !== undefined && next.height !== env.height) || (next.dpr !== undefined && next.dpr !== env.dpr);
+      const vis = next.hidden !== undefined && next.hidden !== env.hidden;
+      Object.assign(env, next);
+      viewport.width = env.winW;
+      viewport.height = env.winH;
+      if (sized && built) resize();
+      if (vis) onVisibility();
+    },
+    dispose: () => {
+      disposed = true;
+      cancelAnimationFrame(raf);
+    },
   };
 }
 

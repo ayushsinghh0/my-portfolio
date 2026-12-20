@@ -5,8 +5,9 @@ import { useEffect, useRef } from "react";
 /*
   The loading counter, shown once a visit. A script in the page head marks <html data-preload> before
   anything paints, so this panel covers the page from the first frame and never flashes on later pages.
-  The count follows what is really loading (fonts, the page, the first frames of the scene behind it),
-  but never runs faster than an even climb, then the panel lifts away like a curtain.
+  The count follows what is really loading (the fonts, then the page), but never runs faster than an even
+  climb, then the panel lifts away like a curtain. The scenery is not waited for: it is built once the page
+  is quiet and fades in by itself, so the words are never held back for the picture.
 */
 
 const KEY = "ar-loaded";
@@ -32,31 +33,14 @@ export function Preloader() {
       target = Math.max(target, to);
     };
 
-    let loaded = document.readyState === "complete";
-    let sceneReady = false;
-    const settle = () => {
-      if (loaded && sceneReady) raise(100);
-    };
     const onLoad = () => {
-      loaded = true;
-      raise(82);
-      // the About meadow and the dark sky do not announce themselves; give them a moment
-      timers.push(window.setTimeout(() => {
-        sceneReady = true;
-        settle();
-      }, 650));
-      settle();
+      raise(86);
+      timers.push(window.setTimeout(() => raise(100), 120));
     };
-    const onStage = () => {
-      sceneReady = true;
-      raise(92);
-      settle();
-    };
-    if (loaded) onLoad();
+    if (document.readyState === "complete") onLoad();
     else window.addEventListener("load", onLoad, { once: true });
-    window.addEventListener("stage-ready", onStage);
-    document.fonts?.ready.then(() => raise(56));
-    timers.push(window.setTimeout(() => raise(100), 5000));
+    document.fonts?.ready.then(() => raise(60));
+    timers.push(window.setTimeout(() => raise(100), 2400));
 
     const show = (value: number) => {
       const n = Math.round(value);
@@ -81,14 +65,14 @@ export function Preloader() {
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      // an even climb of at most 62 a second, slowing as it nears what has really loaded
+      // an even climb of at most 110 a second, slowing as it nears what has really loaded
       const gap = target - count;
-      count += Math.min(gap, Math.max(gap * dt * 3.2, 0), dt * 62);
+      count += Math.min(gap, Math.max(gap * dt * 4, 0), dt * 110);
       if (target >= 100 && 100 - count < 0.6) count = 100;
       show(count);
       if (count >= 100 && !finished) {
         finished = true;
-        timers.push(window.setTimeout(leave, 320));
+        timers.push(window.setTimeout(leave, 200));
         return;
       }
       raf = requestAnimationFrame(tick);
@@ -99,7 +83,6 @@ export function Preloader() {
       cancelAnimationFrame(raf);
       timers.forEach((t) => window.clearTimeout(t));
       window.removeEventListener("load", onLoad);
-      window.removeEventListener("stage-ready", onStage);
     };
   }, []);
 

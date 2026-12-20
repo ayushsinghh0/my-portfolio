@@ -72,13 +72,8 @@ export function ContactSection() {
 
   return (
     <section id="contact" ref={sectionRef} className="pt-8 md:pt-12">
-      <motion.div
-        initial={{ opacity: 0, y: 28 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.05 }}
-        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto max-w-[36rem]"
-      >
+      {/* rises in by CSS, so it shows at first paint instead of waiting for the scripts */}
+      <div className="rise mx-auto max-w-[36rem]" style={{ "--rise": "28px" } as React.CSSProperties}>
         <motion.h2
           style={{ y: reduceMotion ? 0 : headingDepth }}
           className="font-display text-3xl sm:text-4xl"
@@ -233,7 +228,7 @@ export function ContactSection() {
             </a>
           ))}
         </div>
-      </motion.div>
+      </div>
     </section>
   );
 }

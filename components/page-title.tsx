@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useScroll, useSpring, useTransform } from "framer-motion";
+import { motion, useScroll, useSpring, useTransform, type MotionStyle } from "framer-motion";
 import { useHydratedReducedMotion } from "@/components/ui/use-hydrated-reduced-motion";
 import { CinematicRevealText } from "@/components/ui/cinematic-text";
 
@@ -27,22 +27,16 @@ export function PageTitle({ subtitle = "Backend Engineer" }: PageTitleProps) {
   return (
     <section className="pt-5 text-center md:pt-7">
       <motion.h1
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        className="signature text-[var(--foreground)]"
-        style={{ y: reduceMotion ? 0 : headingDepth }}
+        className="rise signature text-[var(--foreground)]"
+        style={{ y: reduceMotion ? 0 : headingDepth, "--rise": "20px" } as MotionStyle}
       >
         <CinematicRevealText className="inline-block" duration={1}>
           Ayush Raj
         </CinematicRevealText>
       </motion.h1>
       <motion.p
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-        className="mt-1.5 text-[0.95rem] font-semibold tracking-[0.02em] text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] sm:text-[1.05rem]"
-        style={{ y: reduceMotion ? 0 : subtitleDepth }}
+        className="rise mt-1.5 text-[0.95rem] font-semibold tracking-[0.02em] text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] sm:text-[1.05rem]"
+        style={{ y: reduceMotion ? 0 : subtitleDepth, "--rise": "12px", "--rise-delay": "0.14s" } as MotionStyle}
       >
         <CinematicRevealText
           className="inline-block"

@@ -64,7 +64,8 @@ export function CityMap({ className = "" }: { className?: string }) {
             alt=""
             width={TILE}
             height={TILE}
-            loading="lazy"
+            // the tile under the pin shows from the start; the ring around it can wait
+            loading={tile.left === TILE && tile.top === TILE ? "eager" : "lazy"}
             draggable={false}
             style={{ left: tile.left, top: tile.top }}
           />

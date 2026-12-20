@@ -57,14 +57,19 @@ export function ProjectsSection() {
             key={item.key}
             className="relative h-[15.5rem] sm:h-[16.5rem] md:sticky md:top-[calc(9.75rem+env(safe-area-inset-top))] md:h-[min(72vh,32rem)]"
           >
+            {/* the first cards are on screen at once: they rise in by CSS, so they show at first paint instead of
+                waiting for the scripts; the cards further down still arrive as they are scrolled to */}
             <motion.div
-              initial={{ opacity: 0, y: reduceMotion ? 0 : 26 }}
-              whileInView={{ opacity: 1, y: 0 }}
+              initial={index < 2 ? false : { opacity: 0, y: reduceMotion ? 0 : 26 }}
+              whileInView={index < 2 ? undefined : { opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.2 }}
               transition={{ duration: 0.8, delay: Math.min(index * 0.08, 0.36), ease: [0.22, 1, 0.36, 1] }}
-              className="relative h-full origin-top md:h-[15.9rem] md:top-[var(--stack-offset)] lg:h-[16.95rem]"
+              className={`${index < 2 ? "rise " : ""}relative h-full origin-top md:h-[15.9rem] md:top-[var(--stack-offset)] lg:h-[16.95rem]`}
               style={{
                 "--stack-offset": `${Math.min(index * 4, 12)}%`,
+                "--rise": "26px",
+                "--rise-time": "0.8s",
+                "--rise-delay": `${index * 0.08}s`,
                 zIndex: index + 10,
               } as CSSProperties}
             >

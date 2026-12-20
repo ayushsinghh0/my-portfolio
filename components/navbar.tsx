@@ -19,6 +19,7 @@ import {
 import { SiLeetcode } from "react-icons/si";
 import { profile, socialLinks } from "@/data/portfolio";
 import { ThemeToggle } from "./theme-toggle";
+import { MusicToggle } from "./ambient-music";
 
 const sideLinks = [
   { href: "/projects", label: "Projects", icon: FiFolder },
@@ -188,6 +189,7 @@ export function Navbar() {
             <span>more</span>
             <FiChevronDown className="mnav-chevron" aria-hidden />
           </button>
+          <MusicToggle className="mnav-music" />
         </nav>
 
         <AnimatePresence>

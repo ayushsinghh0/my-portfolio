@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Sans, Fraunces, JetBrains_Mono, Kalam, Instrument_Serif, Sacramento, Unbounded } from "next/font/google";
 import { HangingThemeToggle } from "@/components/hanging-theme-toggle";
+import { AmbientMusic } from "@/components/ambient-music";
 import { Preloader } from "@/components/preloader";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import "./globals.css";
@@ -16,6 +17,8 @@ const kalam = Kalam({
   subsets: ["latin"],
   weight: ["300", "400"],
   display: "swap",
+  // not needed for the first paint, so it is fetched when used rather than preloaded
+  preload: false,
 });
 
 const signature = Instrument_Serif({
@@ -24,6 +27,8 @@ const signature = Instrument_Serif({
   weight: "400",
   style: ["normal", "italic"],
   display: "swap",
+  // not needed for the first paint, so it is fetched when used rather than preloaded
+  preload: false,
 });
 
 // the name at the top of every page, written like a signature
@@ -38,6 +43,8 @@ const jetBrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   subsets: ["latin"],
   display: "swap",
+  // not needed for the first paint, so it is fetched when used rather than preloaded
+  preload: false,
 });
 
 const fraunces = Fraunces({
@@ -51,6 +58,8 @@ const unbounded = Unbounded({
   variable: "--font-unbounded",
   subsets: ["latin"],
   display: "swap",
+  // not needed for the first paint, so it is fetched when used rather than preloaded
+  preload: false,
 });
 
 const themeInitScript = `
@@ -154,6 +163,8 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: hydrationSanitizerScript }} />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: preloadScript }} />
+        {/* the home map's tiles come from here: open the connection while the page is still arriving */}
+        <link rel="preconnect" href="https://tile.openstreetmap.org" />
       </head>
       <body
         suppressHydrationWarning
@@ -169,6 +180,7 @@ export default function RootLayout({
         >
           <Preloader />
           <HangingThemeToggle />
+          <AmbientMusic />
           {children}
         </ThemeProvider>
       </body>

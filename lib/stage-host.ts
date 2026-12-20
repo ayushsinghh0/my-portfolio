@@ -1,0 +1,171 @@
+/*
+  The page's side of a scene. It waits until the page has loaded and gone quiet, hands the canvas to the
+  scene's worker, and from then on only passes along what the scene cannot see for itself: the pointer, how
+  far the page is scrolled, the size of the window, and whether the tab is showing. All the building and
+  drawing happens in the worker, so the page's own thread stays free for the words and cards.
+
+  Where a browser cannot draw WebGL in a worker, the same scene runs on the page instead.
+*/
+import { whenQuiet } from "@/lib/when-quiet";
+import type { StageConfig, StageEnv, StageHandle } from "@/lib/stage-engine";
+import type { FromStage, ToStage } from "@/lib/stage-worker";
+
+export type StageSource = {
+  /** start the scene's worker */
+  worker: () => Worker;
+  /** the same scene's recipe, for running on the page when a worker cannot */
+  local: () => Promise<() => StageConfig>;
+};
+
+export type MountOptions = {
+  /** false after a worker has already failed here: run on the page */
+  useWorker: boolean;
+  /** the worker could not get WebGL: the caller should mount again on a fresh canvas with useWorker false */
+  onWorkerFailed: () => void;
+};
+
+export function mountStage(canvas: HTMLCanvasElement, source: StageSource, options: MountOptions): () => void {
+  // the picture fades in once it is drawn; until then the page's own gradient shows
+  canvas.style.opacity = "0";
+  canvas.style.transition = "opacity 0.9s ease";
+
+  let disposed = false;
+  let worker: Worker | null = null;
+  let handle: StageHandle | null = null;
+  const cleanups: (() => void)[] = [];
+
+  const scrollNow = () => Math.min(1, Math.max(0, window.scrollY / Math.max(1, document.documentElement.scrollHeight - window.innerHeight)));
+  const readEnv = (): StageEnv => ({
+    width: canvas.clientWidth || window.innerWidth,
+    height: canvas.clientHeight || window.innerHeight,
+    winW: window.innerWidth,
+    winH: window.innerHeight,
+    dpr: window.devicePixelRatio || 1,
+    scroll: scrollNow(),
+    hidden: document.hidden,
+    coarse: window.matchMedia("(pointer: coarse)").matches,
+  });
+
+  const send = (m: ToStage) => {
+    if (worker) worker.postMessage(m);
+    else if (!handle || m.type === "init") return;
+    else if (m.type === "env") handle.update(m.env);
+    else if (m.type === "move") handle.move(m.x, m.y);
+    else if (m.type === "down") handle.down(m.x, m.y);
+    else handle.leave();
+  };
+  const shown = () => {
+    if (disposed) return;
+    canvas.style.opacity = "1";
+    window.dispatchEvent(new Event("stage-ready"));
+  };
+  const hide = () => {
+    canvas.style.display = "none";
+  };
+
+  const start = () => {
+    if (disposed) return;
+    const env = readEnv();
+    const canWork = options.useWorker && typeof Worker === "function" && typeof canvas.transferControlToOffscreen === "function";
+    if (canWork) {
+      try {
+        worker = source.worker();
+        const off = canvas.transferControlToOffscreen();
+        worker.onmessage = (e: MessageEvent<FromStage>) => {
+          if (e.data.type === "ready") shown();
+          else if (e.data.why === "context") options.onWorkerFailed();
+          else hide();
+        };
+        worker.onerror = (e) => {
+          if (process.env.NODE_ENV !== "production") console.warn("[stage] worker failed:", e.message, e.filename, e.lineno);
+          options.onWorkerFailed();
+        };
+        worker.postMessage({ type: "init", canvas: off, env } satisfies ToStage, [off]);
+      } catch {
+        worker?.terminate();
+        worker = null;
+        options.onWorkerFailed();
+        return;
+      }
+    } else {
+      source.local().then(async (make) => {
+        if (disposed) return;
+        const { runStage } = await import("@/lib/stage-engine");
+        if (disposed) return;
+        handle = runStage(canvas, make(), env, { ready: shown, fail: hide });
+      });
+    }
+
+    // the pointer is passed on at most once a frame
+    let moveTo: { x: number; y: number } | null = null;
+    let tick = 0;
+    let envDue = false;
+    const flush = () => {
+      tick = 0;
+      if (moveTo) send({ type: "move", x: moveTo.x, y: moveTo.y });
+      moveTo = null;
+      if (envDue) send({ type: "env", env: readEnv() });
+      envDue = false;
+    };
+    const queue = () => {
+      if (!tick) tick = requestAnimationFrame(flush);
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      moveTo = { x: e.clientX, y: e.clientY };
+      queue();
+    };
+    const onTouch = (e: TouchEvent) => {
+      if (!e.touches[0]) return;
+      moveTo = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      queue();
+    };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (t && t.closest("a, button, input, textarea, select, label, [role=button], [contenteditable]")) return;
+      send({ type: "down", x: e.clientX, y: e.clientY });
+    };
+    const onLeave = () => send({ type: "leave" });
+    const onEnv = () => {
+      envDue = true;
+      queue();
+    };
+    // a hidden tab runs no frames, so this one is sent at once
+    const onVisibility = () => send({ type: "env", env: { hidden: document.hidden } });
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerdown", onDown, { passive: true });
+    window.addEventListener("touchmove", onTouch, { passive: true });
+    window.addEventListener("blur", onLeave);
+    document.documentElement.addEventListener("pointerleave", onLeave);
+    window.addEventListener("resize", onEnv);
+    window.addEventListener("scroll", onEnv, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+    // a scrollbar appearing or leaving changes the canvas width, and a page growing changes how far "the
+    // bottom" is, without any window resize
+    const sizeWatch = typeof ResizeObserver === "function" ? new ResizeObserver(onEnv) : null;
+    sizeWatch?.observe(canvas);
+    sizeWatch?.observe(document.body);
+    cleanups.push(() => {
+      cancelAnimationFrame(tick);
+      sizeWatch?.disconnect();
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("touchmove", onTouch);
+      window.removeEventListener("blur", onLeave);
+      document.documentElement.removeEventListener("pointerleave", onLeave);
+      window.removeEventListener("resize", onEnv);
+      window.removeEventListener("scroll", onEnv);
+      document.removeEventListener("visibilitychange", onVisibility);
+    });
+  };
+
+  const cancel = whenQuiet(start);
+
+  return () => {
+    disposed = true;
+    cancel();
+    cleanups.forEach((c) => c());
+    worker?.terminate();
+    handle?.dispose();
+  };
+}
