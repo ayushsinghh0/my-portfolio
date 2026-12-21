@@ -143,14 +143,14 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
     ({ "--rise": `${distance}px`, "--rise-delay": `${delay}s` }) as CSSProperties;
 
   return (
-    <SiteShell backdrop="valley">
+    <SiteShell>
       <PageTitle subtitle="Software Engineer" />
 
       <article key={project.slug} className="pd" style={{ "--c": tint } as CSSProperties}>
         <Reveal />
 
         <nav className="pd-nav rise" style={rise(0.1, 10)} aria-label="Projects">
-          <Link href="/projects" className="pd-back">
+          <Link prefetch={false} href="/projects" className="pd-back">
             <span className="pd-back-arrow" aria-hidden>
               <FiArrowLeft />
             </span>
@@ -263,7 +263,7 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
               <li key={item.slug} className="pd-row">
                 <span className="pd-row-n">{two(itemIndex + 1)}</span>
                 <span className="pd-row-t">
-                  <Link href={`/projects/${item.slug}`} className="pd-row-link">
+                  <Link prefetch={false} href={`/projects/${item.slug}`} className="pd-row-link">
                     {item.cardTitle ?? item.title}
                   </Link>
                   <span className="pd-row-sub">{item.stackDescription ?? item.description}</span>
@@ -279,7 +279,7 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
             ))}
           </ul>
 
-          <Link href="/projects" className="pd-back pd-back-end">
+          <Link prefetch={false} href="/projects" className="pd-back pd-back-end">
             <span className="pd-back-arrow" aria-hidden>
               <FiArrowLeft />
             </span>

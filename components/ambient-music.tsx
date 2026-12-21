@@ -58,8 +58,25 @@ export function AmbientMusic() {
   useEffect(() => {
     setTheme(themeFor(pathname));
   }, [pathname]);
-  // the sound is made ready ahead of the first click (behind the loading screen on a first visit)
-  useEffect(() => whenQuiet(prepareAudio), []);
+  // The sound is made ready ahead of the first click, behind the loading screen on a first visit. Opening it holds
+  // the page up for a moment, a good part of a second on a slow phone. A phone's screen waits for nothing it does
+  // not need, so there it is done while the screen slides away: that movement does not run on the page's thread,
+  // and nothing beneath can be touched yet.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!root.hasAttribute("data-loading") || !window.matchMedia("(pointer: coarse)").matches) return whenQuiet(prepareAudio);
+    let frame = 0;
+    const onLift = () => {
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(prepareAudio);
+      });
+    };
+    window.addEventListener("warm-done", onLift, { once: true });
+    return () => {
+      window.removeEventListener("warm-done", onLift);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
 
   useEffect(() => {
     const remove = () => GESTURES.forEach((type) => window.removeEventListener(type, first, true));

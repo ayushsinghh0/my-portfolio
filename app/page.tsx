@@ -13,7 +13,7 @@ export default async function Home() {
   const contributions = await getContributions(profile.githubUser);
 
   return (
-    <SiteShell hideFooter maxWidthClass="max-w-[88rem]" backdrop="snow">
+    <SiteShell hideFooter maxWidthClass="max-w-[88rem]">
       <HeroSection />
       <HomeIntro />
       <HomeOverview contributions={contributions} />

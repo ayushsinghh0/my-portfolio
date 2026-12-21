@@ -626,6 +626,8 @@ export type SkyState = {
   calm?: boolean;
   /** a modest machine */
   lite?: boolean;
+  /** a very modest one: the night sky is drawn a few times a second, and rests while the page does */
+  still?: boolean;
   /** kept ready for the dark theme while the light one shows its own scene: it draws its first frame, then
       waits until the theme is switched to it */
   standby?: boolean;
@@ -843,7 +845,7 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
   let shown = false;
   // frames still to draw on standby: the first, and one after the canvas is resized (which clears it)
   let owed = 1;
-  const paused = () => state.hidden || (!!state.standby && owed <= 0);
+  const paused = () => state.hidden || (!!state.standby && owed <= 0) || (!!state.still && !!state.calm && shown);
 
   const frame = (now: number) => {
     if (paused()) {
@@ -853,8 +855,8 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
     raf = requestAnimationFrame(frame);
     acc += Math.min((now - last) / 1000, 0.1);
     last = now;
-    // about 32 frames a second; 24 on a modest machine, and 20 there while the page is calm
-    if (acc < 1 / (state.lite ? (state.calm ? 20 : 24) : 32)) return;
+    // about 32 frames a second; 24 on a modest machine, 20 there while the page is calm, and 10 on a very modest one
+    if (acc < 1 / (state.still ? 10 : state.lite ? (state.calm ? 20 : 24) : 32)) return;
     time += acc;
     // while developing, a fixed moment can be asked for so a still frame can be inspected
     const fixed = dev ? hooks.__sceneTime : undefined;
@@ -948,7 +950,7 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
     update: (next) => {
       const themed = next.dark !== undefined && next.dark !== state.dark;
       const sized = (next.winW !== undefined && next.winW !== state.winW) || (next.winH !== undefined && next.winH !== state.winH) || (next.dpr !== undefined && next.dpr !== state.dpr);
-      const vis = (next.hidden !== undefined && next.hidden !== state.hidden) || (next.standby !== undefined && next.standby !== state.standby);
+      const vis = (next.hidden !== undefined && next.hidden !== state.hidden) || (next.standby !== undefined && next.standby !== state.standby) || (!!(next.still ?? state.still) && next.calm !== undefined && next.calm !== state.calm);
       const warmed = next.warming === false && state.warming;
       Object.assign(state, next);
       if (themed || warmed) {

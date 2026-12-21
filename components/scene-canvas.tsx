@@ -143,6 +143,12 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
     let worstGrow = 0;
     let worstStart = 0;
     let worstAt = 0;
+    // On a touch screen the scenery is as tall as the screen can be (100lvh, in the stylesheet) and stays so. The
+    // window's own height changes each time the address bar slides away under a scrolling finger, and when the
+    // keyboard opens: growing the whole network again for that, in the middle of a scroll, was the heaviest
+    // thing a phone was ever asked to do here. Only a new width (the phone turned over) grows it again.
+    const tall = () => (coarse ? Math.max(base.clientHeight, window.innerHeight) : window.innerHeight);
+    const size = () => (coarse ? String(window.innerWidth) : window.innerWidth + "x" + window.innerHeight);
     // the theme switch hangs here: nothing grows over it
     const lamp = { x: -1e4, y: -1e4, r: 0 };
 
@@ -518,7 +524,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       // (a canvas stretched much further would blur them thicker); a weak phone keeps the smaller one
       const dpr = Math.min(window.devicePixelRatio || 1, coarse ? (memory >= 6 && cores >= 6 ? 2 : 1.5) : 2);
       w = window.innerWidth;
-      h = window.innerHeight;
+      h = tall();
       cols = Math.ceil(w / CELL) + 1;
       for (const canvas of [base, glow]) {
         canvas.width = Math.round(w * dpr);
@@ -672,7 +678,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
         const vy = Math.max(h * 0.1, Math.min(h * 0.92, (a.ay + b.ay) * 0.25 + h * 0.25 + (Math.random() - 0.5) * h * 0.4));
         if (b !== a && !nearLamp(vx, vy)) jobs.push({ a, b, via: [vx, vy], tries: 0 });
       }
-      grownFor = w + "x" + h;
+      grownFor = size();
     };
 
     const nearest = (x: number, y: number, reach: number) => {
@@ -753,12 +759,11 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
     let hoverBox = { left: 0, top: 0, right: 0, bottom: 0 };
 
     const tick = (now: number) => {
-      if (!root.classList.contains("dark")) return;
       let dt = Math.min((now - lastFrame) / 1000, 0.05);
       lastFrame = now;
       // while developing, the fire can be slowed right down so a single frame of it can be studied
       if (process.env.NODE_ENV !== "production") dt *= (window as unknown as { __sceneSlow?: number }).__sceneSlow ?? 1;
-      if (grownFor !== window.innerWidth + "x" + window.innerHeight && now - lastGrow > 400) {
+      if (grownFor !== size() && now - lastGrow > 400) {
         lastGrow = now;
         const t1 = performance.now();
         start();
@@ -778,7 +783,8 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
         if (process.env.NODE_ENV !== "production") worstGrow = Math.max(worstGrow, performance.now() - began);
       }
 
-      const card = document.querySelector(".tile:hover");
+      // a finger does not hover: after a tap the browser leaves the card "hovered", which burned on for good
+      const card = coarse ? null : document.querySelector(".tile:hover");
       if (card !== hovered) {
         hovered = card;
         lastBlaze = 0;
@@ -923,8 +929,30 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       }
       gctx.globalCompositeOperation = "source-over";
     };
-    const frame = (now: number) => {
+    // The loop runs only while there is something to draw: branches growing, fire in them, a card lit by the
+    // pointer. The rest of the time it is stopped, and whatever starts a fire (or a new size, or the theme) wakes
+    // it. A touch screen or a modest machine draws it every other frame, which fire hides well.
+    const every = coarse || root.hasAttribute("data-lite") ? 30 : 0;
+    const alive = () =>
+      root.classList.contains("dark") &&
+      !document.hidden &&
+      (grownFor !== size() || steps.length > 0 || !settled || drawn || sparks.length > 0 || hot.length > 0 || embers.length > 0 || hovered !== null || hoverAmt >= 0.01);
+    const wake = () => {
+      if (raf || document.hidden || !root.classList.contains("dark")) return;
+      lastFrame = performance.now() - 16;
       raf = requestAnimationFrame(frame);
+    };
+    const frame = (now: number) => {
+      raf = 0;
+      if (!root.classList.contains("dark") || document.hidden) return;
+      if (every && now - lastFrame < every) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      draw(now);
+      if (alive()) raf = requestAnimationFrame(frame);
+    };
+    const draw = (now: number) => {
       if (process.env.NODE_ENV === "production") return tick(now);
       // while developing, the longest a frame of this has taken is kept, to be read from the console
       const t0 = performance.now();
@@ -940,6 +968,8 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
     let lastStrike = 0;
     const onMove = (e: PointerEvent) => {
       if (!root.classList.contains("dark")) return;
+      // a mouse may have come over a card, whose light the loop draws
+      if (!coarse) wake();
       const now = performance.now();
       const moved = Math.hypot(e.clientX - lastX, e.clientY - lastY);
       if (moved < 12 || now - lastStrike < 60) return;
@@ -952,18 +982,20 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       }
       lastX = e.clientX;
       lastY = e.clientY;
-      if (fired) lastStrike = now;
+      if (fired) {
+        lastStrike = now;
+        wake();
+      }
     };
     // a click or tap reaches further and sends the fire further
     const onDown = (e: PointerEvent) => {
       if (!root.classList.contains("dark")) return;
       lastX = e.clientX;
       lastY = e.clientY;
-      if (strike(e.clientX, e.clientY, 70, 420)) lastStrike = performance.now();
-    };
-    const onVisibility = () => {
-      cancelAnimationFrame(raf);
-      if (!document.hidden) raf = requestAnimationFrame(frame);
+      if (strike(e.clientX, e.clientY, 70, 420)) {
+        lastStrike = performance.now();
+        wake();
+      }
     };
 
     // a phone, while it scrolls: now and then a little fire runs through the roots in the middle of the
@@ -976,6 +1008,7 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
       for (let k = 0; k < 4; k++) {
         if (strike(w * (0.2 + 0.6 * Math.random()), h * (0.22 + 0.56 * Math.random()), 46, 150)) {
           lastScrollFire = now;
+          wake();
           break;
         }
       }
@@ -1037,15 +1070,23 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
         };
       };
     }
-    document.addEventListener("visibilitychange", onVisibility);
-    raf = requestAnimationFrame(frame);
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("resize", wake);
+    window.addEventListener("load", wake);
+    // the theme is a class on <html>: switched to the dark one, the branches wake
+    const themeWatch = new MutationObserver(wake);
+    themeWatch.observe(root, { attributes: true, attributeFilter: ["class"] });
+    wake();
 
     return () => {
       cancelAnimationFrame(raf);
+      themeWatch.disconnect();
+      window.removeEventListener("resize", wake);
+      window.removeEventListener("load", wake);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("scroll", onScroll);
-      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("visibilitychange", wake);
     };
   }, [baseRef, glowRef]);
 }
@@ -1083,9 +1124,11 @@ export function SceneCanvas({ onlyDark = false, standby = false }: { onlyDark?: 
     const cleanups: (() => void)[] = [];
 
     const card: SkyState["card"] = { on: false, x: 0, y: 0, hw: 0, hh: 0, tint: [1, 1, 1] };
+    const touch = window.matchMedia("(pointer: coarse)").matches;
     const read = (): SkyState => ({
       winW: window.innerWidth,
-      winH: window.innerHeight,
+      // as tall as a phone's screen gets, whatever its address bar is doing (see useBranches)
+      winH: touch ? Math.max(canvas.clientHeight, window.innerHeight) : window.innerHeight,
       dpr: window.devicePixelRatio || 1,
       dark: onlyDarkRef.current || root.classList.contains("dark"),
       hidden: document.hidden,
@@ -1093,6 +1136,7 @@ export function SceneCanvas({ onlyDark = false, standby = false }: { onlyDark?: 
       card: { ...card, tint: [...card.tint] },
       calm: root.hasAttribute("data-calm"),
       lite: root.hasAttribute("data-lite"),
+      still: root.hasAttribute("data-still"),
       standby: standbyRef.current,
       warming: root.hasAttribute("data-loading"),
     });
@@ -1244,7 +1288,7 @@ export function SceneCanvas({ onlyDark = false, standby = false }: { onlyDark?: 
       });
     };
 
-    const cancel = whenQuiet(start);
+    const cancel = whenQuiet(start, { modest: root.hasAttribute("data-still") });
     return () => {
       disposed = true;
       cancel();

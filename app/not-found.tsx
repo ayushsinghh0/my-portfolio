@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 /* Any address the site does not have. Same shell and scenery as the rest, one line, two ways out. */
 export default function NotFound() {
   return (
-    <SiteShell hideFooter backdrop="road">
+    <SiteShell hideFooter>
       <section className="nf">
         <p className="nf-code rise">404</p>
         <h1 className="nf-title rise" style={{ "--rise-delay": "0.06s" } as React.CSSProperties}>
@@ -21,7 +21,7 @@ export default function NotFound() {
         </p>
         <div className="nf-actions rise" style={{ "--rise-delay": "0.22s" } as React.CSSProperties}>
           <GoBack className="nf-btn" />
-          <Link href="/" className="nf-btn nf-btn-main">
+          <Link prefetch={false} href="/" className="nf-btn nf-btn-main">
             Take me home
           </Link>
         </div>

@@ -8,6 +8,8 @@ import { SceneView } from "@/components/scene-view";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { Loader } from "@/components/loader";
 import { Warmup } from "@/components/warmup";
+import { Shell } from "@/components/shell";
+import { PAGE_RULE, PAGE_SCENE } from "@/components/page-name";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -100,6 +102,10 @@ const themeInitScript = `
   from the first frame, and counted here, from the start, so the count moves before any of the page's scripts
   have arrived. The count climbs evenly (a hundred in no less than SHORTEST ms) but never past the step the
   warm-up has reached (components/warmup.tsx); at LONGEST it finishes whatever is left. Then the screen lifts.
+  A phone's is short: it has no hovers to prepare, so its page is drawn beneath the screen from the first moment,
+  as it arrives, and the screen lifts as soon as that page is whole and answers a finger.
+  lost: how late a phone's timers have run so far, added up: its own speed, as the tier's second opinion. Timers,
+  and not frames, as frames also wait for the stylesheet, and a quick phone on a slow line is not a slow phone.
   tone: the screen keeps the colours it started in while the warm-up switches the theme beneath it.
 */
 const loaderScript = `
@@ -108,8 +114,10 @@ const loaderScript = `
   try { if (sessionStorage.getItem("ar-warm")) return; } catch (e) { return; }
   root.setAttribute("data-loading", "");
   root.setAttribute("data-tone", root.classList.contains("dark") ? "dark" : "light");
-  const SHORTEST = 2500, LONGEST = 3500;
-  const W = (window.__warm = { goal: 0, soft: 14, since: 0, ready: false, done: false, scenes: false });
+  const touch = matchMedia("(pointer: coarse)").matches;
+  const SHORTEST = touch ? 900 : 1500, LONGEST = 3500;
+  const W = (window.__warm = { goal: 0, soft: touch ? 40 : 14, since: 0, ready: false, done: false, scenes: false, touch, lost: 0 });
+  if (touch) root.setAttribute("data-warm", "frame page");
   let el = null, step = null;
   W.at = (goal, soft, label) => {
     W.goal = Math.max(W.goal, goal);
@@ -119,14 +127,27 @@ const loaderScript = `
     if (label && step) step.textContent = label;
   };
   W.finish = () => { W.ready = true; };
-  const show = (v) => {
-    el = el || document.getElementById("loader");
-    if (!el) return;
+  // only the wheels that turn are touched; a phone turns them a dozen times a second at most, as every turn is
+  // time taken from the page starting up beneath
+  let wheels = null, line = null, drawn = -1, drawnAt = 0;
+  const at = [0, 0, 0];
+  const show = (v, now) => {
+    if (!line) {
+      el = el || document.getElementById("loader");
+      line = el && el.querySelector(".loader-line");
+      if (!line) return;
+      wheels = el.querySelectorAll(".loader-wheel > span");
+    }
+    if (v < 100 && (v === drawn || (touch && now - drawnAt < 85))) return;
+    drawn = v;
+    drawnAt = now;
     const n = Math.floor(v);
-    el.style.setProperty("--d0", n >= 100 ? "1" : "0");
-    el.style.setProperty("--d1", String(Math.floor(n / 10) % 10));
-    el.style.setProperty("--d2", String(n % 10));
-    el.style.setProperty("--n", (v / 100).toFixed(4));
+    [n >= 100 ? 1 : 0, Math.floor(n / 10) % 10, n % 10].forEach((d, i) => {
+      if (at[i] === d) return;
+      at[i] = d;
+      wheels[i].style.translate = "0 " + d * -1.16 + "em";
+    });
+    line.style.scale = (v / 100).toFixed(3) + " 1";
   };
   const lift = () => {
     if (W.done) return;
@@ -145,32 +166,45 @@ const loaderScript = `
       root.removeAttribute("data-lifting");
     }, 1000);
   };
+  // a phone still fetching the page's code waits a little longer for it: lifted without it, the page would not
+  // answer a finger
+  const last100 = () => (touch && !W.goal ? 4200 : LONGEST);
   let shown = 0, last = 0, full = 0;
   const tick = (now) => {
     if (W.done) return;
     const real = last ? (now - last) / 1000 : 0.016;
     const dt = Math.min(0.1, real);
     last = now;
-    if (now >= LONGEST) W.ready = true;
+    if (now >= last100()) W.ready = true;
     const even = (100 * now) / SHORTEST;
     const creep = W.goal + (W.soft - W.goal) * (1 - Math.exp(-(now - W.since) / 800));
     const target = Math.min(even, W.ready ? 100 : Math.min(99, creep));
-    // once everything is done it runs out the rest in a quarter of a second, however slowly frames come
-    if (W.ready && even >= 100) shown = Math.min(100, shown + Math.max((100 - shown) * Math.min(1, real * 6), real * 60));
+    // once everything is done it runs out the rest in a moment, however slowly frames come
+    if (W.ready && even >= 100) shown = Math.min(100, shown + Math.max((100 - shown) * Math.min(1, real * 9), real * 180));
     else if (target > shown) shown = Math.min(target, shown + Math.max((target - shown) * Math.min(1, dt * 5), dt * 8));
-    show(shown);
+    show(shown, now);
     if (shown >= 100) {
       full = full || now;
-      if (now - full > 120) return lift();
+      if (now - full > 70) return lift();
     }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+  if (touch) {
+    let due = performance.now() + 50;
+    const beat = () => {
+      const now = performance.now();
+      if (now - due > 40) W.lost += now - due;
+      due = now + 50;
+      if (!W.done) setTimeout(beat, 50);
+    };
+    setTimeout(beat, 50);
+  }
   // a tab opened in the background draws no frames: its screen still lifts on time, and so does one whose
   // frames come slowly, so the screen and its 0.8 s curtain are gone by five seconds whatever happens
   const check = () => {
     if (W.done) return;
-    if (performance.now() >= LONGEST + (document.hidden ? 0 : 250)) lift();
+    if (performance.now() >= last100() + (document.hidden ? 0 : 250)) lift();
     else setTimeout(check, 100);
   };
   setTimeout(check, LONGEST);
@@ -183,11 +217,19 @@ try { if (sessionStorage.getItem("ar-scene-view")) document.documentElement.clas
 
 /*
   How much the machine can take, decided before the first paint so the page never has to change its look:
-  - lite: a computer or phone with 4 GB of memory or less, or 4 cores or fewer (or one whose scene found it
-    struggling earlier in this visit). The frosted glass is drawn without its live blur, the scenes draw 30
-    times a second with less grass, and the photograph comes at its smaller size.
-  - still: 2 GB or less, or the reader has asked their browser to save data. Each scene is a still picture of
-    itself: nothing is drawn live at all.
+  - high: everything.
+  - mid (data-lite): 4 GB of memory or less, or a computer with 4 cores or fewer. The frosted glass is drawn
+    without its live blur, the scenes draw 30 times a second with less grass, and rest while a phone is scrolled.
+  - low (data-lite and data-still): 2 GB or less, a phone with 2 cores, or a reader saving data (or on a very slow
+    line). Each light scene is a sharp still of itself: nothing is drawn live but the quiet night sky.
+  The memory a browser reports is rounded (a 6 GB phone says 4, a 3 GB one 2 or 4), and Safari and Firefox do not
+  say at all; Safari also gives every iPhone 2 cores, so on a phone the cores count only beside a known memory.
+  What a machine says is therefore only the first guess. Behind the loading screen a phone's own speed is
+  measured (components/warmup.tsx), a scene that cannot keep its pace says so (lib/stage-host.ts), and either can
+  lower the tier for the rest of the visit (lib/tier.ts, kept in sessionStorage).
+  - data-poster: phones, tablets and modest machines open on a sharp still of the scene, fetched here at once in
+    the light theme; the live scene, where there is one, fades in over it once the page is open and quiet.
+  - data-page: which page is open, for the stylesheet (components/shell.tsx keeps it in step).
   - calm: set while nothing on the page has moved (pointer, key, wheel, scroll, touch) for a few seconds. On a
     phone or a lite machine the scenes then draw less often, and on a lite one the endless decorative loops rest
     too; the first touch wakes everything at once. A capable computer carries on as it was.
@@ -198,14 +240,29 @@ const machineScript = `
   const root = document.documentElement;
   const nav = navigator;
   const ask = location.search;
-  const mem = nav.deviceMemory || 8;
-  const cores = nav.hardwareConcurrency || 8;
-  const save = !!(nav.connection && nav.connection.saveData);
-  let kept = false;
-  try { kept = !!sessionStorage.getItem("ar-lite"); } catch {}
-  const still = /[?&]still\\b/.test(ask) || mem <= 2 || save;
-  if (still) root.setAttribute("data-still", "");
-  if (still || kept || /[?&]lite\\b/.test(ask) || mem <= 4 || cores <= 4) root.setAttribute("data-lite", "");
+  const touch = matchMedia("(pointer: coarse)").matches;
+  const memory = nav.deviceMemory || 0;
+  const cores = memory || !touch ? nav.hardwareConcurrency || 0 : 0;
+  const line = nav.connection || {};
+  const sparing = !!line.saveData || /2g/.test(line.effectiveType || "");
+  let kept = "";
+  try { kept = sessionStorage.getItem("ar-tier") || ""; } catch {}
+  const low = sparing || kept === "low" || /[?&]still\\b/.test(ask) || (memory && memory <= 2) || (touch && cores && cores <= 2);
+  const mid = low || kept === "mid" || /[?&]lite\\b/.test(ask) || (memory && memory <= 4) || (cores && cores <= 4);
+  root.dataset.tier = low ? "low" : mid ? "mid" : "high";
+  if (mid) root.setAttribute("data-lite", "");
+  if (low) root.setAttribute("data-still", "");
+  const page = (root.dataset.page = ${PAGE_RULE});
+  if (mid || touch) {
+    root.setAttribute("data-poster", "");
+    if (!root.classList.contains("dark")) {
+      const early = document.createElement("link");
+      early.rel = "preload";
+      early.as = "image";
+      early.href = "/posters/" + ${JSON.stringify(PAGE_SCENE)}[page] + "-still-" + (innerWidth * 5 >= innerHeight * 4 ? "l" : "p") + ".webp";
+      document.head.appendChild(early);
+    }
+  }
   const QUIET = 6000;
   let last = Date.now();
   let calm = false;
@@ -334,7 +391,6 @@ export default function RootLayout({
           defaultTheme="system"
           enableSystem
           enableColorScheme
-          disableTransitionOnChange
           storageKey="theme"
         >
           <Warmup />
@@ -343,6 +399,7 @@ export default function RootLayout({
           <HangingThemeToggle />
           <AmbientMusic />
           <SceneView />
+          <Shell />
           {children}
         </ThemeProvider>
       </body>

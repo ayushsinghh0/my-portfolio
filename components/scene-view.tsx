@@ -141,7 +141,7 @@ function SceneViewBar() {
           {scenes.map((scene) => {
             const current = scene.href === "/" ? pathname === "/" : pathname.startsWith(scene.href);
             return (
-              <Link key={scene.href} href={scene.href} prefetch={false}className="view-scene" aria-current={current ? "page" : undefined}>
+              <Link key={scene.href} href={scene.href} prefetch={false} className="view-scene" aria-current={current ? "page" : undefined}>
                 {scene.label}
               </Link>
             );

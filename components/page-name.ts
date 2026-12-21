@@ -1,0 +1,27 @@
+/** the site's pages by name, from the address; PAGE_RULE is the same rule for the head script (app/layout.tsx) */
+export type PageName = "home" | "about" | "chat" | "contact" | "experience" | "projects" | "lost";
+
+const NAMES = ["about", "chat", "contact", "experience", "projects"] as const;
+
+export function pageOf(pathname: string): PageName {
+  const first = pathname.split("/")[1] ?? "";
+  if (!first) return "home";
+  if (first === "account") return "about";
+  return NAMES.find((name) => name === first) ?? "lost";
+}
+
+/** the light scene behind each page */
+export const PAGE_SCENE: Record<PageName, "snow" | "meadow" | "peak" | "road" | "hill" | "valley"> = {
+  home: "snow",
+  about: "meadow",
+  chat: "peak",
+  contact: "road",
+  experience: "hill",
+  projects: "valley",
+  lost: "road",
+};
+
+/** a sharp still of a scene, upright or sideways as the window is (the stylesheet shows the same file) */
+export const stillOf = (page: PageName) => `/posters/${PAGE_SCENE[page]}-still-${window.innerWidth * 5 >= window.innerHeight * 4 ? "l" : "p"}.webp`;
+
+export const PAGE_RULE = `((first) => !first ? "home" : first === "account" ? "about" : ${JSON.stringify(NAMES)}.includes(first) ? first : "lost")(location.pathname.split("/")[1])`;

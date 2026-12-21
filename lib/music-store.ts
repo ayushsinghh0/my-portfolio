@@ -74,7 +74,8 @@ export function prepareAudio() {
   } catch {
     audio = null;
   }
-  void loadEngine();
+  const ac = audio;
+  void loadEngine().then((m) => ac && m.ready(ac));
 }
 
 /** start the music if it is wanted; call it from a user gesture */

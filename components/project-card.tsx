@@ -32,7 +32,7 @@ export function ProjectCard({ project, index, clone = false }: ProjectCardProps)
       <span className="pj-index">{String(index + 1).padStart(2, "0")}</span>
 
       <h3 className="pj-title">
-        <Link href={href} className="pj-link" tabIndex={tabIndex} draggable={false}>
+        <Link prefetch={false} href={href} className="pj-link" tabIndex={tabIndex} draggable={false}>
           {title}
         </Link>
       </h3>

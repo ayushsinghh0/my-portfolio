@@ -4,7 +4,7 @@ import { SiteShell } from "@/components/site-shell";
 
 export default function ContactPage() {
   return (
-    <SiteShell backdrop="road">
+    <SiteShell>
       <PageTitle subtitle="Software Engineer" />
       <ContactSection />
     </SiteShell>

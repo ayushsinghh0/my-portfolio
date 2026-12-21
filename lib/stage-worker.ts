@@ -12,7 +12,7 @@ export type ToStage =
   | { type: "down"; x: number; y: number }
   | { type: "leave" };
 
-export type FromStage = { type: "ready" } | { type: "slow" } | { type: "fail"; why: "context" | "shader" };
+export type FromStage = { type: "ready" } | { type: "slow" } | { type: "weak" } | { type: "fail"; why: "context" | "shader" };
 
 export function serveStage(make: () => StageConfig) {
   const scope = self as unknown as { onmessage: ((e: MessageEvent<ToStage>) => void) | null; postMessage: (m: FromStage) => void };
@@ -24,6 +24,7 @@ export function serveStage(make: () => StageConfig) {
         ready: () => scope.postMessage({ type: "ready" }),
         fail: (why) => scope.postMessage({ type: "fail", why }),
         slow: () => scope.postMessage({ type: "slow" }),
+        weak: () => scope.postMessage({ type: "weak" }),
       });
     } else if (m.type === "env") handle?.update(m.env);
     else if (m.type === "move") handle?.move(m.x, m.y);

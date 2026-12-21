@@ -9,6 +9,7 @@
   A scene can also be kept on standby for the other theme (components/scene-backdrop.tsx): it is built and
   draws its first frames, then waits out of sight, so switching the theme shows it at once.
 */
+import { lowerTier } from "@/lib/tier";
 import { whenQuiet } from "@/lib/when-quiet";
 import type { StageConfig, StageEnv, StageHandle } from "@/lib/stage-engine";
 import type { FromStage, ToStage } from "@/lib/stage-worker";
@@ -56,15 +57,18 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
   // the head script (app/layout.tsx) marks the page calm while nothing moves on it, and lite on a modest machine
   const root = document.documentElement;
   const scrollNow = () => Math.min(1, Math.max(0, window.scrollY / Math.max(1, document.documentElement.scrollHeight - window.innerHeight)));
+  // on a touch screen the canvas is as tall as the screen gets (100lvh) and stays so: the window's own height
+  // changes each time the address bar slides away, and a new canvas size mid-scroll is a stall
+  const touch = window.matchMedia("(pointer: coarse)").matches;
   const readEnv = (): StageEnv => ({
     width: canvas.clientWidth || window.innerWidth,
     height: canvas.clientHeight || window.innerHeight,
     winW: window.innerWidth,
-    winH: window.innerHeight,
+    winH: touch ? canvas.clientHeight || window.innerHeight : window.innerHeight,
     dpr: window.devicePixelRatio || 1,
     scroll: scrollNow(),
     hidden: document.hidden,
-    coarse: window.matchMedia("(pointer: coarse)").matches,
+    coarse: touch,
     // behind the loading screen frames stall while the browser builds what the page needs: the scene must not
     // take that for a slow machine
     busy: typing || scrolling || root.hasAttribute("data-loading"),
@@ -92,11 +96,19 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
   // which the browser blurs again for every frame the scene draws), here and on the pages after this one
   const slow = () => {
     if (root.hasAttribute("data-lite")) return;
-    root.setAttribute("data-lite", "");
-    try {
-      sessionStorage.setItem("ar-lite", "1");
-    } catch {}
+    lowerTier("mid");
     send({ type: "env", env: { lite: true } });
+  };
+  // a modest phone that cannot keep up at all: the sharp still comes back, here and on the pages after this one
+  const weak = () => {
+    lowerTier("low");
+    worker?.terminate();
+    worker = null;
+    handle?.dispose();
+    handle = null;
+    canvas.style.opacity = "0";
+    canvas.parentElement?.removeAttribute("data-ready");
+    canvas.parentElement?.setAttribute("data-failed", "");
   };
   // a machine that cannot draw the scene keeps its still picture for good, without the "painting" note
   const hide = () => {
@@ -107,6 +119,8 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
 
   const start = () => {
     if (disposed) return;
+    // found too modest since the page began (components/warmup.tsx): its still stays
+    if (root.hasAttribute("data-still")) return hide();
     const env = readEnv();
     const canWork = options.useWorker && typeof Worker === "function" && typeof canvas.transferControlToOffscreen === "function";
     if (canWork) {
@@ -116,6 +130,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
         worker.onmessage = (e: MessageEvent<FromStage>) => {
           if (e.data.type === "ready") shown();
           else if (e.data.type === "slow") slow();
+          else if (e.data.type === "weak") weak();
           else if (e.data.why === "context") options.onWorkerFailed();
           else hide();
         };
@@ -135,7 +150,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
         if (disposed) return;
         const { runStage } = await import("@/lib/stage-engine");
         if (disposed) return;
-        handle = runStage(canvas, make(), env, { ready: shown, fail: hide, slow });
+        handle = runStage(canvas, make(), env, { ready: shown, fail: hide, slow, weak });
       });
     }
 
@@ -238,7 +253,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     });
   };
 
-  const cancel = whenQuiet(start);
+  const cancel = whenQuiet(start, { modest: root.hasAttribute("data-poster") });
 
   return {
     stop: () => {

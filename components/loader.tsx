@@ -3,9 +3,8 @@ import { BrandMark } from "@/components/brand-mark";
 /*
   The loading screen, shown on the first page of a visit. The head script in app/layout.tsx marks the page as
   loading before anything is drawn (so this covers it from the first frame) and counts it up to a hundred:
-  never faster than an even climb of two and a half seconds, never past the step the warm-up
-  (components/warmup.tsx) has reached, and lifting by about four seconds. Then it rises away like a curtain,
-  gone within five. Its background is all but opaque rather than opaque: the browser then draws the page
+  never faster than an even climb of a second or so, never past the step the warm-up (components/warmup.tsx) has
+  reached, and lifting by about four seconds. Then it rises away like a curtain, gone within five. Its background is all but opaque rather than opaque: the browser then draws the page
   beneath it too, which is the point of waiting.
 */
 
@@ -34,7 +33,7 @@ export function Loader() {
         <div className="loader-count">
           {[0, 1, 2].map((i) => (
             <span key={i} className="loader-wheel">
-              <span>
+              <span suppressHydrationWarning>
                 {DIGITS.map((d) => (
                   <span key={d}>{d}</span>
                 ))}
@@ -44,7 +43,7 @@ export function Loader() {
           <span className="loader-pct">%</span>
         </div>
       </div>
-      <span className="loader-line" />
+      <span className="loader-line" suppressHydrationWarning />
     </div>
   );
 }

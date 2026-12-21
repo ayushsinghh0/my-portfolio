@@ -6,6 +6,8 @@ import { Starfield } from "@/components/starfield";
 import { useMounted } from "@/components/ui/use-mounted";
 import { AmbientSound } from "@/lib/ambient-sound";
 import { sceneReady } from "@/lib/stage-host";
+import { lowerTier } from "@/lib/tier";
+import { whenQuiet } from "@/lib/when-quiet";
 
 /*
   The About page in light mode: a meadow of tall grass, feathery plumes and small blossoms under a hazy sky,
@@ -489,18 +491,22 @@ function makeNoise(size: number) {
   return bytes;
 }
 
-function compile(gl: WebGL2RenderingContext, vs: string, fs: string) {
+// a program is only asked for here; asking how it went before the browser is done would hold the page up
+function link(gl: WebGL2RenderingContext, vs: string, fs: string) {
   const make = (type: number, src: string) => {
     const sh = gl.createShader(type)!;
     gl.shaderSource(sh, src);
     gl.compileShader(sh);
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) ?? "shader");
     return sh;
   };
   const prog = gl.createProgram()!;
   gl.attachShader(prog, make(gl.VERTEX_SHADER, vs));
   gl.attachShader(prog, make(gl.FRAGMENT_SHADER, fs));
   gl.linkProgram(prog);
+  return prog;
+}
+
+function finish(gl: WebGL2RenderingContext, prog: WebGLProgram) {
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? "link");
   const cache = new Map<string, WebGLUniformLocation | null>();
   const u = (name: string) => {
@@ -510,7 +516,7 @@ function compile(gl: WebGL2RenderingContext, vs: string, fs: string) {
   return { prog, u };
 }
 
-type Program = ReturnType<typeof compile>;
+type Program = ReturnType<typeof finish>;
 
 // one mesh, many copies: the shape in attribute 0, each copy's data in attributes 1 and 2
 function instanced(gl: WebGL2RenderingContext, shape: Float32Array, data: Float32Array, dynamic = false) {
@@ -575,534 +581,606 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
     // graphics chip room for scrolling and tapping
     const touch = window.matchMedia("(pointer: coarse)").matches;
     const html = document.documentElement;
-    const dpr = Math.min(window.devicePixelRatio || 1, touch ? 1 : 1.5);
-    const gl = canvas.getContext("webgl2", {
-      antialias: dpr < 1.4,
-      alpha: false,
-      depth: true,
-      powerPreference: "high-performance",
-    });
-    if (!gl) {
+    // a very modest machine keeps the still of the meadow (the stylesheet shows it)
+    if (html.hasAttribute("data-still")) {
       setFailed(true);
       sceneReady(standbyRef.current);
       return;
     }
-
-    let grassP: Program, bloomP: Program, plumeP: Program, petalP: Program, skyP: Program, mistP: Program;
-    try {
-      grassP = compile(gl, GRASS_VS, GRASS_FS);
-      bloomP = compile(gl, BLOSSOM_VS, BLOSSOM_FS);
-      plumeP = compile(gl, PLUME_VS, PLUME_FS);
-      petalP = compile(gl, PETAL_VS, PETAL_FS);
-      skyP = compile(gl, SCREEN_VS, SKY_FS);
-      mistP = compile(gl, SCREEN_VS, MIST_FS);
-    } catch (error) {
-      console.error(error);
-      setFailed(true);
-      sceneReady(standbyRef.current);
-      return;
-    }
-
-    // noise
-    const NOISE = 256;
-    const noiseTex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, noiseTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, NOISE, NOISE, 0, gl.RED, gl.UNSIGNED_BYTE, makeNoise(NOISE));
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-
-    // ---- the field
-    const rand = rng(7);
-    const aspectNow = () => Math.max(0.4, window.innerWidth / Math.max(1, window.innerHeight));
-    const tanY = Math.tan(FOV_Y / 2);
-    // wide enough for the widest screen this field may meet, plus room for the camera to sway
-    const tanXMax = tanY * 2.6 + 0.08;
-    const patch = (x: number, z: number) => {
-      // gentle clumps: taller and shorter patches
-      return 0.72 + 0.5 * (0.5 + 0.25 * Math.sin(x * 0.9 + z * 0.4) + 0.25 * Math.sin(x * 0.37 - z * 0.83 + 1.7));
-    };
-    const area = window.innerWidth * window.innerHeight;
-    const small = window.innerWidth < 640;
-    const BLADES = Math.round((small ? 22000 : 52000) * Math.min(1.35, Math.max(0.75, area / (1280 * 720))));
-    const PLUMES = small ? 55 : 115;
-    const bladeData = new Float32Array((BLADES + PLUMES) * 8);
-    const zAt = (u: number) => NEAR_Z * Math.pow(FAR_Z / NEAR_Z, u);
-    for (let i = 0; i < BLADES; i++) {
-      const z = zAt(rand());
-      const half = z * tanXMax + 0.8;
-      const x = (rand() * 2 - 1) * half;
-      const o = i * 8;
-      bladeData[o] = x;
-      bladeData[o + 1] = -z;
-      bladeData[o + 2] = (0.28 + Math.pow(rand(), 1.4) * 0.72) * patch(x, z);
-      bladeData[o + 3] = 0.0035 + rand() * 0.0045;
-      bladeData[o + 4] = rand() * Math.PI * 2;
-      bladeData[o + 5] = 0.8 + rand() * 0.45;
-      bladeData[o + 6] = rand();
-      bladeData[o + 7] = 0;
-    }
-    const plumeData = new Float32Array(PLUMES * 8);
-    for (let i = 0; i < PLUMES; i++) {
-      const z = 2.2 * Math.pow(32 / 2.2, Math.pow(rand(), 1.25));
-      const half = z * tanY * 2.1 + 0.5;
-      const x = (rand() * 2 - 1) * half;
-      const h = 0.95 + rand() * 0.55;
-      const yaw = rand() * Math.PI * 2;
-      const stiff = 1.25 + rand() * 0.4;
-      const shade = rand();
-      const o = (BLADES + i) * 8;
-      bladeData.set([x, -z, h, 0.0065, yaw, stiff, shade, 1], o);
-      plumeData.set([x, -z, h, 0.05 + rand() * 0.035, yaw, stiff, shade, 0], i * 8);
-    }
-    // blade: two strands of vertices meeting at the tip, as a triangle list
-    // blade: one strip, two strands of vertices narrowing to the tip
-    const bladeShape = [0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, 0];
-    const grass = instanced(gl, new Float32Array(bladeShape), bladeData);
-
-    const BLOOMS = small ? 1200 : 2400;
-    const bloomData = new Float32Array(BLOOMS * 8);
-    for (let i = 0; i < BLOOMS; i++) {
-      const z = 1.3 * Math.pow(24 / 1.3, rand());
-      const half = z * tanXMax + 0.4;
-      bloomData.set(
-        [(rand() * 2 - 1) * half, -z, 0.22 + rand() * 0.5, 0.005 + rand() * 0.006, rand() * 6.28, 0.9 + rand() * 0.3, rand(), 0],
-        i * 8,
-      );
-    }
-    const quad = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
-    const blooms = instanced(gl, quad, bloomData);
-    // a plume head: a strip of eight segments, so it can swell in the middle and taper at both ends
-    const plumeStrip: number[] = [];
-    for (let i = 0; i <= 8; i++) plumeStrip.push(i / 8, -1, i / 8, 1);
-    const plumes = instanced(gl, new Float32Array(plumeStrip), plumeData);
-
-    // ---- petals, moved here on the CPU
-    const PETALS = small ? 70 : 130;
-    const BURST = 70;
-    const petalMax = PETALS + BURST;
-    type Petal = { x: number; y: number; z: number; vx: number; vy: number; vz: number; a: number; va: number; f: number; vf: number; size: number; tint: number; life: number; burst: boolean };
-    const petals: Petal[] = [];
-    const prand = rng(99);
-    const spawnPetal = (p: Petal | null, anywhere: boolean): Petal => {
-      const z = 1.4 + Math.pow(prand(), 1.6) * 14;
-      const half = z * tanY * aspectNow() + 0.6;
-      const x = anywhere ? (prand() * 2 - 1) * half : -half - prand() * 0.5;
-      const out = p ?? ({} as Petal);
-      Object.assign(out, {
-        x, y: 0.15 + prand() * 1.6, z: -z,
-        vx: 0.3, vy: 0, vz: 0,
-        a: prand() * 6.28, va: (prand() - 0.5) * 3, f: prand() * 6.28, vf: 1 + prand() * 3,
-        size: 0.015 + prand() * 0.016, tint: prand(), life: 1, burst: false,
-      });
-      return out;
-    };
-    for (let i = 0; i < PETALS; i++) petals.push(spawnPetal(null, true));
-    const petalData = new Float32Array(petalMax * 8);
-    const petalMesh = instanced(gl, quad, petalData, true);
-
-    const screenVao = gl.createVertexArray();
-
-    // ---- camera
-    const cam = { x: 0, y: CAM_H, z: 0, yaw: 0, pitch: PITCH };
-    const basis = { fwd: [0, 0, -1], right: [1, 0, 0], up: [0, 1, 0] };
-    const viewProj = new Float32Array(16);
-    const updateCamera = (aspect: number) => {
-      const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-      const f = [sy * cp, sp, -cy * cp];
-      const r = [cy, 0, sy];
-      const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
-      basis.fwd = f;
-      basis.right = r;
-      basis.up = u;
-      const e = [cam.x, cam.y, cam.z];
-      const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-      // view (column-major)
-      const v = [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, e), -dot(u, e), dot(f, e), 1];
-      const near = 0.05;
-      const far = 200;
-      const fy = 1 / tanY;
-      const p = [fy / aspect, 0, 0, 0, 0, fy, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0];
-      for (let c = 0; c < 4; c++) {
-        for (let rr = 0; rr < 4; rr++) {
-          let s = 0;
-          for (let k = 0; k < 4; k++) s += p[k * 4 + rr] * v[c * 4 + k];
-          viewProj[c * 4 + rr] = s;
-        }
-      }
-    };
-    const project = (x: number, y: number, z: number) => {
-      const m = viewProj;
-      const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
-      const cyy = m[1] * x + m[5] * y + m[9] * z + m[13];
-      const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
-      if (cw <= 0.01) return null;
-      return [((cx / cw) * 0.5 + 0.5) * window.innerWidth, (0.5 - (cyy / cw) * 0.5) * window.innerHeight];
-    };
-
-    // pointer: where it meets the grass, and the trail of wind it leaves
-    const trailP = new Float32Array(TRAIL * 4);
-    const trailV = new Float32Array(TRAIL * 4);
-    const trailBox = new Float32Array([1e9, 1e9, -1e9, -1e9]);
-    let trailNext = 1;
-    const pointer = { in: false, sx: 0, sy: 0, x: 0, z: -6, r: 0.6, lastX: 0, lastZ: -6, lastEmit: 0, speed: 0, vsx: 0, vsy: 0, lastT: 0, nx: 0, ny: 0 };
-    const ground = (sx: number, sy: number) => {
-      const nx = (sx / window.innerWidth) * 2 - 1;
-      const ny = 1 - (sy / window.innerHeight) * 2;
-      const tx = tanY * aspectNow();
-      const f = basis.fwd, r = basis.right, u = basis.up;
-      const d = [f[0] + nx * tx * r[0] + ny * tanY * u[0], f[1] + nx * tx * r[1] + ny * tanY * u[1], f[2] + nx * tx * r[2] + ny * tanY * u[2]];
-      const l = Math.hypot(d[0], d[1], d[2]);
-      d[0] /= l; d[1] /= l; d[2] /= l;
-      let t = 40;
-      if (d[1] < -0.002) t = Math.min(40, (0.5 - cam.y) / d[1]);
-      else {
-        const flat = Math.hypot(d[0], d[2]) || 1;
-        d[0] /= flat; d[2] /= flat;
-      }
-      return { x: cam.x + d[0] * t, z: cam.z + d[2] * t, dist: Math.max(0.5, t) };
-    };
-    const emit = (x: number, z: number, r: number, vx: number, vz: number, strength: number) => {
-      const i = trailNext;
-      trailNext = trailNext >= TRAIL - 1 ? 1 : trailNext + 1;
-      trailP.set([x, z, r, 0], i * 4);
-      trailV.set([vx, vz, strength, 0], i * 4);
-    };
-
-    const onPointer = (sx: number, sy: number) => {
-      const now = performance.now();
-      const dt = Math.max(1, now - pointer.lastT) / 1000;
-      if (pointer.in) {
-        const vx = (sx - pointer.sx) / dt;
-        const vy = (sy - pointer.sy) / dt;
-        pointer.vsx += (vx - pointer.vsx) * 0.5;
-        pointer.vsy += (vy - pointer.vsy) * 0.5;
-      }
-      pointer.sx = sx;
-      pointer.sy = sy;
-      pointer.lastT = now;
-      pointer.in = true;
-      pointer.nx = (sx / window.innerWidth) * 2 - 1;
-      pointer.ny = 1 - (sy / window.innerHeight) * 2;
-      const g = ground(sx, sy);
-      pointer.x = g.x;
-      pointer.z = g.z;
-      pointer.r = 0.12 * g.dist + 0.12;
-      const moved = Math.hypot(g.x - pointer.lastX, g.z - pointer.lastZ);
-      const speed = Math.hypot(pointer.vsx, pointer.vsy);
-      pointer.speed = Math.max(pointer.speed, Math.min(1.5, speed / 650));
-      if (moved > pointer.r * 0.32 || now - pointer.lastEmit > 70) {
-        if (moved > 1e-4 && speed > 40) {
-          const k = Math.min(1.4, speed / 650);
-          emit(g.x, g.z, pointer.r * 1.15, ((g.x - pointer.lastX) / moved) * k, ((g.z - pointer.lastZ) / moved) * k, 1);
-        }
-        pointer.lastX = g.x;
-        pointer.lastZ = g.z;
-        pointer.lastEmit = now;
-      }
-    };
-    const onMove = (e: PointerEvent) => onPointer(e.clientX, e.clientY);
-    const onTouch = (e: TouchEvent) => {
-      const t = e.touches[0];
-      if (t) onPointer(t.clientX, t.clientY);
-    };
-    const onDown = (e: PointerEvent) => {
-      const target = e.target as Element | null;
-      if (target?.closest?.('a, button, input, textarea, select, label, [role="button"]')) return;
-      onPointer(e.clientX, e.clientY);
-      const g = ground(e.clientX, e.clientY);
-      // a gust out from the click, and a puff of petals
-      emit(g.x, g.z, pointer.r * 2.2, 0, 0, 1.7);
-      let made = 0;
-      for (const p of petals) if (p.burst && p.life <= 0 && made < 36) { burstPetal(p, g); made++; }
-      while (made < 36 && petals.length < petalMax) {
-        const p = spawnPetal(null, true);
-        petals.push(p);
-        burstPetal(p, g);
-        made++;
-      }
-      soundRef.current?.chime(e.clientX / Math.max(1, window.innerWidth), 0.8);
-    };
-    const burstPetal = (p: Petal, g: { x: number; z: number; dist: number }) => {
-      const ang = prand() * Math.PI * 2;
-      const sp = (0.6 + prand() * 1.4) * Math.min(2.2, 0.35 + g.dist * 0.12);
-      Object.assign(p, {
-        x: g.x + Math.cos(ang) * 0.05, y: 0.35 + prand() * 0.45, z: g.z + Math.sin(ang) * 0.05,
-        vx: Math.cos(ang) * sp, vy: 0.6 + prand() * 1.3, vz: Math.sin(ang) * sp,
-        a: prand() * 6.28, va: (prand() - 0.5) * 9, f: prand() * 6.28, vf: 3 + prand() * 5,
-        size: 0.022 + prand() * 0.022, tint: prand() * 0.6, life: 1, burst: true,
-      });
-    };
-    const onLeave = () => (pointer.in = false);
-
-    // ---- sizing and quality
-    let quality = 1;
-    let drawShare = 1;
-    const resize = () => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      const scale = dpr * quality;
-      canvas.width = Math.max(1, Math.round(w * scale));
-      canvas.height = Math.max(1, Math.round(h * scale));
-      gl.viewport(0, 0, canvas.width, canvas.height);
-    };
-    resize();
-
-    // ---- frame
-    let raf = 0;
-    let last = performance.now();
-    const start = last;
-    let slow = 0;
-    let s = 0;
-    let gust = 0;
-    let lastMood = -1;
-    let intro = 0;
-    const setPalette = (prog: Program, pal: Palette) => {
-      const v3 = (name: string, v: number[]) => gl.uniform3f(prog.u(name), v[0], v[1], v[2]);
-      v3("uZen", pal.zen); v3("uHor", pal.hor); v3("uMist", pal.mist); v3("uSunCol", pal.sun);
-      v3("uFar", pal.far); v3("uNear", pal.near); v3("uBase", pal.base); v3("uMid", pal.mid);
-      v3("uTip", pal.tip); v3("uDry", pal.dry); v3("uStalk", pal.stalk); v3("uPlume", pal.plume);
-      v3("uBloom", pal.bloom); v3("uPetal", pal.petal);
-      gl.uniform1f(prog.u("uSunAmt"), pal.sunAmt);
-    };
-    const shared = (prog: Program, time: number, pal: Palette) => {
-      gl.useProgram(prog.prog);
-      gl.uniform1f(prog.u("uTime"), time);
-      gl.uniform1i(prog.u("uNoise"), 0);
-      gl.uniformMatrix4fv(prog.u("uViewProj"), false, viewProj);
-      gl.uniform3f(prog.u("uCam"), cam.x, cam.y, cam.z);
-      gl.uniform3f(prog.u("uRight"), basis.right[0], basis.right[1], basis.right[2]);
-      gl.uniform3f(prog.u("uUp"), basis.up[0], basis.up[1], basis.up[2]);
-      gl.uniform3f(prog.u("uFwd"), basis.fwd[0], basis.fwd[1], basis.fwd[2]);
-      gl.uniform2f(prog.u("uTan"), tanY * aspectNow(), tanY);
-      gl.uniform4fv(prog.u("uTrailP"), trailP);
-      gl.uniform4fv(prog.u("uTrailV"), trailV);
-      gl.uniform2f(prog.u("uWindDir"), WIND_DIR[0], WIND_DIR[1]);
-      gl.uniform1f(prog.u("uGust"), gust);
-      gl.uniform1f(prog.u("uFog"), 19);
-      gl.uniform4fv(prog.u("uTrailBox"), trailBox);
-      const sun = [0.18, 0.2, -1];
-      const sl = Math.hypot(sun[0], sun[1], sun[2]);
-      gl.uniform3f(prog.u("uSunDir"), sun[0] / sl, sun[1] / sl, sun[2] / sl);
-      setPalette(prog, pal);
-    };
-
-    // on standby the first two frames are drawn (so everything the meadow uses is built), then it waits
-    let owed = 2;
-    let drawn = 0;
-    const frame = (now: number) => {
-      if (standbyRef.current && owed <= 0) {
-        raf = 0;
+    // on a touch screen, as tall as the screen gets whatever the address bar is doing (100lvh, in the stylesheet)
+    const tall = () => (touch ? canvas.clientHeight || window.innerHeight : window.innerHeight);
+    let stop: (() => void) | undefined;
+    let waiting = 0;
+    let gone = false;
+    const begin = () => {
+      if (gone) return;
+      if (html.hasAttribute("data-still")) {
+        setFailed(true);
         return;
       }
-      raf = requestAnimationFrame(frame);
-      // phones and modest machines (see machineScript in app/layout.tsx) draw about 30 times a second
-      const capped = touch || html.hasAttribute("data-lite");
-      if (capped && now - last < 29) return;
-      const dt = Math.min((now - last) / 1000, 0.05);
-      // frames stall behind the loading screen while the browser builds what the page needs: that is not a slow
-      // machine
-      if (html.hasAttribute("data-loading") || standbyRef.current) slow = 0;
-      else if (now - last > (capped ? 50 : 30)) slow += 1;
-      else slow = Math.max(0, slow - 0.2);
-      last = now;
-      if (slow > 40) {
-        slow = 0;
-        if (drawShare > 0.55) drawShare -= 0.2;
-        else if (quality > 0.6) {
-          quality -= 0.15;
-          resize();
+      const dpr = Math.min(window.devicePixelRatio || 1, touch ? 1 : 1.5);
+      const gl = canvas.getContext("webgl2", {
+        antialias: dpr < 1.4,
+        alpha: false,
+        depth: true,
+        powerPreference: "high-performance",
+      });
+      if (!gl) {
+        setFailed(true);
+        sceneReady(standbyRef.current);
+        return;
+      }
+
+      const linking = [
+        link(gl, GRASS_VS, GRASS_FS),
+        link(gl, BLOSSOM_VS, BLOSSOM_FS),
+        link(gl, PLUME_VS, PLUME_FS),
+        link(gl, PETAL_VS, PETAL_FS),
+        link(gl, SCREEN_VS, SKY_FS),
+        link(gl, SCREEN_VS, MIST_FS),
+      ];
+      const par = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
+      const linked = () => {
+        if (gone) return;
+        if (par && linking.some((prog) => !gl.getProgramParameter(prog, par.COMPLETION_STATUS_KHR))) {
+          waiting = requestAnimationFrame(linked);
+          return;
         }
+        stop = build(gl, linking, dpr);
+      };
+      linked();
+    };
+    const build = (gl: WebGL2RenderingContext, linking: WebGLProgram[], dpr: number) => {
+      let grassP: Program, bloomP: Program, plumeP: Program, petalP: Program, skyP: Program, mistP: Program;
+      try {
+        [grassP, bloomP, plumeP, petalP, skyP, mistP] = linking.map((prog) => finish(gl, prog));
+      } catch (error) {
+        console.error(error);
+        setFailed(true);
+        sceneReady(standbyRef.current);
+        return;
       }
-      const time = (now - start) / 1000;
-      intro = Math.min(1, intro + dt / 1.4);
 
-      // scroll turns the light
-      const span = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      s += (Math.min(1, Math.max(0, window.scrollY / span)) - s) * (1 - Math.exp(-dt * 3));
-      const pal = paletteAt(s);
+      // noise
+      const NOISE = 256;
+      const noiseTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, NOISE, NOISE, 0, gl.RED, gl.UNSIGNED_BYTE, makeNoise(NOISE));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
 
-      // the camera leans gently toward the pointer
-      const k = 1 - Math.exp(-dt * 2);
-      cam.yaw += ((pointer.in ? pointer.nx * 0.035 : 0) + Math.sin(time * 0.05) * 0.01 - cam.yaw) * k;
-      cam.pitch += (PITCH + (pointer.in ? pointer.ny * 0.012 : 0) - (1 - intro) * (1 - intro) * 0.05 - cam.pitch) * k;
-      const aspect = aspectNow();
-      updateCamera(aspect);
-
-      // the pointer's trail ages; the resting pointer parts the grass a little
-      for (let i = 1; i < TRAIL; i++) {
-        trailP[i * 4 + 3] += dt;
-        if (trailP[i * 4 + 3] > 3.2) trailV[i * 4 + 2] = 0;
+      // ---- the field
+      const rand = rng(7);
+      const aspectNow = () => Math.max(0.4, window.innerWidth / Math.max(1, tall()));
+      const tanY = Math.tan(FOV_Y / 2);
+      // wide enough for the widest screen this field may meet, plus room for the camera to sway
+      const tanXMax = tanY * 2.6 + 0.08;
+      const patch = (x: number, z: number) => {
+        // gentle clumps: taller and shorter patches
+        return 0.72 + 0.5 * (0.5 + 0.25 * Math.sin(x * 0.9 + z * 0.4) + 0.25 * Math.sin(x * 0.37 - z * 0.83 + 1.7));
+      };
+      const area = window.innerWidth * tall();
+      const small = window.innerWidth < 640;
+      const BLADES = Math.round((small ? 22000 : 52000) * Math.min(1.35, Math.max(0.75, area / (1280 * 720))));
+      const PLUMES = small ? 55 : 115;
+      const bladeData = new Float32Array((BLADES + PLUMES) * 8);
+      const zAt = (u: number) => NEAR_Z * Math.pow(FAR_Z / NEAR_Z, u);
+      for (let i = 0; i < BLADES; i++) {
+        const z = zAt(rand());
+        const half = z * tanXMax + 0.8;
+        const x = (rand() * 2 - 1) * half;
+        const o = i * 8;
+        bladeData[o] = x;
+        bladeData[o + 1] = -z;
+        bladeData[o + 2] = (0.28 + Math.pow(rand(), 1.4) * 0.72) * patch(x, z);
+        bladeData[o + 3] = 0.0035 + rand() * 0.0045;
+        bladeData[o + 4] = rand() * Math.PI * 2;
+        bladeData[o + 5] = 0.8 + rand() * 0.45;
+        bladeData[o + 6] = rand();
+        bladeData[o + 7] = 0;
       }
-      trailP.set([pointer.x, pointer.z, pointer.r * 0.8, 0], 0);
-      trailV.set([0, 0, pointer.in ? 0.28 : 0, 0], 0);
-      trailBox.set([1e9, 1e9, -1e9, -1e9]);
-      for (let i = 0; i < TRAIL; i++) {
-        if (trailV[i * 4 + 2] <= 0.001) continue;
-        const reach = trailP[i * 4 + 2] * 2.6;
-        trailBox[0] = Math.min(trailBox[0], trailP[i * 4] - reach);
-        trailBox[1] = Math.min(trailBox[1], trailP[i * 4 + 1] - reach);
-        trailBox[2] = Math.max(trailBox[2], trailP[i * 4] + reach);
-        trailBox[3] = Math.max(trailBox[3], trailP[i * 4 + 1] + reach);
+      const plumeData = new Float32Array(PLUMES * 8);
+      for (let i = 0; i < PLUMES; i++) {
+        const z = 2.2 * Math.pow(32 / 2.2, Math.pow(rand(), 1.25));
+        const half = z * tanY * 2.1 + 0.5;
+        const x = (rand() * 2 - 1) * half;
+        const h = 0.95 + rand() * 0.55;
+        const yaw = rand() * Math.PI * 2;
+        const stiff = 1.25 + rand() * 0.4;
+        const shade = rand();
+        const o = (BLADES + i) * 8;
+        bladeData.set([x, -z, h, 0.0065, yaw, stiff, shade, 1], o);
+        plumeData.set([x, -z, h, 0.05 + rand() * 0.035, yaw, stiff, shade, 0], i * 8);
       }
-      pointer.speed *= Math.exp(-dt * 2.2);
-      pointer.vsx *= Math.exp(-dt * 5);
-      pointer.vsy *= Math.exp(-dt * 5);
-      gust += (Math.min(1, pointer.speed) - gust) * (1 - Math.exp(-dt * 1.5));
+      // blade: two strands of vertices meeting at the tip, as a triangle list
+      // blade: one strip, two strands of vertices narrowing to the tip
+      const bladeShape = [0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, 0];
+      const grass = instanced(gl, new Float32Array(bladeShape), bladeData);
 
-      // petals
-      const wind = 0.35 + gust * 0.9;
-      const pvx = pointer.vsx / 650;
-      const pvy = pointer.vsy / 650;
-      let n = 0;
-      for (const p of petals) {
-        if (p.burst && p.life <= 0) continue;
-        const turb = Math.sin(time * 0.9 + p.f) * 0.25;
-        const tx = WIND_DIR[0] * wind + turb * 0.3;
-        const tz = WIND_DIR[1] * wind;
-        const ty = Math.sin(time * 1.3 + p.a) * 0.12 - 0.04;
-        const drag = p.burst ? 1.6 : 1.1;
-        p.vx += (tx - p.vx) * drag * dt;
-        p.vz += (tz - p.vz) * drag * dt;
-        p.vy += (ty - p.vy) * drag * dt - (p.burst ? 0.5 * dt : 0);
-        // the pointer blows the petals it passes
-        if (pointer.in && (pvx !== 0 || pvy !== 0)) {
-          const sp = project(p.x, p.y, p.z);
-          if (sp) {
-            const d = Math.hypot(sp[0] - pointer.sx, sp[1] - pointer.sy);
-            if (d < 150) {
-              const f = (1 - d / 150) * 5 * dt * Math.min(3, -p.z * 0.25 + 0.4);
-              p.vx += (pvx * basis.right[0] - pvy * basis.up[0] * 0.3) * f;
-              p.vz += (pvx * basis.right[2]) * f;
-              p.vy += -pvy * f * 0.6;
-              p.va += pvx * f * 4;
-            }
+      const BLOOMS = small ? 1200 : 2400;
+      const bloomData = new Float32Array(BLOOMS * 8);
+      for (let i = 0; i < BLOOMS; i++) {
+        const z = 1.3 * Math.pow(24 / 1.3, rand());
+        const half = z * tanXMax + 0.4;
+        bloomData.set(
+          [(rand() * 2 - 1) * half, -z, 0.22 + rand() * 0.5, 0.005 + rand() * 0.006, rand() * 6.28, 0.9 + rand() * 0.3, rand(), 0],
+          i * 8,
+        );
+      }
+      const quad = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
+      const blooms = instanced(gl, quad, bloomData);
+      // a plume head: a strip of eight segments, so it can swell in the middle and taper at both ends
+      const plumeStrip: number[] = [];
+      for (let i = 0; i <= 8; i++) plumeStrip.push(i / 8, -1, i / 8, 1);
+      const plumes = instanced(gl, new Float32Array(plumeStrip), plumeData);
+
+      // ---- petals, moved here on the CPU
+      const PETALS = small ? 70 : 130;
+      const BURST = 70;
+      const petalMax = PETALS + BURST;
+      type Petal = { x: number; y: number; z: number; vx: number; vy: number; vz: number; a: number; va: number; f: number; vf: number; size: number; tint: number; life: number; burst: boolean };
+      const petals: Petal[] = [];
+      const prand = rng(99);
+      const spawnPetal = (p: Petal | null, anywhere: boolean): Petal => {
+        const z = 1.4 + Math.pow(prand(), 1.6) * 14;
+        const half = z * tanY * aspectNow() + 0.6;
+        const x = anywhere ? (prand() * 2 - 1) * half : -half - prand() * 0.5;
+        const out = p ?? ({} as Petal);
+        Object.assign(out, {
+          x, y: 0.15 + prand() * 1.6, z: -z,
+          vx: 0.3, vy: 0, vz: 0,
+          a: prand() * 6.28, va: (prand() - 0.5) * 3, f: prand() * 6.28, vf: 1 + prand() * 3,
+          size: 0.015 + prand() * 0.016, tint: prand(), life: 1, burst: false,
+        });
+        return out;
+      };
+      for (let i = 0; i < PETALS; i++) petals.push(spawnPetal(null, true));
+      const petalData = new Float32Array(petalMax * 8);
+      const petalMesh = instanced(gl, quad, petalData, true);
+
+      const screenVao = gl.createVertexArray();
+
+      // ---- camera
+      const cam = { x: 0, y: CAM_H, z: 0, yaw: 0, pitch: PITCH };
+      const basis = { fwd: [0, 0, -1], right: [1, 0, 0], up: [0, 1, 0] };
+      const viewProj = new Float32Array(16);
+      const updateCamera = (aspect: number) => {
+        const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+        const f = [sy * cp, sp, -cy * cp];
+        const r = [cy, 0, sy];
+        const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+        basis.fwd = f;
+        basis.right = r;
+        basis.up = u;
+        const e = [cam.x, cam.y, cam.z];
+        const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        // view (column-major)
+        const v = [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, e), -dot(u, e), dot(f, e), 1];
+        const near = 0.05;
+        const far = 200;
+        const fy = 1 / tanY;
+        const p = [fy / aspect, 0, 0, 0, 0, fy, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0];
+        for (let c = 0; c < 4; c++) {
+          for (let rr = 0; rr < 4; rr++) {
+            let s = 0;
+            for (let k = 0; k < 4; k++) s += p[k * 4 + rr] * v[c * 4 + k];
+            viewProj[c * 4 + rr] = s;
           }
         }
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.z += p.vz * dt;
-        p.a += p.va * dt;
-        p.f += p.vf * dt;
-        p.va *= Math.exp(-dt * 0.6);
-        if (p.burst) {
-          p.life -= dt / 5.5;
-          if (p.y < 0.05) p.life = Math.min(p.life, 0.1);
-        } else {
-          const half = -p.z * tanY * aspect + 1.2;
-          if (p.y < 0.03 || Math.abs(p.x) > half || p.z > -0.9 || p.z < -18) spawnPetal(p, false);
+      };
+      const project = (x: number, y: number, z: number) => {
+        const m = viewProj;
+        const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+        const cyy = m[1] * x + m[5] * y + m[9] * z + m[13];
+        const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+        if (cw <= 0.01) return null;
+        return [((cx / cw) * 0.5 + 0.5) * window.innerWidth, (0.5 - (cyy / cw) * 0.5) * tall()];
+      };
+
+      // pointer: where it meets the grass, and the trail of wind it leaves
+      const trailP = new Float32Array(TRAIL * 4);
+      const trailV = new Float32Array(TRAIL * 4);
+      const trailBox = new Float32Array([1e9, 1e9, -1e9, -1e9]);
+      let trailNext = 1;
+      const pointer = { in: false, sx: 0, sy: 0, x: 0, z: -6, r: 0.6, lastX: 0, lastZ: -6, lastEmit: 0, speed: 0, vsx: 0, vsy: 0, lastT: 0, nx: 0, ny: 0 };
+      const ground = (sx: number, sy: number) => {
+        const nx = (sx / window.innerWidth) * 2 - 1;
+        const ny = 1 - (sy / tall()) * 2;
+        const tx = tanY * aspectNow();
+        const f = basis.fwd, r = basis.right, u = basis.up;
+        const d = [f[0] + nx * tx * r[0] + ny * tanY * u[0], f[1] + nx * tx * r[1] + ny * tanY * u[1], f[2] + nx * tx * r[2] + ny * tanY * u[2]];
+        const l = Math.hypot(d[0], d[1], d[2]);
+        d[0] /= l; d[1] /= l; d[2] /= l;
+        let t = 40;
+        if (d[1] < -0.002) t = Math.min(40, (0.5 - cam.y) / d[1]);
+        else {
+          const flat = Math.hypot(d[0], d[2]) || 1;
+          d[0] /= flat; d[2] /= flat;
         }
-        const fade = p.burst ? Math.min(1, p.life * 4) : Math.min(1, (p.y - 0.03) * 6);
-        petalData.set([p.x, p.y, p.z, p.size, p.a, p.f, p.tint, Math.max(0, fade) * intro], n * 8);
-        n++;
-      }
+        return { x: cam.x + d[0] * t, z: cam.z + d[2] * t, dist: Math.max(0.5, t) };
+      };
+      const emit = (x: number, z: number, r: number, vx: number, vz: number, strength: number) => {
+        const i = trailNext;
+        trailNext = trailNext >= TRAIL - 1 ? 1 : trailNext + 1;
+        trailP.set([x, z, r, 0], i * 4);
+        trailV.set([vx, vz, strength, 0], i * 4);
+      };
 
-      // sound follows the light and the wind
-      const sound = soundRef.current;
-      if (sound) {
-        const mood = Math.round(s * 2);
-        if (mood !== lastMood) {
-          lastMood = mood;
-          sound.setMood(mood, false);
+      const onPointer = (sx: number, sy: number) => {
+        const now = performance.now();
+        const dt = Math.max(1, now - pointer.lastT) / 1000;
+        if (pointer.in) {
+          const vx = (sx - pointer.sx) / dt;
+          const vy = (sy - pointer.sy) / dt;
+          pointer.vsx += (vx - pointer.vsx) * 0.5;
+          pointer.vsy += (vy - pointer.vsy) * 0.5;
         }
-        sound.setBreeze(gust);
-      }
+        pointer.sx = sx;
+        pointer.sy = sy;
+        pointer.lastT = now;
+        pointer.in = true;
+        pointer.nx = (sx / window.innerWidth) * 2 - 1;
+        pointer.ny = 1 - (sy / tall()) * 2;
+        const g = ground(sx, sy);
+        pointer.x = g.x;
+        pointer.z = g.z;
+        pointer.r = 0.12 * g.dist + 0.12;
+        const moved = Math.hypot(g.x - pointer.lastX, g.z - pointer.lastZ);
+        const speed = Math.hypot(pointer.vsx, pointer.vsy);
+        pointer.speed = Math.max(pointer.speed, Math.min(1.5, speed / 650));
+        if (moved > pointer.r * 0.32 || now - pointer.lastEmit > 70) {
+          if (moved > 1e-4 && speed > 40) {
+            const k = Math.min(1.4, speed / 650);
+            emit(g.x, g.z, pointer.r * 1.15, ((g.x - pointer.lastX) / moved) * k, ((g.z - pointer.lastZ) / moved) * k, 1);
+          }
+          pointer.lastX = g.x;
+          pointer.lastZ = g.z;
+          pointer.lastEmit = now;
+        }
+      };
+      const onMove = (e: PointerEvent) => onPointer(e.clientX, e.clientY);
+      const onTouch = (e: TouchEvent) => {
+        const t = e.touches[0];
+        if (t) onPointer(t.clientX, t.clientY);
+      };
+      const onDown = (e: PointerEvent) => {
+        const target = e.target as Element | null;
+        if (target?.closest?.('a, button, input, textarea, select, label, [role="button"]')) return;
+        onPointer(e.clientX, e.clientY);
+        const g = ground(e.clientX, e.clientY);
+        // a gust out from the click, and a puff of petals
+        emit(g.x, g.z, pointer.r * 2.2, 0, 0, 1.7);
+        let made = 0;
+        for (const p of petals) if (p.burst && p.life <= 0 && made < 36) { burstPetal(p, g); made++; }
+        while (made < 36 && petals.length < petalMax) {
+          const p = spawnPetal(null, true);
+          petals.push(p);
+          burstPetal(p, g);
+          made++;
+        }
+        soundRef.current?.chime(e.clientX / Math.max(1, window.innerWidth), 0.8);
+      };
+      const burstPetal = (p: Petal, g: { x: number; z: number; dist: number }) => {
+        const ang = prand() * Math.PI * 2;
+        const sp = (0.6 + prand() * 1.4) * Math.min(2.2, 0.35 + g.dist * 0.12);
+        Object.assign(p, {
+          x: g.x + Math.cos(ang) * 0.05, y: 0.35 + prand() * 0.45, z: g.z + Math.sin(ang) * 0.05,
+          vx: Math.cos(ang) * sp, vy: 0.6 + prand() * 1.3, vz: Math.sin(ang) * sp,
+          a: prand() * 6.28, va: (prand() - 0.5) * 9, f: prand() * 6.28, vf: 3 + prand() * 5,
+          size: 0.022 + prand() * 0.022, tint: prand() * 0.6, life: 1, burst: true,
+        });
+      };
+      const onLeave = () => (pointer.in = false);
 
-      // ---- draw
-      gl.clearColor(pal.mist[0], pal.mist[1], pal.mist[2], 1);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, noiseTex);
-
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.BLEND);
-      shared(skyP, time, pal);
-      gl.bindVertexArray(screenVao);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthMask(true);
-      shared(grassP, time, pal);
-      gl.bindVertexArray(grass.vao);
-      const bladeCount = Math.round(BLADES * drawShare * (0.35 + 0.65 * intro));
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, grass.verts, bladeCount);
-      if (PLUMES) {
-        // draw stalks by offsetting into the buffer
-        gl.bindBuffer(gl.ARRAY_BUFFER, grass.dataBuf);
-        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, BLADES * 32);
-        gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, BLADES * 32 + 16);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, grass.verts, PLUMES);
-        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
-        gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
-      }
-
-      shared(bloomP, time, pal);
-      gl.bindVertexArray(blooms.vao);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(BLOOMS * drawShare));
-
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      shared(plumeP, time, pal);
-      gl.bindVertexArray(plumes.vao);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, plumes.verts, PLUMES);
-
-      shared(petalP, time, pal);
-      gl.bindVertexArray(petalMesh.vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, petalMesh.dataBuf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, petalData, 0, n * 8);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
-
-      gl.disable(gl.DEPTH_TEST);
-      shared(mistP, time, pal);
-      gl.bindVertexArray(screenVao);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.depthMask(true);
-      gl.bindVertexArray(null);
-      if (standbyRef.current) owed--;
-      if (++drawn === 2) sceneReady(standbyRef.current);
-    };
-
-    const onVisibility = () => {
-      cancelAnimationFrame(raf);
-      raf = 0;
-      if (!document.hidden && !(standbyRef.current && owed <= 0)) {
-        last = performance.now();
-        raf = requestAnimationFrame(frame);
-      }
-    };
-    wakeRef.current = onVisibility;
-    // resizing clears the canvas: a meadow on standby draws once more, so it never comes up blank
-    const onResize = () => {
+      // ---- sizing and quality
+      let quality = 1;
+      let drawShare = 1;
+      const resize = () => {
+        const w = window.innerWidth;
+        const h = tall();
+        const scale = dpr * quality;
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
+        gl.viewport(0, 0, canvas.width, canvas.height);
+      };
       resize();
-      if (standbyRef.current) {
-        owed = Math.max(owed, 1);
-        onVisibility();
-      }
-    };
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("pointerdown", onDown, { passive: true });
-    window.addEventListener("touchmove", onTouch, { passive: true });
-    window.addEventListener("blur", onLeave);
-    document.documentElement.addEventListener("pointerleave", onLeave);
-    window.addEventListener("resize", onResize);
-    document.addEventListener("visibilitychange", onVisibility);
-    raf = requestAnimationFrame(frame);
-    if (process.env.NODE_ENV !== "production") {
-      (window as unknown as { __meadow?: () => object }).__meadow = () => ({ blades: BLADES, plumes: PLUMES, petals: petals.length, quality, drawShare, s });
-    }
 
+      // ---- frame
+      let raf = 0;
+      let last = performance.now();
+      const start = last;
+      let slow = 0;
+      let s = 0;
+      let gust = 0;
+      let lastMood = -1;
+      // where a sharp still stands in until the meadow is live, it comes up grown, over its own picture
+      let intro = html.hasAttribute("data-poster") ? 1 : 0;
+      const setPalette = (prog: Program, pal: Palette) => {
+        const v3 = (name: string, v: number[]) => gl.uniform3f(prog.u(name), v[0], v[1], v[2]);
+        v3("uZen", pal.zen); v3("uHor", pal.hor); v3("uMist", pal.mist); v3("uSunCol", pal.sun);
+        v3("uFar", pal.far); v3("uNear", pal.near); v3("uBase", pal.base); v3("uMid", pal.mid);
+        v3("uTip", pal.tip); v3("uDry", pal.dry); v3("uStalk", pal.stalk); v3("uPlume", pal.plume);
+        v3("uBloom", pal.bloom); v3("uPetal", pal.petal);
+        gl.uniform1f(prog.u("uSunAmt"), pal.sunAmt);
+      };
+      const shared = (prog: Program, time: number, pal: Palette) => {
+        gl.useProgram(prog.prog);
+        gl.uniform1f(prog.u("uTime"), time);
+        gl.uniform1i(prog.u("uNoise"), 0);
+        gl.uniformMatrix4fv(prog.u("uViewProj"), false, viewProj);
+        gl.uniform3f(prog.u("uCam"), cam.x, cam.y, cam.z);
+        gl.uniform3f(prog.u("uRight"), basis.right[0], basis.right[1], basis.right[2]);
+        gl.uniform3f(prog.u("uUp"), basis.up[0], basis.up[1], basis.up[2]);
+        gl.uniform3f(prog.u("uFwd"), basis.fwd[0], basis.fwd[1], basis.fwd[2]);
+        gl.uniform2f(prog.u("uTan"), tanY * aspectNow(), tanY);
+        gl.uniform4fv(prog.u("uTrailP"), trailP);
+        gl.uniform4fv(prog.u("uTrailV"), trailV);
+        gl.uniform2f(prog.u("uWindDir"), WIND_DIR[0], WIND_DIR[1]);
+        gl.uniform1f(prog.u("uGust"), gust);
+        gl.uniform1f(prog.u("uFog"), 19);
+        gl.uniform4fv(prog.u("uTrailBox"), trailBox);
+        const sun = [0.18, 0.2, -1];
+        const sl = Math.hypot(sun[0], sun[1], sun[2]);
+        gl.uniform3f(prog.u("uSunDir"), sun[0] / sl, sun[1] / sl, sun[2] / sl);
+        setPalette(prog, pal);
+      };
+
+      // on standby the first two frames are drawn (so everything the meadow uses is built), then it waits
+      let owed = 2;
+      let drawn = 0;
+      let scrolled = -1e4;
+      const onScroll = () => {
+        scrolled = performance.now();
+      };
+      const frame = (now: number) => {
+        if (standbyRef.current && owed <= 0) {
+          raf = 0;
+          return;
+        }
+        raf = requestAnimationFrame(frame);
+        // phones and modest machines (see machineScript in app/layout.tsx) draw about 30 times a second
+        const capped = touch || html.hasAttribute("data-lite");
+        if (capped && now - last < 29) return;
+        // a modest phone rests it while the page moves under a finger
+        if (touch && drawn > 2 && now - scrolled < 200 && html.hasAttribute("data-lite")) {
+          last = now;
+          return;
+        }
+        const dt = Math.min((now - last) / 1000, 0.05);
+        // frames stall behind the loading screen while the browser builds what the page needs: that is not a slow
+        // machine
+        if (html.hasAttribute("data-loading") || standbyRef.current) slow = 0;
+        else if (now - last > (capped ? 50 : 30)) slow += 1;
+        else slow = Math.max(0, slow - 0.2);
+        last = now;
+        if (slow > 40 && touch && html.hasAttribute("data-lite")) {
+          // a modest phone: thinner and softer at once, and if that is still too much, a picture of itself
+          slow = 0;
+          if (drawShare > 0.6) {
+            drawShare = 0.6;
+            quality = 0.75;
+            resize();
+          } else {
+            cancelAnimationFrame(raf);
+            raf = 0;
+            lowerTier("low");
+            setFailed(true);
+            canvas.parentElement?.removeAttribute("data-ready");
+            return;
+          }
+        } else if (slow > 40) {
+          slow = 0;
+          if (drawShare > 0.55) drawShare -= 0.2;
+          else if (quality > 0.6) {
+            quality -= 0.15;
+            resize();
+          }
+        }
+        const time = (now - start) / 1000;
+        intro = Math.min(1, intro + dt / 1.4);
+
+        // scroll turns the light
+        const span = Math.max(1, document.documentElement.scrollHeight - tall());
+        s += (Math.min(1, Math.max(0, window.scrollY / span)) - s) * (1 - Math.exp(-dt * 3));
+        const pal = paletteAt(s);
+
+        // the camera leans gently toward the pointer
+        const k = 1 - Math.exp(-dt * 2);
+        cam.yaw += ((pointer.in ? pointer.nx * 0.035 : 0) + Math.sin(time * 0.05) * 0.01 - cam.yaw) * k;
+        cam.pitch += (PITCH + (pointer.in ? pointer.ny * 0.012 : 0) - (1 - intro) * (1 - intro) * 0.05 - cam.pitch) * k;
+        const aspect = aspectNow();
+        updateCamera(aspect);
+
+        // the pointer's trail ages; the resting pointer parts the grass a little
+        for (let i = 1; i < TRAIL; i++) {
+          trailP[i * 4 + 3] += dt;
+          if (trailP[i * 4 + 3] > 3.2) trailV[i * 4 + 2] = 0;
+        }
+        trailP.set([pointer.x, pointer.z, pointer.r * 0.8, 0], 0);
+        trailV.set([0, 0, pointer.in ? 0.28 : 0, 0], 0);
+        trailBox.set([1e9, 1e9, -1e9, -1e9]);
+        for (let i = 0; i < TRAIL; i++) {
+          if (trailV[i * 4 + 2] <= 0.001) continue;
+          const reach = trailP[i * 4 + 2] * 2.6;
+          trailBox[0] = Math.min(trailBox[0], trailP[i * 4] - reach);
+          trailBox[1] = Math.min(trailBox[1], trailP[i * 4 + 1] - reach);
+          trailBox[2] = Math.max(trailBox[2], trailP[i * 4] + reach);
+          trailBox[3] = Math.max(trailBox[3], trailP[i * 4 + 1] + reach);
+        }
+        pointer.speed *= Math.exp(-dt * 2.2);
+        pointer.vsx *= Math.exp(-dt * 5);
+        pointer.vsy *= Math.exp(-dt * 5);
+        gust += (Math.min(1, pointer.speed) - gust) * (1 - Math.exp(-dt * 1.5));
+
+        // petals
+        const wind = 0.35 + gust * 0.9;
+        const pvx = pointer.vsx / 650;
+        const pvy = pointer.vsy / 650;
+        let n = 0;
+        for (const p of petals) {
+          if (p.burst && p.life <= 0) continue;
+          const turb = Math.sin(time * 0.9 + p.f) * 0.25;
+          const tx = WIND_DIR[0] * wind + turb * 0.3;
+          const tz = WIND_DIR[1] * wind;
+          const ty = Math.sin(time * 1.3 + p.a) * 0.12 - 0.04;
+          const drag = p.burst ? 1.6 : 1.1;
+          p.vx += (tx - p.vx) * drag * dt;
+          p.vz += (tz - p.vz) * drag * dt;
+          p.vy += (ty - p.vy) * drag * dt - (p.burst ? 0.5 * dt : 0);
+          // the pointer blows the petals it passes
+          if (pointer.in && (pvx !== 0 || pvy !== 0)) {
+            const sp = project(p.x, p.y, p.z);
+            if (sp) {
+              const d = Math.hypot(sp[0] - pointer.sx, sp[1] - pointer.sy);
+              if (d < 150) {
+                const f = (1 - d / 150) * 5 * dt * Math.min(3, -p.z * 0.25 + 0.4);
+                p.vx += (pvx * basis.right[0] - pvy * basis.up[0] * 0.3) * f;
+                p.vz += (pvx * basis.right[2]) * f;
+                p.vy += -pvy * f * 0.6;
+                p.va += pvx * f * 4;
+              }
+            }
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.z += p.vz * dt;
+          p.a += p.va * dt;
+          p.f += p.vf * dt;
+          p.va *= Math.exp(-dt * 0.6);
+          if (p.burst) {
+            p.life -= dt / 5.5;
+            if (p.y < 0.05) p.life = Math.min(p.life, 0.1);
+          } else {
+            const half = -p.z * tanY * aspect + 1.2;
+            if (p.y < 0.03 || Math.abs(p.x) > half || p.z > -0.9 || p.z < -18) spawnPetal(p, false);
+          }
+          const fade = p.burst ? Math.min(1, p.life * 4) : Math.min(1, (p.y - 0.03) * 6);
+          petalData.set([p.x, p.y, p.z, p.size, p.a, p.f, p.tint, Math.max(0, fade) * intro], n * 8);
+          n++;
+        }
+
+        // sound follows the light and the wind
+        const sound = soundRef.current;
+        if (sound) {
+          const mood = Math.round(s * 2);
+          if (mood !== lastMood) {
+            lastMood = mood;
+            sound.setMood(mood, false);
+          }
+          sound.setBreeze(gust);
+        }
+
+        // ---- draw
+        gl.clearColor(pal.mist[0], pal.mist[1], pal.mist[2], 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.BLEND);
+        shared(skyP, time, pal);
+        gl.bindVertexArray(screenVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        shared(grassP, time, pal);
+        gl.bindVertexArray(grass.vao);
+        const bladeCount = Math.round(BLADES * drawShare * (0.35 + 0.65 * intro));
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, grass.verts, bladeCount);
+        if (PLUMES) {
+          // draw stalks by offsetting into the buffer
+          gl.bindBuffer(gl.ARRAY_BUFFER, grass.dataBuf);
+          gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, BLADES * 32);
+          gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, BLADES * 32 + 16);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, grass.verts, PLUMES);
+          gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
+          gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
+        }
+
+        shared(bloomP, time, pal);
+        gl.bindVertexArray(blooms.vao);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(BLOOMS * drawShare));
+
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        shared(plumeP, time, pal);
+        gl.bindVertexArray(plumes.vao);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, plumes.verts, PLUMES);
+
+        shared(petalP, time, pal);
+        gl.bindVertexArray(petalMesh.vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, petalMesh.dataBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, petalData, 0, n * 8);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+
+        gl.disable(gl.DEPTH_TEST);
+        shared(mistP, time, pal);
+        gl.bindVertexArray(screenVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.depthMask(true);
+        gl.bindVertexArray(null);
+        if (standbyRef.current) owed--;
+        if (++drawn === 2) {
+          canvas.parentElement?.setAttribute("data-ready", "");
+          sceneReady(standbyRef.current);
+        }
+      };
+
+      const onVisibility = () => {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        if (!document.hidden && !(standbyRef.current && owed <= 0)) {
+          last = performance.now();
+          raf = requestAnimationFrame(frame);
+        }
+      };
+      wakeRef.current = onVisibility;
+      // resizing clears the canvas: a meadow on standby draws once more, so it never comes up blank
+      const onResize = () => {
+        if (touch && canvas.width === Math.max(1, Math.round(window.innerWidth * dpr * quality)) && canvas.height === Math.max(1, Math.round(tall() * dpr * quality))) return;
+        resize();
+        if (standbyRef.current) {
+          owed = Math.max(owed, 1);
+          onVisibility();
+        }
+      };
+      window.addEventListener("pointermove", onMove, { passive: true });
+      window.addEventListener("pointerdown", onDown, { passive: true });
+      window.addEventListener("touchmove", onTouch, { passive: true });
+      window.addEventListener("scroll", onScroll, { passive: true });
+      window.addEventListener("blur", onLeave);
+      document.documentElement.addEventListener("pointerleave", onLeave);
+      window.addEventListener("resize", onResize);
+      document.addEventListener("visibilitychange", onVisibility);
+      raf = requestAnimationFrame(frame);
+      if (process.env.NODE_ENV !== "production") {
+        (window as unknown as { __meadow?: () => object }).__meadow = () => ({ blades: BLADES, plumes: PLUMES, petals: petals.length, quality, drawShare, s });
+      }
+
+      return () => {
+        cancelAnimationFrame(raf);
+        wakeRef.current = null;
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerdown", onDown);
+        window.removeEventListener("touchmove", onTouch);
+        window.removeEventListener("scroll", onScroll);
+        window.removeEventListener("blur", onLeave);
+        document.documentElement.removeEventListener("pointerleave", onLeave);
+        window.removeEventListener("resize", onResize);
+        document.removeEventListener("visibilitychange", onVisibility);
+      };
+    };
+    // where a still of it is showing, the meadow waits until the page is open and quiet
+    const cancel = html.hasAttribute("data-poster") ? whenQuiet(begin, { modest: true }) : (begin(), undefined);
     return () => {
-      cancelAnimationFrame(raf);
-      wakeRef.current = null;
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("touchmove", onTouch);
-      window.removeEventListener("blur", onLeave);
-      document.documentElement.removeEventListener("pointerleave", onLeave);
-      window.removeEventListener("resize", onResize);
-      document.removeEventListener("visibilitychange", onVisibility);
+      gone = true;
+      cancel?.();
+      cancelAnimationFrame(waiting);
+      stop?.();
     };
   }, []);
 

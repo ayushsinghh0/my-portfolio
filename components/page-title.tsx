@@ -1,51 +1,30 @@
-"use client";
-
-import { motion, useScroll, useSpring, useTransform, type MotionStyle } from "framer-motion";
-import { useHydratedReducedMotion } from "@/components/ui/use-hydrated-reduced-motion";
-import { CinematicRevealText } from "@/components/ui/cinematic-text";
+import type { CSSProperties } from "react";
 
 type PageTitleProps = {
   subtitle?: string;
 };
 
-export function PageTitle({ subtitle = "Backend Engineer" }: PageTitleProps) {
-  const reduceMotion = useHydratedReducedMotion();
-  const { scrollY } = useScroll();
-  const headingDepthRaw = useTransform(scrollY, [0, 900], [0, 16]);
-  const subtitleDepthRaw = useTransform(scrollY, [0, 900], [0, 34]);
-  const headingDepth = useSpring(headingDepthRaw, {
-    stiffness: 120,
-    damping: 22,
-    mass: 0.65,
-  });
-  const subtitleDepth = useSpring(subtitleDepthRaw, {
-    stiffness: 110,
-    damping: 24,
-    mass: 0.68,
-  });
+const vary = (vars: Record<string, string>) => vars as CSSProperties;
 
+/** A page's heading. Both lines rise in and take the light once, then drift a little as the page scrolls: all of it
+ *  the stylesheet's work ("rise", "gleam" and "drift" in app/globals.css), so it is there from the first paint. */
+export function PageTitle({ subtitle = "Backend Engineer" }: PageTitleProps) {
   return (
     <section className="pt-5 text-center md:pt-7">
-      <motion.h1
-        className="rise signature text-[var(--foreground)]"
-        style={{ y: reduceMotion ? 0 : headingDepth, "--rise": "20px" } as MotionStyle}
-      >
-        <CinematicRevealText className="inline-block" duration={1}>
-          Ayush Raj
-        </CinematicRevealText>
-      </motion.h1>
-      <motion.p
-        className="page-sub rise mt-1.5"
-        style={{ y: reduceMotion ? 0 : subtitleDepth, "--rise": "12px", "--rise-delay": "0.14s" } as MotionStyle}
-      >
-        <CinematicRevealText
-          className="inline-block"
-          delay={0.08}
-          duration={1}
-        >
-          {subtitle}
-        </CinematicRevealText>
-      </motion.p>
+      <div className="drift" style={vary({ "--drift": "16px" })}>
+        <h1 className="rise signature text-[var(--foreground)]" style={vary({ "--rise": "20px" })}>
+          <span className="gleam" data-text="Ayush Raj">
+            Ayush Raj
+          </span>
+        </h1>
+      </div>
+      <div className="drift" style={vary({ "--drift": "34px" })}>
+        <p className="page-sub rise mt-1.5" style={vary({ "--rise": "12px", "--rise-delay": "0.14s" })}>
+          <span className="gleam" data-text={subtitle}>
+            {subtitle}
+          </span>
+        </p>
+      </div>
     </section>
   );
 }

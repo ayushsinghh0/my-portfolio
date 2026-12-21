@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FaGithub } from "react-icons/fa";
 import { FiArrowUpRight, FiCode, FiMinus, FiPlus } from "react-icons/fi";
 import { SiLeetcode } from "react-icons/si";
@@ -108,19 +108,54 @@ export function CityMap({ className = "" }: { className?: string }) {
 }
 
 const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const DAY = 86_400_000;
+const LEVELS = [0, 1, 2, 3, 4];
+
+/*
+  A year of days, drawn as one path for each of the five shades: a box for every day would be a third of all the
+  elements on the page. Twice, as the days are dots on a phone and rounded squares wherever there is more room
+  (the stylesheet shows one of the two). Both are sized by the card; UNIT is one day and the gap after it.
+*/
+const UNIT = 20;
+const SQUARE = 16.5;
+const ROUND = 3.6;
+const SIDE = SQUARE - ROUND * 2;
+const DOT = 0.65;
 
 export function ContributionGraph({ data, className = "" }: { data: Contributions; className?: string }) {
-  const [active, setActive] = useState<{ count: number; date: string } | null>(null);
-  const monthLabels = data.weeks.map((week, i) => {
-    const month = new Date(`${week[0].date}T00:00:00Z`).getUTCMonth();
-    const prev = i > 0 ? new Date(`${data.weeks[i - 1][0].date}T00:00:00Z`).getUTCMonth() : -1;
-    return month !== prev && week.length === 7 ? MONTHS[month] : "";
-  });
+  const [active, setActive] = useState<number | null>(null);
+  const { cols, months, dots, squares } = useMemo(() => {
+    const cols = Math.ceil((data.lead + data.levels.length) / 7);
+    const start = Date.parse(`${data.first}T00:00:00Z`);
+    const monthOf = (day: number) => new Date(start + Math.max(0, day) * DAY).getUTCMonth();
+    // a month is named over the first whole week that begins in it
+    const months: { at: number; name: string }[] = [];
+    for (let at = 0; at < cols; at++) {
+      const from = at * 7 - data.lead;
+      const whole = from >= 0 && from + 7 <= data.levels.length;
+      if (whole && (at === 0 || monthOf(from) !== monthOf(from - 7))) months.push({ at, name: MONTHS[monthOf(from)] });
+    }
+    const dots = LEVELS.map(() => "");
+    const squares = LEVELS.map(() => "");
+    for (let day = 0; day < data.levels.length; day++) {
+      const level = Number(data.levels[day]);
+      const col = Math.floor((data.lead + day) / 7);
+      const row = (data.lead + day) % 7;
+      dots[level] += `M${col} ${row}h0`;
+      squares[level] += `M${col * UNIT} ${row * UNIT}h${SIDE.toFixed(1)}v${SIDE.toFixed(1)}h-${SIDE.toFixed(1)}z`;
+    }
+    return { cols, months, dots, squares };
+  }, [data]);
 
-  const pick = (event: React.MouseEvent<HTMLElement>) => {
-    const day = (event.target as HTMLElement).closest<HTMLElement>("[data-date]");
-    if (day) setActive({ count: Number(day.dataset.count), date: day.dataset.date ?? "" });
+  const pick = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (event.pointerType !== "mouse") return;
+    const box = event.currentTarget.getBoundingClientRect();
+    const col = Math.floor(((event.clientX - box.left) / box.width) * cols);
+    const row = Math.floor(((event.clientY - box.top) / box.height) * 7);
+    const day = col * 7 + row - data.lead;
+    if (row >= 0 && row < 7 && day >= 0 && day < data.counts.length) setActive(day);
   };
+  const cell = active === null ? null : { col: Math.floor((data.lead + active) / 7), row: (data.lead + active) % 7 };
 
   return (
     <a
@@ -129,28 +164,54 @@ export function ContributionGraph({ data, className = "" }: { data: Contribution
       rel="noopener noreferrer"
       aria-label={`${data.total} GitHub contributions in the past year. Open GitHub profile`}
       className={`bento-tile bento-graph focus-item tile ${className}`}
-      onMouseOver={pick}
-      onMouseLeave={() => setActive(null)}
+      onPointerLeave={() => setActive(null)}
     >
       <div className="bento-graph-scroll">
         <div className="bento-graph-grid" aria-hidden>
-          {data.weeks.map((week, i) => (
-            <div key={week[0].date} className="bento-graph-week" style={i === 0 ? { justifyContent: "flex-end" } : undefined}>
-              <span className="bento-graph-month">{monthLabels[i]}</span>
-              {week.map((day) => (
-                <span key={day.date} className="bento-graph-day" data-level={day.level} data-count={day.count} data-date={day.date} />
-              ))}
-            </div>
-          ))}
+          <div className="bento-graph-months">
+            {months.map((month) => (
+              <span key={month.at} className="bento-graph-month" data-first={month.at === 0 || undefined} style={{ left: `${((month.at / cols) * 100).toFixed(2)}%` }}>
+                {month.name}
+              </span>
+            ))}
+          </div>
+          <svg className="bento-graph-dots" viewBox={`0 0 ${cols - 1 + DOT} ${6 + DOT}`} strokeWidth={DOT} strokeLinecap="round">
+            <g transform={`translate(${DOT / 2} ${DOT / 2})`}>
+              {dots.map((d, level) => (d ? <path key={level} data-level={level} d={d} /> : null))}
+            </g>
+          </svg>
+          <svg
+            className="bento-graph-squares"
+            viewBox={`0 0 ${cols * UNIT - UNIT + SQUARE} ${6 * UNIT + SQUARE}`}
+            strokeWidth={ROUND * 2}
+            strokeLinejoin="round"
+            onPointerMove={pick}
+          >
+            <g transform={`translate(${ROUND} ${ROUND})`}>
+              {squares.map((d, level) => (d ? <path key={level} data-level={level} d={d} /> : null))}
+            </g>
+            {cell && active !== null ? (
+              <rect
+                key={active}
+                className="bento-graph-at"
+                data-level={data.levels[active]}
+                x={cell.col * UNIT}
+                y={cell.row * UNIT}
+                width={SQUARE}
+                height={SQUARE}
+                rx={ROUND}
+              />
+            ) : null}
+          </svg>
         </div>
       </div>
       <div className="bento-graph-foot">
         <span className="bento-graph-read">
           <FaGithub aria-hidden />
-          {active ? (
+          {active !== null ? (
             <>
-              <strong>{active.count}</strong> contribution{active.count === 1 ? "" : "s"} on{" "}
-              {dayFormat.format(new Date(`${active.date}T00:00:00Z`))}
+              <strong>{data.counts[active]}</strong> contribution{data.counts[active] === 1 ? "" : "s"} on{" "}
+              {dayFormat.format(Date.parse(`${data.first}T00:00:00Z`) + active * DAY)}
             </>
           ) : (
             <>
@@ -163,7 +224,7 @@ export function ContributionGraph({ data, className = "" }: { data: Contribution
         </span>
         <span className="bento-graph-legend" aria-hidden>
           Less
-          {[0, 1, 2, 3, 4].map((level) => (
+          {LEVELS.map((level) => (
             <span key={level} className="bento-graph-day" data-level={level} />
           ))}
           More

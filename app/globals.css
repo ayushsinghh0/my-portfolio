@@ -842,40 +842,92 @@ body::after {
   scroll-margin-top: 6rem;
 }
 
-.cinematic-text-root {
+/* A page's heading as it arrives: its letters take the light, and a gleam passes over them once. Where motion is
+   not wanted it is plain text. */
+.gleam {
   position: relative;
   display: inline-block;
   white-space: pre-wrap;
 }
 
-.cinematic-text-stagger {
-  display: inline;
+@media (prefers-reduced-motion: no-preference) {
+  .gleam {
+    color: var(--foreground);
+    background-image: linear-gradient(
+      108deg,
+      color-mix(in oklab, var(--foreground) 28%, transparent) 0%,
+      var(--foreground) 32%,
+      color-mix(in oklab, white 62%, var(--foreground) 38%) 52%,
+      var(--foreground) 72%,
+      color-mix(in oklab, var(--foreground) 18%, transparent) 100%
+    );
+    background-size: 320% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: gleam-ink 1s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+
+  .gleam::after {
+    content: attr(data-text);
+    content: attr(data-text) / "";
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    background-image: linear-gradient(
+      106deg,
+      transparent 24%,
+      rgba(255, 255, 255, 0.26) 44%,
+      rgba(255, 255, 255, 0.88) 50%,
+      rgba(255, 255, 255, 0.26) 57%,
+      transparent 75%
+    );
+    background-size: 230% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    mix-blend-mode: screen;
+    animation: gleam-pass 1.6s cubic-bezier(0.22, 1, 0.36, 1) 0.1s backwards;
+  }
 }
 
-.cinematic-word {
-  display: inline-block;
-  white-space: pre;
-  will-change: transform, opacity, filter;
+@keyframes gleam-ink {
+  from {
+    background-position: 140% 50%;
+    transform: translateY(2px);
+  }
 }
 
-.cinematic-text-light {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  color: transparent;
-  background-image: linear-gradient(
-    106deg,
-    transparent 24%,
-    rgba(255, 255, 255, 0.26) 44%,
-    rgba(255, 255, 255, 0.88) 50%,
-    rgba(255, 255, 255, 0.26) 57%,
-    transparent 75%
-  );
-  background-size: 230% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  mix-blend-mode: screen;
-  filter: blur(0.28px);
+@keyframes gleam-pass {
+  from {
+    opacity: 0;
+    transform: translateX(-135%);
+  }
+  50% {
+    opacity: 0.88;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(140%);
+  }
+}
+
+/* headings sink a little as the page scrolls away from them; the browser ties it to the scroll by itself */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .drift {
+      animation: drift linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 900px;
+    }
+  }
+}
+
+@keyframes drift {
+  to {
+    translate: 0 var(--drift);
+  }
 }
 
 /* A button or card that leans towards the pointer. premium-motion-controller.tsx sets the numbers below, and
@@ -1380,7 +1432,6 @@ body::after {
   .marquee-track,
   .float-badge,
   .project-sheen::before,
-  .cinematic-text-light,
   .aot-scene,
   .aot-atmosphere,
   .aot-clouds,
@@ -1426,7 +1477,7 @@ body::after {
 }
 
 .dark .scene-veil {
-  background: radial-gradient(120% 90% at 50% 40%, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0) 75%);
+  display: none;
 }
 
 .scene-flock {
@@ -1873,28 +1924,20 @@ html:not(.dark) .bento-map-tiles {
 
 .bento-graph-grid {
   direction: ltr;
-  display: flex;
-  gap: 3px;
-  width: max-content;
-  margin-inline: auto;
+  width: 100%;
 }
 
-.bento-graph-week {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.bento-graph-week:first-child .bento-graph-month {
-  margin-bottom: auto;
+.bento-graph-months {
+  position: relative;
+  height: 0.85rem;
+  margin-bottom: 2px;
 }
 
 .bento-graph-month {
-  height: 1rem;
-  width: 10px;
-  overflow: visible;
+  position: absolute;
+  top: 0;
   white-space: nowrap;
-  font-size: 0.66rem;
+  font-size: 0.6rem;
   color: color-mix(in oklab, var(--foreground) 50%, transparent);
 }
 
@@ -2541,23 +2584,12 @@ html:not(.dark) .bento-map-tiles {
   border-color: color-mix(in srgb, #ffa116 60%, transparent);
 }
 
-/* contribution graph sized to the row it sits in */
+/* contribution graph */
 .home-grid .bento-graph {
-  --cell: clamp(5px, calc((var(--row) - 4.9rem) / 7 - 3px), 11px);
   display: flex;
   flex-direction: column;
   justify-content: center;
   padding: 0.7rem 1rem 0.6rem;
-}
-
-.home-grid .bento-graph-day {
-  width: var(--cell);
-  height: var(--cell);
-}
-
-.home-grid .bento-graph-month {
-  width: var(--cell);
-  height: 0.9rem;
 }
 
 .home-grid .bento-graph-foot {
@@ -2566,12 +2598,6 @@ html:not(.dark) .bento-map-tiles {
 
 .home-grid .bento-map-time {
   font-size: 1.8rem;
-}
-
-@media (max-width: 1023px) {
-  .home-grid .bento-graph {
-    --cell: 10px;
-  }
 }
 
 /* ---------- about page: at a glance ---------- */
@@ -2876,7 +2902,7 @@ html:not(.dark) .bento-map-tiles {
 
 /* home: nothing below the fold on desktop */
 @media (min-width: 1024px) {
-  main:has(.home-grid) {
+  html[data-page="home"] main {
     padding-bottom: 4.25rem;
   }
 }
@@ -3027,7 +3053,7 @@ html:not(.dark) .scene-branches {
   padding-right: 0.04em;
 }
 
-.signature .cinematic-text-root {
+.signature .gleam {
   -webkit-text-fill-color: currentColor;
 }
 
@@ -3179,37 +3205,6 @@ html:not(.dark) .tile.tile::after {
   display: block;
   color: inherit;
   cursor: pointer;
-}
-
-.home-grid .bento-graph {
-  --cell: clamp(5px, calc((var(--row) - 4.5rem) / 7 - 3px), 11px);
-  display: flex;
-}
-
-.home-grid .bento-graph-grid,
-.about-grid .bento-graph-grid {
-  width: 100%;
-  justify-content: space-between;
-}
-
-.bento-graph-day {
-  transition:
-    scale 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.bento-graph-grid .bento-graph-day:hover {
-  scale: 1.7;
-  position: relative;
-  z-index: 1;
-  box-shadow:
-    0 0 0 1px #fff,
-    0 0 10px 2px #39d353;
-}
-
-.bento-graph:hover .bento-graph-day[data-level="3"],
-.bento-graph:hover .bento-graph-day[data-level="4"] {
-  box-shadow: 0 0 7px #39d353;
 }
 
 .bento-graph-read {
@@ -3439,7 +3434,7 @@ html:not(.dark) .tile.tile::after {
   border-color: color-mix(in srgb, #ffa116 35%, transparent);
 }
 
-/* ---------- contribution graph: real squares that fill the card ---------- */
+/* ---------- contribution graph: a year of days that fills its card ---------- */
 
 .home-grid .bento-graph,
 .about-grid .bento-graph {
@@ -3449,33 +3444,71 @@ html:not(.dark) .tile.tile::after {
   padding: 0.7rem 0.85rem 0.6rem;
 }
 
-.home-grid .bento-graph-grid,
-.about-grid .bento-graph-grid {
-  width: 100%;
-  gap: 2px;
-  justify-content: stretch;
-}
-
-.home-grid .bento-graph-week,
-.about-grid .bento-graph-week {
-  flex: 1 1 0;
-  min-width: 0;
-  gap: 2px;
-}
-
-.home-grid .bento-graph-day,
-.about-grid .bento-graph-grid .bento-graph-day {
+.bento-graph-dots,
+.bento-graph-squares {
+  display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 1;
-  border-radius: 2px;
+  overflow: visible;
 }
 
-.home-grid .bento-graph-month,
-.about-grid .bento-graph-month {
-  width: 100%;
-  height: 0.85rem;
-  font-size: 0.6rem;
+.bento-graph-dots,
+.bento-graph-squares path,
+.bento-graph-squares rect {
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+.bento-graph-dots path,
+.bento-graph-squares path {
+  pointer-events: none;
+}
+
+.bento-graph-squares {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .bento-graph-dots {
+    display: none;
+  }
+
+  .bento-graph-squares {
+    display: block;
+  }
+}
+
+.bento-graph-grid [data-level="0"] { color: var(--foreground); opacity: 0.07; }
+.bento-graph-grid [data-level="1"] { color: #9be9a8; }
+.bento-graph-grid [data-level="2"] { color: #40c463; }
+.bento-graph-grid [data-level="3"] { color: #30a14e; }
+.bento-graph-grid [data-level="4"] { color: #216e39; }
+.dark .bento-graph-grid [data-level="1"] { color: #12402a; }
+.dark .bento-graph-grid [data-level="2"] { color: #1d6b3b; }
+.dark .bento-graph-grid [data-level="3"] { color: #2f9e55; }
+.dark .bento-graph-grid [data-level="4"] { color: #56d87c; }
+
+/* the day under the pointer, larger, with a fine ring */
+.bento-graph-grid .bento-graph-squares .bento-graph-at {
+  opacity: 1;
+  stroke: color-mix(in oklab, var(--foreground) 80%, transparent);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  scale: 1.5;
+  animation: bento-graph-at 0.15s ease;
+}
+
+.bento-graph-grid .bento-graph-squares .bento-graph-at[data-level="0"] {
+  fill: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+@keyframes bento-graph-at {
+  from {
+    scale: 1;
+  }
 }
 
 .home-grid .bento-graph-legend .bento-graph-day,
@@ -3492,16 +3525,6 @@ html:not(.dark) .tile.tile::after {
 .dark .bento-graph-day[data-level="2"] { background: #1d6b3b; }
 .dark .bento-graph-day[data-level="3"] { background: #2f9e55; }
 .dark .bento-graph-day[data-level="4"] { background: #56d87c; }
-
-.bento-graph:hover .bento-graph-day[data-level="3"],
-.bento-graph:hover .bento-graph-day[data-level="4"] {
-  box-shadow: none;
-}
-
-.bento-graph-grid .bento-graph-day:hover {
-  scale: 1.5;
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 80%, transparent);
-}
 
 .bento-graph-open {
   color: #6fcf8a;
@@ -3540,8 +3563,8 @@ html:not(.dark) .focus-group > .focus-item > a {
   --background: rgba(255, 255, 255, 0);
   border: 1px solid rgba(255, 255, 255, 0.6);
   box-shadow: 0 10px 30px -18px rgba(40, 30, 60, 0.45);
-  -webkit-backdrop-filter: blur(14px) saturate(1.3);
-  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: var(--glass-off, blur(14px) saturate(1.3));
+  backdrop-filter: var(--glass-off, blur(14px) saturate(1.3));
 }
 
 /* ================= round 7: card colours for each theme ================= */
@@ -4087,8 +4110,8 @@ html:not(.dark) .side-dock {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
     0 18px 36px -22px rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: var(--glass-off, blur(14px) saturate(1.2));
+  -webkit-backdrop-filter: var(--glass-off, blur(14px) saturate(1.2));
 }
 
 html:not(.dark) .dock {
@@ -4264,8 +4287,8 @@ li:focus-within > .dock-tip {
   color: color-mix(in oklab, var(--foreground) 62%, transparent);
   background: color-mix(in oklab, var(--background) 55%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: var(--glass-off, blur(10px));
+  backdrop-filter: var(--glass-off, blur(10px));
   transition:
     color 0.25s ease,
     border-color 0.25s ease,
@@ -4348,8 +4371,8 @@ li:focus-within > .dock-tip {
   background: color-mix(in oklab, var(--background) 72%, transparent);
   border-color: color-mix(in oklab, var(--foreground) 8%, transparent);
   box-shadow: 0 12px 28px -20px rgba(0, 0, 0, 0.7);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: var(--glass-off, blur(16px) saturate(1.4));
+  backdrop-filter: var(--glass-off, blur(16px) saturate(1.4));
 }
 
 .mnav-link {
@@ -4418,8 +4441,8 @@ li:focus-within > .dock-tip {
   background: color-mix(in oklab, var(--background) 90%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
   box-shadow: 0 30px 56px -30px rgba(0, 0, 0, 0.8);
-  -webkit-backdrop-filter: blur(22px) saturate(1.4);
-  backdrop-filter: blur(22px) saturate(1.4);
+  -webkit-backdrop-filter: var(--glass-off, blur(22px) saturate(1.4));
+  backdrop-filter: var(--glass-off, blur(22px) saturate(1.4));
 }
 
 .mnav-card {
@@ -4511,8 +4534,8 @@ li:focus-within > .dock-tip {
   background: rgba(255, 255, 255, 0.9);
   border: 1px solid rgba(70, 45, 95, 0.12);
   box-shadow: 0 18px 40px -24px rgba(40, 30, 60, 0.6);
-  -webkit-backdrop-filter: blur(16px) saturate(1.3);
-  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: var(--glass-off, blur(16px) saturate(1.3));
+  backdrop-filter: var(--glass-off, blur(16px) saturate(1.3));
   transition: border-color 0.3s ease;
 }
 
@@ -4900,11 +4923,11 @@ li:focus-within > .dock-tip {
     radial-gradient(ellipse 50% 72% at 50% 64%, rgba(248, 252, 255, 0.6), rgba(248, 252, 255, 0.32) 52%, transparent 82%);
 }
 
-html:not(.dark) body:has(.meadow-stage) {
+html[data-page="about"]:not(.dark) body {
   --muted-foreground: oklch(36% 0.025 250);
 }
 
-html:not(.dark) body:has(.meadow-stage) main {
+html[data-page="about"]:not(.dark) body main {
   text-shadow: 0 0 6px rgba(250, 252, 255, 0.85), 0 0 16px rgba(250, 252, 255, 0.55);
 }
 
@@ -4932,8 +4955,8 @@ html:not(.dark) body:has(.meadow-stage) main {
   color: var(--foreground);
   background: color-mix(in oklab, var(--background) 62%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
-  -webkit-backdrop-filter: blur(12px) saturate(1.2);
-  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: var(--glass-off, blur(12px) saturate(1.2));
+  backdrop-filter: var(--glass-off, blur(12px) saturate(1.2));
   box-shadow: 0 10px 24px -16px rgba(0, 0, 0, 0.5);
   transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease;
 }
@@ -5086,8 +5109,8 @@ html:not(.dark) body:has(.meadow-stage) main {
   color: color-mix(in oklab, var(--foreground) 62%, transparent);
   background: color-mix(in oklab, var(--background) 55%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: var(--glass-off, blur(10px));
+  backdrop-filter: var(--glass-off, blur(10px));
   cursor: pointer;
   transition:
     color 0.25s ease,
@@ -5375,8 +5398,8 @@ html:not(.dark) .mnav-music {
   html:not(.dark) .home-grid .bento-tile.tile:hover {
     background-color: rgba(255, 255, 255, 0.4);
     border-color: rgba(255, 255, 255, 0.78);
-    -webkit-backdrop-filter: blur(26px) saturate(1.7);
-    backdrop-filter: blur(26px) saturate(1.7);
+    -webkit-backdrop-filter: var(--glass-off, blur(26px) saturate(1.7));
+    backdrop-filter: var(--glass-off, blur(26px) saturate(1.7));
   }
 
   html:not(.dark) .home-grid .tile:hover p,
@@ -5392,8 +5415,8 @@ html:not(.dark) .mnav-music {
   .dark .home-grid .tile:hover > a,
   .dark .home-grid .bento-tile.tile:hover {
     background-color: rgba(14, 14, 15, 0.34);
-    -webkit-backdrop-filter: blur(14px) saturate(1.5);
-    backdrop-filter: blur(14px) saturate(1.5);
+    -webkit-backdrop-filter: var(--glass-off, blur(14px) saturate(1.5));
+    backdrop-filter: var(--glass-off, blur(14px) saturate(1.5));
   }
 
   .panel:not([data-premium]),
@@ -5409,15 +5432,15 @@ html:not(.dark) .mnav-music {
   html:not(.dark) .panel:hover,
   html:not(.dark) .panel-strong:hover {
     background-color: color-mix(in oklab, var(--panel) 62%, transparent);
-    -webkit-backdrop-filter: blur(22px) saturate(1.6);
-    backdrop-filter: blur(22px) saturate(1.6);
+    -webkit-backdrop-filter: var(--glass-off, blur(22px) saturate(1.6));
+    backdrop-filter: var(--glass-off, blur(22px) saturate(1.6));
   }
 
   .dark .panel:hover,
   .dark .panel-strong:hover {
     background-color: rgba(14, 14, 15, 0.42);
-    -webkit-backdrop-filter: blur(14px) saturate(1.5);
-    backdrop-filter: blur(14px) saturate(1.5);
+    -webkit-backdrop-filter: var(--glass-off, blur(14px) saturate(1.5));
+    backdrop-filter: var(--glass-off, blur(14px) saturate(1.5));
   }
 }
 
@@ -5434,7 +5457,7 @@ html:not(.dark) .mnav-music {
   }
 
   /* the fixed AyushGPT bar must never sit on the last card */
-  .site-main:has(.home-grid) {
+  html[data-page="home"] .site-main {
     padding-bottom: calc(6.25rem + env(safe-area-inset-bottom));
   }
 
@@ -5526,8 +5549,8 @@ html:not(.dark) .mnav-music {
   background: color-mix(in oklab, var(--background) 66%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
   box-shadow: 0 28px 60px -28px rgba(0, 0, 0, 0.75);
-  -webkit-backdrop-filter: blur(26px) saturate(1.6);
-  backdrop-filter: blur(26px) saturate(1.6);
+  -webkit-backdrop-filter: var(--glass-off, blur(26px) saturate(1.6));
+  backdrop-filter: var(--glass-off, blur(26px) saturate(1.6));
   isolation: isolate;
 }
 
@@ -5621,8 +5644,8 @@ html:not(.dark) .mnav-panel {
   background: color-mix(in oklab, var(--panel) 62%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
   box-shadow: 0 12px 24px -18px rgba(0, 0, 0, 0.7);
-  -webkit-backdrop-filter: blur(14px) saturate(1.3);
-  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: var(--glass-off, blur(14px) saturate(1.3));
+  backdrop-filter: var(--glass-off, blur(14px) saturate(1.3));
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
@@ -5832,8 +5855,8 @@ html.scene-only :is(.stage-veil, .scene-veil, .meadow-veil, .lake-veil) {
   background: rgba(14, 14, 15, 0.46);
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.8);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: var(--glass-off, blur(18px) saturate(1.5));
+  backdrop-filter: var(--glass-off, blur(18px) saturate(1.5));
 }
 
 html:not(.dark) .view-row,
@@ -6060,8 +6083,8 @@ html:not(.dark) .nf-line {
   color: var(--foreground);
   background: color-mix(in oklab, var(--background) 58%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(1.3);
-  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: var(--glass-off, blur(14px) saturate(1.3));
+  backdrop-filter: var(--glass-off, blur(14px) saturate(1.3));
   cursor: pointer;
 }
 
@@ -6432,7 +6455,7 @@ html:not(.dark) .mnav-bar .mnav-music.mnav-music[aria-pressed="true"] {
   }
 
   /* the room is the hint's own; the page only keeps clear of the fixed bar */
-  .site-main.site-main:has(.home-grid) {
+  html[data-page="home"] .site-main.site-main {
     padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
 }
@@ -6758,22 +6781,8 @@ html:not(.dark) .mnav-bar .mnav-music.mnav-music[aria-pressed="true"] {
   }
 
   /* the year starts part-way through a month, whose name then sat on top of the next one */
-  .bento-graph-week:first-child .bento-graph-month {
+  .bento-graph-month[data-first] {
     visibility: hidden;
-  }
-
-  /* AyushGPT */
-  .site-main:has(.shiny-overlay-text) h2 {
-    font-size: 1rem;
-  }
-
-  .site-main:has(.shiny-overlay-text) .panel.text-sm,
-  .site-main:has(.shiny-overlay-text) .panel-strong .text-sm {
-    font-size: 0.8125rem;
-  }
-
-  .site-main:has(.shiny-overlay-text) .space-y-3 > * + * {
-    margin-top: 1rem;
   }
 
   /* the AyushGPT bar */
@@ -7047,13 +7056,12 @@ html:not(.dark) .mnav-bar .mnav-music.mnav-music[aria-pressed="true"] {
 /* ---------------------------------------------------------------- touch screens: no live blur
    A frosted panel over a moving scene has to be blurred again for every frame the scene draws. A laptop
    shrugs that off; on phones and tablets it is the single most expensive thing on the page and makes
-   scrolling, tapping and typing lag. So there the glass is a plain translucent pane, a shade more solid. */
+   scrolling, tapping and typing lag. So there the glass is a plain translucent pane, a shade more solid. Every
+   backdrop-filter on the site reads --glass-off first: one inherited value switches them all, where a rule on
+   every element made each style pass over the page dearer. */
 @media (hover: none), (pointer: coarse) {
-  *,
-  *::before,
-  *::after {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
+  html {
+    --glass-off: none;
   }
 }
 
@@ -7191,7 +7199,7 @@ html:not(.dark) .mnav-light .lt-rays {
   }
 
   /* Home: once the AyushGPT bar has come up, the switch stands just above it */
-  html:has(.gpt-dock[data-shown]) .music-dock {
+  html[data-dock-up] .music-dock {
     bottom: calc(4.1rem + env(safe-area-inset-bottom));
   }
 
@@ -7418,7 +7426,7 @@ html:not(.dark) .mnav-item > .mnav-ico {
     padding-right: calc(max(0.85rem, env(safe-area-inset-right)) + 2.3rem + 0.5rem);
   }
 
-  html:has(.gpt-dock[data-shown]) .music-dock {
+  html[data-dock-up] .music-dock {
     bottom: calc(0.5rem + 0.1rem + env(safe-area-inset-bottom));
   }
 
@@ -8780,7 +8788,7 @@ html:not(.dark) .chat-compose {
   }
 
   /* the sound switch keeps out of the field's way on this page */
-  html:has(.chat-compose) .music-dock {
+  html[data-page="chat"] .music-dock {
     display: none;
   }
 }
@@ -9319,39 +9327,84 @@ html:not(.dark) .page-sub {
   }
 }
 
-/* a machine with very little memory (or a reader saving data) gets a sharp still of each scene instead of the
-   live one (see machineScript in app/layout.tsx; components/stage.tsx never starts the scene there) */
-html[data-still] .stage[data-stage="snow"] {
+/* Phones, tablets and modest machines (data-poster, from machineScript in app/layout.tsx) get a sharp still of
+   each scene: the page opens on the finished picture, and the live scene fades in over it once the page is quiet.
+   On a machine with very little memory (data-still) the still is all there is; nothing is started. */
+html[data-poster] .stage[data-stage="snow"] {
   --poster: url(/posters/snow-still-p.webp);
 }
-html[data-still] .stage[data-stage="hill"] {
+html[data-poster] .stage[data-stage="hill"] {
   --poster: url(/posters/hill-still-p.webp);
 }
-html[data-still] .stage[data-stage="valley"] {
+html[data-poster] .stage[data-stage="valley"] {
   --poster: url(/posters/valley-still-p.webp);
 }
-html[data-still] .stage[data-stage="road"] {
+html[data-poster] .stage[data-stage="road"] {
   --poster: url(/posters/road-still-p.webp);
 }
-html[data-still] .stage[data-stage="peak"] {
+html[data-poster] .stage[data-stage="peak"] {
   --poster: url(/posters/peak-still-p.webp);
 }
 
 @media (min-aspect-ratio: 4/5) {
-  html[data-still] .stage[data-stage="snow"] {
+  html[data-poster] .stage[data-stage="snow"] {
     --poster: url(/posters/snow-still-l.webp);
   }
-  html[data-still] .stage[data-stage="hill"] {
+  html[data-poster] .stage[data-stage="hill"] {
     --poster: url(/posters/hill-still-l.webp);
   }
-  html[data-still] .stage[data-stage="valley"] {
+  html[data-poster] .stage[data-stage="valley"] {
     --poster: url(/posters/valley-still-l.webp);
   }
-  html[data-still] .stage[data-stage="road"] {
+  html[data-poster] .stage[data-stage="road"] {
     --poster: url(/posters/road-still-l.webp);
   }
-  html[data-still] .stage[data-stage="peak"] {
+  html[data-poster] .stage[data-stage="peak"] {
     --poster: url(/posters/peak-still-l.webp);
+  }
+}
+
+html[data-poster] .stage-wait {
+  display: none;
+}
+
+html[data-poster] .meadow-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(/posters/meadow-still-p.webp) center / cover no-repeat;
+}
+
+@media (min-aspect-ratio: 4/5) {
+  html[data-poster] .meadow-stage::before {
+    background-image: url(/posters/meadow-still-l.webp);
+  }
+}
+
+html[data-poster] .meadow-canvas {
+  position: relative;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+
+html[data-poster] .meadow-stage[data-ready] .meadow-canvas {
+  opacity: 1;
+}
+
+.meadow-stage[data-failed] .meadow-canvas {
+  display: none;
+}
+
+/* A phone's address bar slides away under a scrolling finger, and everything fixed to the window's edges is
+   resized with it, over and over. The scenery is made as tall as the screen gets and left alone: its canvases
+   keep their size, and the bar simply uncovers a little more of it. */
+@media (pointer: coarse) {
+  .stage,
+  .starfield,
+  .meadow-stage {
+    bottom: auto;
+    height: 100vh;
+    height: 100lvh;
   }
 }
 
@@ -9404,11 +9457,8 @@ html[data-lite][data-calm] .home-grid .tile a > div:nth-child(2) svg {
 
 /* Lite: a modest machine. The live blur behind the frosted glass is the costliest thing a browser does over a
    moving scene (it blurs again for every frame), so there the glass is a little more solid and not blurred. */
-html[data-lite] *,
-html[data-lite] *::before,
-html[data-lite] *::after {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+html[data-lite] {
+  --glass-off: none;
 }
 
 html[data-lite]:not(.dark) .bento-tile,
@@ -9513,7 +9563,7 @@ html:not(.dark) .page-sub {
 
 /* the chat field sits where the note would be */
 @media (max-width: 639px) {
-  html:has(.chat-compose) .stage-wait {
+  html[data-page="chat"] .stage-wait {
     display: none;
   }
 }
@@ -9801,27 +9851,27 @@ html:not(.dark) .jt-mark {
    height; the name, the face and the pills keep their size, the field sits at the foot, and only the
    conversation between them scrolls, inside itself. */
 @media (max-width: 767.98px) {
-  html:has(.chat-compose),
-  html:has(.chat-compose) body {
+  html[data-page="chat"],
+  html[data-page="chat"] body {
     height: 100%;
     overflow: hidden;
     overscroll-behavior: none;
   }
 
-  html:has(.chat-compose) body > div.isolate:has(.site-main) {
+  html[data-page="chat"] body > div.isolate {
     display: flex;
     flex-direction: column;
     height: 100dvh;
     min-height: 0;
   }
 
-  html:has(.chat-compose) .site-main {
+  html[data-page="chat"] .site-main {
     flex: 1 1 auto;
     min-height: 0;
     padding-bottom: 0;
   }
 
-  html:has(.chat-compose) .site-main > section:has(.chat) {
+  html[data-page="chat"] .site-main > section:has(> .chat) {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
@@ -9829,13 +9879,13 @@ html:not(.dark) .jt-mark {
     padding-top: 0.75rem;
   }
 
-  html:has(.chat-compose) .chat {
+  html[data-page="chat"] .chat {
     flex: 1 1 auto;
     min-height: 0;
     padding-top: 0.25rem;
   }
 
-  html:has(.chat-compose) .chat-log {
+  html[data-page="chat"] .chat-log {
     flex: 1 1 auto;
     min-height: 0;
     margin: 0.85rem -0.25rem 0.7rem;
@@ -9847,7 +9897,7 @@ html:not(.dark) .jt-mark {
     mask-image: linear-gradient(transparent, #000 0.9rem, #000 calc(100% - 0.6rem), transparent);
   }
 
-  html:has(.chat-compose) .chat-log::-webkit-scrollbar {
+  html[data-page="chat"] .chat-log::-webkit-scrollbar {
     display: none;
   }
 }
@@ -9864,8 +9914,8 @@ html:not(.dark) .jt-mark {
   border-radius: 1.15rem;
   border: 1px solid color-mix(in oklab, var(--foreground) 11%, transparent);
   background: color-mix(in oklab, var(--foreground) 2.5%, transparent);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: var(--glass-off, blur(6px));
+  backdrop-filter: var(--glass-off, blur(6px));
 }
 
 html:not(.dark) .pc {
@@ -10261,6 +10311,21 @@ html:not(.dark) .pc-sign-pad {
   transition: translate 0.8s cubic-bezier(0.76, 0, 0.24, 1);
 }
 
+@media (pointer: coarse) {
+  /* a phone flashes its scroll bar as the page is drawn beneath, and the screen all but lets it through */
+  html[data-loading] {
+    scrollbar-width: none;
+  }
+
+  .loader {
+    transition-duration: 0.6s;
+  }
+
+  .loader .loader-line {
+    transition: scale 0.12s linear;
+  }
+}
+
 html[data-loading] .loader,
 .loader[data-leave]:not([data-gone]) {
   display: flex;
@@ -10380,6 +10445,20 @@ html[data-tone="light"] .loader .bm-seal-cut {
   }
 }
 
+@media (pointer: coarse) {
+  /* the page's own letters, which are on their way anyway: the code font is a large file for one small line */
+  .loader .loader-note {
+    font-family: var(--font-dm-sans), system-ui, sans-serif;
+  }
+}
+
+/* on a phone the count always sits under the name, however long the line beside it is just then */
+@media (max-width: 479px) {
+  .loader-foot > div:first-child {
+    flex-basis: 100%;
+  }
+}
+
 .loader-note {
   font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
   font-size: 0.72rem;
@@ -10401,7 +10480,7 @@ html[data-tone="light"] .loader .bm-seal-cut {
   margin-top: 0.55rem;
 }
 
-/* the count: three rolling digit wheels, turned by the head script through --d0, --d1 and --d2 */
+/* the count: three rolling digit wheels, turned by the head script (app/layout.tsx) */
 .loader-foot {
   flex-wrap: wrap;
 }
@@ -10439,18 +10518,12 @@ html[data-tone="light"] .loader .bm-seal-cut {
   transition: translate 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.loader-wheel:nth-child(1) > span {
-  translate: 0 calc(var(--d0, 0) * -1.16em);
-}
-
 /* the ones wheel turns quickly enough to stay legible, the tens a little slower */
 .loader-wheel:nth-child(2) > span {
-  translate: 0 calc(var(--d1, 0) * -1.16em);
   transition-duration: 0.3s;
 }
 
 .loader-wheel:nth-child(3) > span {
-  translate: 0 calc(var(--d2, 0) * -1.16em);
   transition-duration: 0.1s;
 }
 
@@ -10473,7 +10546,7 @@ html[data-tone="light"] .loader .bm-seal-cut {
   bottom: 0;
   height: 2px;
   transform-origin: left;
-  scale: var(--n, 0) 1;
+  scale: 0 1;
   background: currentColor;
   opacity: 0.35;
 }
@@ -10568,6 +10641,43 @@ html:not(.dark) .starfield[data-only-dark] {
   visibility: hidden;
 }
 
+/* a light scene's picture is not even fetched in the dark theme */
+html.dark .scene-wash {
+  display: none;
+}
+
 .ambient-sound[hidden] {
   display: none;
+}
+
+/* The Projects page's animated numbers (components/projects.css). Declared here, with the page's first styles:
+   declared by a stylesheet that arrives as that page opens, they make the browser style everything once more. */
+@property --pj-a {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 86%;
+}
+
+@property --pj-k {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 66%;
+}
+
+@property --pj-d1 {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --pj-d2 {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --pj-d3 {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
 }

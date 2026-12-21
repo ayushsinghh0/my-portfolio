@@ -254,6 +254,8 @@ export type StageEvents = {
   fail: (why: "context" | "shader") => void;
   /** the machine could not keep up and the picture was softened: the page can lighten itself too */
   slow?: () => void;
+  /** a modest phone that cannot keep up even so: its still picture serves it better than a scene that stutters */
+  weak?: () => void;
 };
 
 export type StageHandle = {
@@ -458,6 +460,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   let pace = 16.7;
   let quickest = 100;
   let told = false;
+  let gaveUp = false;
   const frame = (now: number) => {
     if (paused()) {
       raf = 0;
@@ -477,6 +480,9 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     // draws 24 times a second: the grass still sways and the snow still falls, and the first touch brings the full
     // rate back. A capable computer keeps its rate: there the page's own loops go on at 60 under the frosted
     // glass, and a scene drawn on every other of those frames measured dearer, not cheaper.
+    // A modest phone rests the scene altogether while the page moves under a finger: its graphics chip then has
+    // nothing but the page to draw, and nobody watches the grass while scrolling past it.
+    if (env.busy && env.coarse && env.lite && frames > 2) return;
     const want = env.busy && env.coarse ? 15 : env.calm && (env.coarse || env.lite) ? Math.min(fps, 24) : fps;
     if (last && now - last < 1000 / want - 4) return;
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
@@ -539,7 +545,18 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
         // A soft, smeared picture is what makes a scene look fake, and an ambient scene drawn a little less
         // often is hard to notice. So it softens a step, then draws less often, then softens once more, and
         // never below a floor: a phone keeps two thirds of its sharpness however hard it is pressed.
-        if (slow > 24) {
+        if (slow > 24 && env.coarse && env.lite) {
+          // a modest phone is not made to wait through every step: softer and slower at once, and if that is
+          // still too much, the scene goes back to being a picture
+          if (quality > 0.8) {
+            quality = 0.8;
+            fps = 24;
+            resize();
+          } else if (!gaveUp) {
+            gaveUp = true;
+            events.weak?.();
+          }
+        } else if (slow > 24) {
           const floor = env.coarse ? 0.66 : 0.5;
           const slower = env.coarse ? 24 : 30;
           if (quality > 0.8) {

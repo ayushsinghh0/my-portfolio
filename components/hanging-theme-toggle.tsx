@@ -1,23 +1,50 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { type PointerEvent, useRef } from "react";
 import { useTheme } from "next-themes";
 import { switchThemeFrom } from "@/components/ui/theme-reveal";
 import { useMounted } from "@/components/ui/use-mounted";
+
+// the cord gives, then springs back
+const SPRING = "linear(0, 0.12, 0.397, 0.715, 0.989, 1.173, 1.256, 1.253, 1.195, 1.112, 1.033, 0.973, 0.939, 0.93, 0.94, 0.96, 0.982, 1.001, 1.013, 1.018, 1.017, 1.013, 1.007, 1.002, 1)";
+
+function pullTo(el: HTMLElement, to: string) {
+  const frames = [{ translate: getComputedStyle(el).translate }, { translate: to }];
+  try {
+    return el.animate(frames, { duration: 620, easing: SPRING, fill: "forwards" });
+  } catch {
+    // a browser without linear()
+    return el.animate(frames, { duration: 300, easing: "ease-out", fill: "forwards" });
+  }
+}
 
 /** A hanging light bulb: lit in the light theme, dark in the dark one. Pull to switch. */
 export function HangingThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
   const mounted = useMounted();
   const isDark = !mounted || resolvedTheme === "dark";
+  const pull = useRef<Animation | null>(null);
+  const move = (to: string) => (event: PointerEvent<HTMLButtonElement>) => {
+    if (to === "0 0" && !pull.current) return;
+    const run = pullTo(event.currentTarget, to);
+    pull.current?.cancel();
+    pull.current = run;
+    if (to === "0 0") {
+      pull.current = null;
+      run.finished.then(() => run.cancel(), () => {});
+    }
+  };
+  const letGo = move("0 0");
 
   return (
-    <motion.button
+    <button
       type="button"
       aria-label={isDark ? "Switch the lights on" : "Switch the lights off"}
       onClick={(event) => switchThemeFrom(event.currentTarget, () => setTheme(isDark ? "light" : "dark"))}
-      whileTap={{ y: 12 }}
-      transition={{ type: "spring", stiffness: 420, damping: 16 }}
+      onPointerDown={move("0 12px")}
+      onPointerUp={letGo}
+      onPointerLeave={letGo}
+      onPointerCancel={letGo}
       className="bulb-toggle group fixed top-0 right-6 z-[120] hidden select-none md:block md:right-24"
       data-on={!isDark}
     >
@@ -40,6 +67,6 @@ export function HangingThemeToggle() {
         <span className="bulb-halo" />
       </span>
       <span className="bulb-hint">{isDark ? "lights on?" : "lights off?"}</span>
-    </motion.button>
+    </button>
   );
 }

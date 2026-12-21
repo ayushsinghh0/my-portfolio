@@ -321,21 +321,38 @@ const THEMES: Record<MusicTheme, Theme> = {
 
 // ------------------------------------------------------------------ the mixer
 
-function reverb(ac: BaseAudioContext, seconds: number) {
-  const len = Math.floor(ac.sampleRate * seconds);
-  const buf = ac.createBuffer(2, len, ac.sampleRate);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = buf.getChannelData(ch);
-    let lp = 0;
-    for (let i = 0; i < len; i++) {
-      lp += (Math.random() * 2 - 1 - lp) * 0.32;
-      d[i] = lp * (1 - i / len) ** 3.4;
+/** Half a million random numbers, written a few milliseconds' worth at a time: in one go they held a slow phone up
+ *  for a quarter of a second, at the reader's very first touch. */
+async function fill(d: Float32Array, next: (i: number) => number) {
+  let since = performance.now();
+  for (let i = 0; i < d.length; i++) {
+    d[i] = next(i);
+    if ((i & 1023) === 1023 && performance.now() - since > 5) {
+      await new Promise((r) => setTimeout(r));
+      since = performance.now();
     }
   }
-  return buf;
 }
 
-function buildRig(ac: BaseAudioContext): Rig {
+type Sounds = { room: AudioBuffer; noise: AudioBuffer };
+
+/** the echo of the room, and the noise the wind is made of */
+async function makeSounds(ac: BaseAudioContext, seconds = 3.4): Promise<Sounds> {
+  const len = Math.floor(ac.sampleRate * seconds);
+  const room = ac.createBuffer(2, len, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    let lp = 0;
+    await fill(room.getChannelData(ch), (i) => {
+      lp += (Math.random() * 2 - 1 - lp) * 0.32;
+      return lp * (1 - i / len) ** 3.4;
+    });
+  }
+  const noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+  await fill(noise.getChannelData(0), () => Math.random() * 2 - 1);
+  return { room, noise };
+}
+
+function buildRig(ac: BaseAudioContext, { room, noise }: Sounds): Rig {
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -18;
   comp.ratio.value = 3;
@@ -346,7 +363,7 @@ function buildRig(ac: BaseAudioContext): Rig {
   master.connect(comp).connect(ac.destination);
 
   const conv = ac.createConvolver();
-  conv.buffer = reverb(ac, 3.4);
+  conv.buffer = room;
   const wet = ac.createGain();
   wet.gain.value = 0.5;
   const send = ac.createGain();
@@ -361,9 +378,6 @@ function buildRig(ac: BaseAudioContext): Rig {
   });
 
   // wind: noise through a band-pass whose centre wanders slowly
-  const noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
-  const nd = noise.getChannelData(0);
-  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
   const src = ac.createBufferSource();
   src.buffer = noise;
   src.loop = true;
@@ -444,13 +458,32 @@ const onVisibility = () => {
   else if (music.get().on && music.get().playing) void ac.resume();
 };
 
-export function play(theme: MusicTheme, given: AudioContext) {
+let building: Promise<void> | null = null;
+
+/** Build the instruments, silent, ahead of the first note. Handing the room's echo over takes a moment by itself,
+ *  so it waits for a pause in what the page is doing, a second or so at most. */
+export function ready(ac: AudioContext) {
+  return (building ??= makeSounds(ac)
+    .then((sounds) => new Promise<Sounds>((go) => {
+      const done = () => go(sounds);
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(done, { timeout: 1200 });
+      else window.setTimeout(done, 60);
+    }))
+    .then((sounds) => {
+      rig = buildRig(ac, sounds);
+      document.addEventListener("visibilitychange", onVisibility);
+    }));
+}
+
+export async function play(theme: MusicTheme, given: AudioContext) {
   window.clearTimeout(stopping);
   if (!rig) {
-    rig = buildRig(given);
-    document.addEventListener("visibilitychange", onVisibility);
+    await ready(given);
+    // turned off again, or on another page, by the time the instruments were ready
+    if (!rig || !music.get().on) return;
+    theme = music.get().theme;
   }
-  const ac = rig.ac as AudioContext;
+  const ac = (rig as Rig).ac as AudioContext;
   void ac.resume().then(() => {
     if (!rig) return;
     const now = ac.currentTime;
@@ -487,7 +520,7 @@ export function stop() {
 /** while developing: render a theme offline and measure how loud it is, to keep the themes level */
 export async function measure(theme: MusicTheme, seconds = 24) {
   const ac = new OfflineAudioContext(2, 44100 * seconds, 44100);
-  const r = buildRig(ac);
+  const r = buildRig(ac, await makeSounds(ac));
   r.master.gain.value = LEVEL;
   r.buses[theme].gain.value = 1;
   r.wind.gain.value = THEMES[theme].wind;

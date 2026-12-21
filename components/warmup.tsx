@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
+import { pageOf, stillOf } from "@/components/page-name";
 import type { SceneReady } from "@/lib/stage-host";
+import { lowerTier } from "@/lib/tier";
 
 /*
   What the loading screen is for. On a first visit a browser has to prepare its drawing for every kind of thing
@@ -12,12 +14,20 @@ import type { SceneReady } from "@/lib/stage-host";
   and the other theme's scenery is built and set waiting. Once the count reaches a hundred all of that is done
   and the page simply works. A step that is still going when the time is up is undone and left: the screen never
   stays longer than its few seconds.
+
+  A touch screen needs none of that: it has no hovers, and its browser prepares its drawing far quicker. There the
+  steps are only the ones a reader would notice: the letters have come, the page has been drawn and answers, the
+  picture behind it is ready. How long the page held the phone up meanwhile says how fast the phone really is.
 */
 
 type Warm = {
   goal: number;
   done: boolean;
   scenes: boolean;
+  /** a phone or tablet */
+  touch: boolean;
+  /** how late a phone's timers have run behind the screen, in ms: how far it is from keeping up */
+  lost: number;
   at: (goal: number, soft: number, label?: string) => void;
   finish: () => void;
 };
@@ -29,6 +39,16 @@ const THEMES_BY = 3300;
 // the page is back in its own theme by then, whatever the other theme's step has reached, so it is drawn once
 // more before the screen lifts (at 3.75 s at the latest) rather than changing colour as the screen goes
 const BACK_BY = 3450;
+
+// how far behind a phone may run behind the screen before it is taken for a modest one, and for a slow one. (A
+// good phone scores under 250, one four times slower about 700, six times about 1300, ten times over 2300.)
+const MODEST = 450;
+const SLOW = 1700;
+
+function judge(warm: Warm) {
+  if (warm.lost > SLOW) lowerTier("low");
+  else if (warm.lost > MODEST) lowerTier("mid");
+}
 
 /** a few frames in a row drawn on time: the browser has caught up with what it was just shown */
 function settle(warm: Warm, longest = 1000) {
@@ -134,6 +154,8 @@ export function Warmup() {
   useEffect(() => {
     const warm = (window as unknown as { __warm?: Warm }).__warm;
     const root = document.documentElement;
+    // so slow that the screen lifted before this code arrived: there is nothing left to prepare, only to spare it
+    if (warm?.done) judge(warm);
     if (!warm || warm.done || !root.hasAttribute("data-loading")) return;
     window.addEventListener("scene-ready", onSceneReady);
 
@@ -155,6 +177,24 @@ export function Warmup() {
     };
     let cancelled = false;
     const time = (by = STOP_BY) => !cancelled && !warm.done && performance.now() < by;
+
+    // a phone or tablet: see the note at the top
+    const runTouch = async () => {
+      warm.scenes = true;
+      window.dispatchEvent(new Event("warm-scenes"));
+      warm.at(45, 75, "Setting the type");
+      const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      await Promise.race([document.fonts?.ready, wait(1200)]);
+      warm.at(75, 96, "Drawing the page");
+      const picture = root.classList.contains("dark") ? "" : stillOf(pageOf(window.location.pathname));
+      if (picture) {
+        const still = new Image();
+        still.src = picture;
+        await Promise.race([still.decode().catch(() => {}), wait(900)]);
+      }
+      await settle(warm, 700);
+      judge(warm);
+    };
 
     const run = async () => {
       // the scenery starts building at once, in its workers: by the time the page has been drawn it is ready
@@ -347,7 +387,7 @@ export function Warmup() {
       }
     };
 
-    run()
+    (warm.touch ? runTouch() : run())
       .catch(() => {})
       .finally(() => {
         restore();

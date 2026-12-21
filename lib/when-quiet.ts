@@ -8,10 +8,14 @@
 
   Behind the loading screen (components/warmup.tsx) it is the other way round: the screen is there so that
   everything is built before the page is shown, so a scene starts the moment the warm-up asks for the scenery.
+
+  modest: a scene that has a sharp still of itself to show meanwhile (a phone, a machine with little memory; see
+  data-poster in app/layout.tsx). It never competes with the page: it starts a moment after the screen has
+  lifted, once frames come evenly.
 */
 type Warm = { scenes?: boolean; done?: boolean };
 
-export function whenQuiet(run: () => void, timeout = 1500): () => void {
+export function whenQuiet(run: () => void, { modest = false, timeout = 1500 } = {}): () => void {
   type Idle = { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
   const w = window as unknown as Idle;
   let cancelled = false;
@@ -23,7 +27,8 @@ export function whenQuiet(run: () => void, timeout = 1500): () => void {
   };
 
   const warm = (window as unknown as { __warm?: Warm }).__warm;
-  if (warm && !warm.done && document.documentElement.hasAttribute("data-loading")) {
+  const behindScreen = !!warm && !warm.done && document.documentElement.hasAttribute("data-loading");
+  if (behindScreen && !modest) {
     let started = false;
     const now = () => {
       if (started || cancelled) return;
@@ -65,10 +70,15 @@ export function whenQuiet(run: () => void, timeout = 1500): () => void {
     if (w.requestIdleCallback) idle = w.requestIdleCallback(steady, { timeout });
     else timer = window.setTimeout(steady, 200);
   };
-  if (document.readyState === "complete") onLoad();
+  const opened = () => {
+    timer = window.setTimeout(onLoad, 900);
+  };
+  if (behindScreen) window.addEventListener("warm-done", opened, { once: true });
+  else if (document.readyState === "complete") onLoad();
   else window.addEventListener("load", onLoad, { once: true });
   return () => {
     cancelled = true;
+    window.removeEventListener("warm-done", opened);
     window.removeEventListener("load", onLoad);
     if (idle && w.cancelIdleCallback) w.cancelIdleCallback(idle);
     window.clearTimeout(timer);

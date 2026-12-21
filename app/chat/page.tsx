@@ -6,7 +6,7 @@ import { SiteShell } from "@/components/site-shell";
 
 export default function ChatPage() {
   return (
-    <SiteShell hideFooter backdrop="peak">
+    <SiteShell hideFooter>
       <HeroSection chatMode />
       <Suspense fallback={<HomeOverview key="chat-root" chatMode />}>
         <ChatOverview />

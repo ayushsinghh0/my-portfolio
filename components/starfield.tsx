@@ -26,7 +26,8 @@ export function Starfield({ onlyDark = false, standby = false }: { onlyDark?: bo
       <SceneCanvas onlyDark={onlyDark} standby={standby} />
       <div className="scene-veil" />
 
-      {leaves.map((leaf, index) => {
+      {/* the leaves drift in this sky's light theme only: a page with a light scene of its own never shows them */}
+      {(onlyDark ? [] : leaves).map((leaf, index) => {
         const style = {
           left: `${leaf.x}%`,
           top: `${leaf.y}%`,

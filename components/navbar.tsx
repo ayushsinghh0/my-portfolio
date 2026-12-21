@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
 import { FaGithub, FaLinkedinIn } from "react-icons/fa";
 import {
   FiBriefcase,
@@ -21,6 +20,7 @@ import { profile, socialLinks } from "@/data/portfolio";
 import { LightToggle } from "./theme-toggle";
 import { SceneIcon, setSceneView } from "./scene-view";
 import { BrandMark } from "./brand-mark";
+import { Presence, SlidingMark } from "./ui/motion";
 
 const sideLinks = [
   { href: "/projects", label: "Projects", icon: FiFolder },
@@ -53,7 +53,10 @@ const railLinks = [
   { label: "Résumé", href: profile.resumePath, icon: FiFileText },
 ];
 
-const spring = { type: "spring", stiffness: 420, damping: 34, mass: 0.7 } as const;
+const scrimIn = { frames: [{ opacity: 0 }, { opacity: 1 }], ms: 220 };
+const scrimOut = { frames: [{ opacity: 0 }], ms: 150 };
+const menuIn = { frames: [{ opacity: 0, transform: "translateY(-6px) scale(0.9)" }, { opacity: 1, transform: "none" }], ms: 200, ease: "cubic-bezier(0.22, 1.2, 0.36, 1)" };
+const menuOut = { frames: [{ opacity: 0, transform: "translateY(-4px) scale(0.94)" }], ms: 120, ease: "ease-in" };
 
 const watchScroll = (changed: () => void) => {
   window.addEventListener("scroll", changed, { passive: true });
@@ -97,7 +100,7 @@ export function Navbar() {
           filled pill, a softer one follows the pointer, and each name slides out beside its icon. */}
       <aside className="side-dock fixed left-4 top-1/2 z-40 hidden -translate-y-1/2 md:block">
         <nav className="dock" aria-label="Pages" onMouseLeave={() => setHoveredLink(null)}>
-          <Link href="/" className="dock-mark" aria-label="Ayush Raj, home">
+          <Link prefetch={false} href="/" className="dock-mark" aria-label="Ayush Raj, home">
             <BrandMark draw />
             <span className="dock-tip" aria-hidden>
               <b>永</b>eternal
@@ -116,10 +119,11 @@ export function Navbar() {
                   onBlurCapture={() => setHoveredLink((current) => (current === link.href ? null : current))}
                 >
                   {hoveredLink === link.href && !isActive ? (
-                    <motion.span layoutId="side-nav-hover" transition={spring} className="dock-hover" aria-hidden />
+                    <SlidingMark id="side-nav-hover" className="dock-hover" />
                   ) : null}
-                  {isActive ? <motion.span layoutId="side-nav-active" transition={spring} className="dock-active" aria-hidden /> : null}
+                  {isActive ? <SlidingMark id="side-nav-active" className="dock-active" /> : null}
                   <Link
+                    prefetch={false}
                     href={link.href}
                     aria-label={link.label}
                     aria-current={isActive ? "page" : undefined}
@@ -163,26 +167,14 @@ export function Navbar() {
           its own button. The sound switch lives in the bottom right corner (components/ambient-music.tsx). */}
       <header className="mnav md:hidden" data-solid={scrolled || moreOpen}>
         {/* while the menu is open the page dims a little behind it, and a tap anywhere on it closes the menu */}
-        <AnimatePresence>
-          {moreOpen ? (
-            <motion.div
-              key="scrim"
-              className="mnav-scrim"
-              aria-hidden
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, transition: { duration: 0.15 } }}
-              transition={{ duration: 0.22 }}
-              onClick={closeMore}
-            />
-          ) : null}
-        </AnimatePresence>
+        <Presence open={moreOpen} enter={scrimIn} leave={scrimOut} className="mnav-scrim" aria-hidden onClick={closeMore} />
         <nav className="mnav-bar" aria-label="Primary">
           {barLinks.map((link) => {
             const isActive = normalizedPath === link.href;
 
             return (
               <Link
+                prefetch={false}
                 key={link.href}
                 href={link.href}
                 aria-current={isActive ? "page" : undefined}
@@ -190,7 +182,7 @@ export function Navbar() {
                 className="mnav-link"
                 onClick={closeMore}
               >
-                {isActive ? <motion.span layoutId="mnav-pill" transition={spring} className="mnav-pill" /> : null}
+                {isActive ? <SlidingMark id="mnav-pill" className="mnav-pill" /> : null}
                 <span>{link.label}</span>
               </Link>
             );
@@ -205,71 +197,59 @@ export function Navbar() {
               className="mnav-link"
               onClick={() => setOpenOn((at) => (at === pathname ? null : pathname))}
             >
-              {moreActive ? <motion.span layoutId="mnav-pill" transition={spring} className="mnav-pill" /> : null}
+              {moreActive ? <SlidingMark id="mnav-pill" className="mnav-pill" /> : null}
               <span>more</span>
               <FiChevronDown className="mnav-chevron" aria-hidden />
             </button>
 
-            <AnimatePresence>
-              {moreOpen ? (
-                <motion.div
-                  id="mnav-menu"
-                  role="menu"
-                  aria-label="More pages"
-                  className="mnav-menu"
-                  initial={{ opacity: 0, scale: 0.9, y: -6 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.94, y: -4, transition: { duration: 0.12, ease: "easeIn" } }}
-                  transition={{ duration: 0.2, ease: [0.22, 1.2, 0.36, 1] }}
-                >
-                  {moreLinks.map((link) => {
-                    const isActive = normalizedPath === link.href;
+            <Presence open={moreOpen} enter={menuIn} leave={menuOut} id="mnav-menu" role="menu" aria-label="More pages" className="mnav-menu">
+              {moreLinks.map((link) => {
+                const isActive = normalizedPath === link.href;
 
-                    return (
-                      <Link
-                        key={link.href}
-                        href={link.href}
-                        role="menuitem"
-                        className="mnav-item"
-                        aria-current={isActive ? "page" : undefined}
-                        data-active={isActive}
-                        onClick={closeMore}
-                      >
-                        <span className="mnav-ico" data-tint={link.tint} aria-hidden>
-                          <link.icon />
-                        </span>
-                        <span className="mnav-item-text">
-                          <b>{link.label}</b>
-                          <small>{isActive ? "you are here" : link.hint}</small>
-                        </span>
-                        {isActive ? <i aria-hidden /> : <FiChevronRight className="mnav-go" aria-hidden />}
-                      </Link>
-                    );
-                  })}
-                  <div className="mnav-menu-foot">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="mnav-view"
-                      onClick={() => {
-                        closeMore();
-                        setSceneView(true);
-                      }}
-                    >
-                      <SceneIcon />
-                      <span>Just the view</span>
-                    </button>
-                    <span className="mnav-socials">
-                      {railLinks.slice(0, 3).map((link) => (
-                        <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" role="menuitem" aria-label={link.label} className="mnav-social">
-                          <link.icon aria-hidden />
-                        </a>
-                      ))}
+                return (
+                  <Link
+                    prefetch={false}
+                    key={link.href}
+                    href={link.href}
+                    role="menuitem"
+                    className="mnav-item"
+                    aria-current={isActive ? "page" : undefined}
+                    data-active={isActive}
+                    onClick={closeMore}
+                  >
+                    <span className="mnav-ico" data-tint={link.tint} aria-hidden>
+                      <link.icon />
                     </span>
-                  </div>
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
+                    <span className="mnav-item-text">
+                      <b>{link.label}</b>
+                      <small>{isActive ? "you are here" : link.hint}</small>
+                    </span>
+                    {isActive ? <i aria-hidden /> : <FiChevronRight className="mnav-go" aria-hidden />}
+                  </Link>
+                );
+              })}
+              <div className="mnav-menu-foot">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="mnav-view"
+                  onClick={() => {
+                    closeMore();
+                    setSceneView(true);
+                  }}
+                >
+                  <SceneIcon />
+                  <span>Just the view</span>
+                </button>
+                <span className="mnav-socials">
+                  {railLinks.slice(0, 3).map((link) => (
+                    <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" role="menuitem" aria-label={link.label} className="mnav-social">
+                      <link.icon aria-hidden />
+                    </a>
+                  ))}
+                </span>
+              </div>
+            </Presence>
           </div>
           <span className="mnav-rule" aria-hidden />
           <LightToggle />
