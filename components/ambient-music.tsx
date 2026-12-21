@@ -2,7 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { loadEngine, music, readPreference, setTheme, startIfWanted, themeFor, toggleMusic } from "@/lib/music-store";
+import { loadEngine, music, prepareAudio, readPreference, setTheme, startIfWanted, themeFor, toggleMusic } from "@/lib/music-store";
+import { whenQuiet } from "@/lib/when-quiet";
 
 /*
   The music follows the page: each page has its own theme and moving between pages crossfades. It is on
@@ -57,6 +58,8 @@ export function AmbientMusic() {
   useEffect(() => {
     setTheme(themeFor(pathname));
   }, [pathname]);
+  // the sound is made ready ahead of the first click (behind the loading screen on a first visit)
+  useEffect(() => whenQuiet(prepareAudio), []);
 
   useEffect(() => {
     const remove = () => GESTURES.forEach((type) => window.removeEventListener(type, first, true));

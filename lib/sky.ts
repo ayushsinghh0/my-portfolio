@@ -626,6 +626,12 @@ export type SkyState = {
   calm?: boolean;
   /** a modest machine */
   lite?: boolean;
+  /** kept ready for the dark theme while the light one shows its own scene: it draws its first frame, then
+      waits until the theme is switched to it */
+  standby?: boolean;
+  /** behind the loading screen: frames stall while the browser builds what the page needs, which says nothing
+      about the machine */
+  warming?: boolean;
 };
 
 export type SkyEvents = { ready: () => void; fail: (why: "context" | "shader") => void };
@@ -835,8 +841,15 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
   let frames = 0;
   let cost = 0;
   let shown = false;
+  // frames still to draw on standby: the first, and one after the canvas is resized (which clears it)
+  let owed = 1;
+  const paused = () => state.hidden || (!!state.standby && owed <= 0);
 
   const frame = (now: number) => {
+    if (paused()) {
+      raf = 0;
+      return;
+    }
     raf = requestAnimationFrame(frame);
     acc += Math.min((now - last) / 1000, 0.1);
     last = now;
@@ -887,6 +900,7 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
       gl.uniform2f(prog.uLook, look.x, look.y);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (state.standby) owed--;
     if (!shown) {
       shown = true;
       events.ready();
@@ -894,7 +908,7 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
 
     // A struggling machine gets a softer picture instead of a slow page: checked twice, a second apart.
     // It is judged from the time between frames, never by waiting on the graphics chip.
-    if (!state.dark && frames < 85) {
+    if (!state.dark && !state.warming && frames < 85) {
       frames++;
       if (frames > 5) {
         if (gap > 1 / 21) cost++;
@@ -911,6 +925,14 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
 
   resize();
   if (!state.hidden) raf = requestAnimationFrame(frame);
+  const wake = () => {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    if (!paused() && !disposed) {
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+  };
 
   return {
     move: setTarget,
@@ -926,20 +948,16 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
     update: (next) => {
       const themed = next.dark !== undefined && next.dark !== state.dark;
       const sized = (next.winW !== undefined && next.winW !== state.winW) || (next.winH !== undefined && next.winH !== state.winH) || (next.dpr !== undefined && next.dpr !== state.dpr);
-      const vis = next.hidden !== undefined && next.hidden !== state.hidden;
+      const vis = (next.hidden !== undefined && next.hidden !== state.hidden) || (next.standby !== undefined && next.standby !== state.standby);
+      const warmed = next.warming === false && state.warming;
       Object.assign(state, next);
-      if (themed) {
+      if (themed || warmed) {
         frames = 0;
         cost = 0;
       }
       if (themed || sized) resize();
-      if (vis) {
-        cancelAnimationFrame(raf);
-        if (!state.hidden && !disposed) {
-          last = performance.now();
-          raf = requestAnimationFrame(frame);
-        }
-      }
+      if (state.standby && (themed || sized)) owed = Math.max(owed, 1);
+      if (vis || (state.standby && (themed || sized))) wake();
     },
     dispose: () => {
       disposed = true;

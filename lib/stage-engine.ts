@@ -242,6 +242,9 @@ export type StageEnv = {
   calm?: boolean;
   /** a modest machine (little memory or few cores), or one this scene found struggling: less of everything */
   lite?: boolean;
+  /** kept ready for the other theme: it draws its first frames (so everything it uses is built) and then
+      waits, out of sight, until the theme is switched to it */
+  standby?: boolean;
 };
 
 export type StageEvents = {
@@ -456,6 +459,10 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   let quickest = 100;
   let told = false;
   const frame = (now: number) => {
+    if (paused()) {
+      raf = 0;
+      return;
+    }
     raf = requestAnimationFrame(frame);
     if (offered) {
       const gap = now - offered;
@@ -518,6 +525,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     config.onDraw?.(ctx);
 
     frames++;
+    if (env.standby) owed--;
     if (frames === 2) events.ready();
     // a machine that struggles gets a softer picture rather than a slow page. This is judged from the time
     // between frames, never by waiting on the GPU, so nothing is ever held up.
@@ -557,10 +565,13 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     if (dev) hooks.__stage = { name: config.name, quality, fps, machine, pace, scroll, rings: rings.length, canvas: [canvas.width, canvas.height] };
   };
 
+  // frames still to draw while on standby: the first two, and one after the canvas is resized (which clears it)
+  let owed = 2;
+  const paused = () => env.hidden || (!!env.standby && owed <= 0);
   const onVisibility = () => {
     if (!built) return;
     cancelAnimationFrame(raf);
-    if (!env.hidden && !disposed) {
+    if (!paused() && !disposed) {
       last = 0;
       raf = requestAnimationFrame(frame);
     }
@@ -638,9 +649,10 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     leave,
     update: (next) => {
       const sized = (next.width !== undefined && next.width !== env.width) || (next.height !== undefined && next.height !== env.height) || (next.dpr !== undefined && next.dpr !== env.dpr);
-      const vis = next.hidden !== undefined && next.hidden !== env.hidden;
+      const vis = (next.hidden !== undefined && next.hidden !== env.hidden) || (next.standby !== undefined && next.standby !== env.standby);
       const lighter = !!next.lite && !env.lite;
       Object.assign(env, next);
+      if (env.standby && sized) owed = Math.max(owed, 1);
       // a machine found modest after the scene was built keeps what was built, but draws less often and less finely
       if (lighter) {
         fps = Math.min(fps, 30);
@@ -649,7 +661,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       viewport.width = env.winW;
       viewport.height = env.winH;
       if (sized && built) resize();
-      if (vis) onVisibility();
+      if (vis || (sized && env.standby)) onVisibility();
     },
     dispose: () => {
       disposed = true;

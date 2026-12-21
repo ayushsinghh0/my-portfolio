@@ -2,6 +2,7 @@
 
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { whenQuiet } from "@/lib/when-quiet";
+import { sceneReady } from "@/lib/stage-host";
 import type { FromSky, SkyHandle, SkyState, ToSky } from "@/lib/sky";
 
 /**
@@ -1049,12 +1050,26 @@ function useBranches(baseRef: RefObject<HTMLCanvasElement | null>, glowRef: RefO
   }, [baseRef, glowRef]);
 }
 
-export function SceneCanvas() {
+/**
+ * onlyDark: this sky is only ever shown in the dark theme (the page has a light scene of its own), so it is
+ * built dark whatever is on show. standby: it is kept ready for the dark theme while the light one is on show,
+ * so it draws its first frame and then waits.
+ */
+export function SceneCanvas({ onlyDark = false, standby = false }: { onlyDark?: boolean; standby?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const branchRef = useRef<HTMLCanvasElement>(null);
   const glowRef = useRef<HTMLCanvasElement>(null);
   // a canvas handed to a worker cannot be taken back: if the worker cannot draw, a fresh canvas is drawn on here
   const [useWorker, setUseWorker] = useState(true);
+  const standbyRef = useRef(standby);
+  const syncRef = useRef<(() => void) | null>(null);
+  const onlyDarkRef = useRef(onlyDark);
+  onlyDarkRef.current = onlyDark;
+
+  useEffect(() => {
+    standbyRef.current = standby;
+    syncRef.current?.();
+  }, [standby]);
 
   useBranches(branchRef, glowRef);
 
@@ -1072,12 +1087,14 @@ export function SceneCanvas() {
       winW: window.innerWidth,
       winH: window.innerHeight,
       dpr: window.devicePixelRatio || 1,
-      dark: root.classList.contains("dark"),
+      dark: onlyDarkRef.current || root.classList.contains("dark"),
       hidden: document.hidden,
       scrollY: window.scrollY,
       card: { ...card, tint: [...card.tint] },
       calm: root.hasAttribute("data-calm"),
       lite: root.hasAttribute("data-lite"),
+      standby: standbyRef.current,
+      warming: root.hasAttribute("data-loading"),
     });
     const send = (m: ToSky) => {
       if (worker) worker.postMessage(m);
@@ -1088,10 +1105,13 @@ export function SceneCanvas() {
       else handle.gone();
     };
     const shown = () => {
-      if (!disposed) canvas.dataset.ready = "true";
+      if (disposed) return;
+      canvas.dataset.ready = "true";
+      sceneReady(standbyRef.current);
     };
     const hide = () => {
       canvas.style.display = "none";
+      sceneReady(standbyRef.current);
     };
 
     // The sky is decoration: it is set up only once the page has loaded and gone quiet, and it is drawn in a
@@ -1191,6 +1211,7 @@ export function SceneCanvas() {
       // a hidden tab runs no frames, so this one is sent at once
       const onVisibility = () => send({ type: "state", state: { hidden: document.hidden } });
       const onCalm = () => send({ type: "state", state: { calm: root.hasAttribute("data-calm") } });
+      syncRef.current = onState;
       const themeObserver = new MutationObserver(onState);
       themeObserver.observe(root, { attributes: true, attributeFilter: ["class"] });
 
@@ -1204,9 +1225,12 @@ export function SceneCanvas() {
       window.addEventListener("scroll", onScroll, { passive: true });
       document.addEventListener("visibilitychange", onVisibility);
       window.addEventListener("calm", onCalm);
+      window.addEventListener("warm-done", onState);
       cleanups.push(() => {
         cancelAnimationFrame(tick);
+        syncRef.current = null;
         window.removeEventListener("calm", onCalm);
+        window.removeEventListener("warm-done", onState);
         themeObserver.disconnect();
         window.removeEventListener("pointermove", onPointer);
         window.removeEventListener("pointerdown", onDown);

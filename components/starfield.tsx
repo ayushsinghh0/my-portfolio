@@ -18,10 +18,12 @@ const leaves = Array.from({ length: LEAF_COUNT }, (_, index) => {
   return { x, y, size, delay, duration, driftX, driftY, spin, opacity, blur };
 });
 
-export function Starfield() {
+/** onlyDark: the page has a light scene of its own, so this is shown in the dark theme only (the stylesheet
+ *  hides it in the light one). standby: kept ready for the dark theme while the light one is on show. */
+export function Starfield({ onlyDark = false, standby = false }: { onlyDark?: boolean; standby?: boolean }) {
   return (
-    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-      <SceneCanvas />
+    <div className="starfield pointer-events-none fixed inset-0 z-0 overflow-hidden" data-only-dark={onlyDark || undefined}>
+      <SceneCanvas onlyDark={onlyDark} standby={standby} />
       <div className="scene-veil" />
 
       {leaves.map((leaf, index) => {

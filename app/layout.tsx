@@ -6,6 +6,8 @@ import { FaviconSync } from "@/components/brand-mark";
 import { TouchHold } from "@/components/touch-hold";
 import { SceneView } from "@/components/scene-view";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import { Loader } from "@/components/loader";
+import { Warmup } from "@/components/warmup";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -93,6 +95,88 @@ const themeInitScript = `
 `;
 
 // scene view (the page hidden, only the scenery) is remembered for the visit: set before the first paint
+/*
+  The loading screen (components/loader.tsx), once a visit: marked before the first paint so it covers the page
+  from the first frame, and counted here, from the start, so the count moves before any of the page's scripts
+  have arrived. The count climbs evenly (a hundred in no less than SHORTEST ms) but never past the step the
+  warm-up has reached (components/warmup.tsx); at LONGEST it finishes whatever is left. Then the screen lifts.
+  tone: the screen keeps the colours it started in while the warm-up switches the theme beneath it.
+*/
+const loaderScript = `
+(() => {
+  const root = document.documentElement;
+  try { if (sessionStorage.getItem("ar-warm")) return; } catch (e) { return; }
+  root.setAttribute("data-loading", "");
+  root.setAttribute("data-tone", root.classList.contains("dark") ? "dark" : "light");
+  const SHORTEST = 2500, LONGEST = 3500;
+  const W = (window.__warm = { goal: 0, soft: 14, since: 0, ready: false, done: false, scenes: false });
+  let el = null, step = null;
+  W.at = (goal, soft, label) => {
+    W.goal = Math.max(W.goal, goal);
+    W.soft = Math.max(W.soft, soft);
+    W.since = performance.now();
+    step = step || document.querySelector("#loader .loader-step");
+    if (label && step) step.textContent = label;
+  };
+  W.finish = () => { W.ready = true; };
+  const show = (v) => {
+    el = el || document.getElementById("loader");
+    if (!el) return;
+    const n = Math.floor(v);
+    el.style.setProperty("--d0", n >= 100 ? "1" : "0");
+    el.style.setProperty("--d1", String(Math.floor(n / 10) % 10));
+    el.style.setProperty("--d2", String(n % 10));
+    el.style.setProperty("--n", (v / 100).toFixed(4));
+  };
+  const lift = () => {
+    if (W.done) return;
+    W.done = true;
+    show(100);
+    el = el || document.getElementById("loader");
+    if (el) el.setAttribute("data-leave", "");
+    root.removeAttribute("data-loading");
+    root.removeAttribute("data-warm");
+    root.setAttribute("data-shown", "");
+    root.setAttribute("data-lifting", "");
+    try { sessionStorage.setItem("ar-warm", "1"); } catch (e) {}
+    dispatchEvent(new Event("warm-done"));
+    setTimeout(() => {
+      if (el) el.setAttribute("data-gone", "");
+      root.removeAttribute("data-lifting");
+    }, 1000);
+  };
+  let shown = 0, last = 0, full = 0;
+  const tick = (now) => {
+    if (W.done) return;
+    const real = last ? (now - last) / 1000 : 0.016;
+    const dt = Math.min(0.1, real);
+    last = now;
+    if (now >= LONGEST) W.ready = true;
+    const even = (100 * now) / SHORTEST;
+    const creep = W.goal + (W.soft - W.goal) * (1 - Math.exp(-(now - W.since) / 800));
+    const target = Math.min(even, W.ready ? 100 : Math.min(99, creep));
+    // once everything is done it runs out the rest in a quarter of a second, however slowly frames come
+    if (W.ready && even >= 100) shown = Math.min(100, shown + Math.max((100 - shown) * Math.min(1, real * 6), real * 60));
+    else if (target > shown) shown = Math.min(target, shown + Math.max((target - shown) * Math.min(1, dt * 5), dt * 8));
+    show(shown);
+    if (shown >= 100) {
+      full = full || now;
+      if (now - full > 120) return lift();
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  // a tab opened in the background draws no frames: its screen still lifts on time, and so does one whose
+  // frames come slowly, so the screen and its 0.8 s curtain are gone by five seconds whatever happens
+  const check = () => {
+    if (W.done) return;
+    if (performance.now() >= LONGEST + (document.hidden ? 0 : 250)) lift();
+    else setTimeout(check, 100);
+  };
+  setTimeout(check, LONGEST);
+})();
+`;
+
 const sceneViewScript = `
 try { if (sessionStorage.getItem("ar-scene-view")) document.documentElement.classList.add("scene-only"); } catch {}
 `;
@@ -238,11 +322,13 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: sceneViewScript }} />
         <script dangerouslySetInnerHTML={{ __html: machineScript }} />
+        <script dangerouslySetInnerHTML={{ __html: loaderScript }} />
       </head>
       <body
         suppressHydrationWarning
         className={`${dmSans.variable} ${kalam.variable} ${signature.variable} ${script.variable} ${jetBrainsMono.variable} bg-background font-sans text-foreground antialiased`}
       >
+        <Loader />
         <ThemeProvider
           attribute="class"
           defaultTheme="system"
@@ -251,6 +337,7 @@ export default function RootLayout({
           disableTransitionOnChange
           storageKey="theme"
         >
+          <Warmup />
           <FaviconSync />
           <TouchHold />
           <HangingThemeToggle />

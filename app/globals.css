@@ -10243,3 +10243,331 @@ html:not(.dark) .pc-sign-pad {
   padding: 0 0.2rem;
   border-radius: 0;
 }
+
+/* ================= the loading screen, once a visit (components/loader.tsx, components/warmup.tsx) =================
+   Beneath it the page is shown to the browser a piece at a time (data-warm: first the frame, then the page), so
+   everything it draws is prepared before the screen lifts. Its background is all but opaque, never opaque: the
+   browser would otherwise skip drawing what it covers. It keeps the colours it started in (data-tone) while the
+   warm-up switches the theme beneath it, and so does the strip a scrollbar keeps free at the side. */
+.loader {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: none;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(1.4rem, 4vw, 3rem);
+  background: rgba(8, 8, 8, 0.996);
+  color: #ededed;
+  transition: translate 0.8s cubic-bezier(0.76, 0, 0.24, 1);
+}
+
+html[data-loading] .loader,
+.loader[data-leave]:not([data-gone]) {
+  display: flex;
+}
+
+html[data-tone="light"] .loader {
+  background: linear-gradient(170deg, rgba(244, 247, 252, 0.996), rgba(232, 238, 247, 0.996) 55%, rgba(222, 231, 243, 0.996));
+  color: #1c2735;
+}
+
+html[data-loading] {
+  overflow: hidden;
+  background: #080808;
+}
+
+html[data-loading][data-tone="light"] {
+  background: #e8eef7;
+}
+
+.loader[data-leave] {
+  translate: 0 -100%;
+  pointer-events: none;
+}
+
+html[data-loading]:not([data-warm~="frame"]) body > :not(#loader),
+html[data-loading]:not([data-warm~="page"]) .site-main,
+html[data-loading]:not([data-warm~="page"]) .site-foot {
+  visibility: hidden;
+}
+
+.loader-top,
+.loader-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.loader-top {
+  align-items: center;
+}
+
+.loader-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.loader .loader-mark {
+  width: clamp(4.75rem, 10vw, 6.5rem);
+  height: clamp(4.75rem, 10vw, 6.5rem);
+  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.45));
+}
+
+html[data-tone="light"] .loader .loader-mark {
+  filter: drop-shadow(0 14px 24px rgba(40, 60, 90, 0.2));
+}
+
+/* the screen's mark keeps its tone too while the theme is switched beneath it */
+html[data-tone="dark"] .loader .bm-tile {
+  fill: #151517;
+  stroke: rgba(255, 255, 255, 0.14);
+}
+
+html[data-tone="dark"] .loader .bm-ink {
+  fill: #efe9df;
+}
+
+html[data-tone="dark"] .loader .bm-seal-box {
+  fill: #d8432f;
+}
+
+html[data-tone="dark"] .loader .bm-seal-cut {
+  stroke: #151517;
+}
+
+html[data-tone="light"] .loader .bm-tile {
+  fill: #f7f2e8;
+  stroke: rgba(20, 16, 10, 0.16);
+}
+
+html[data-tone="light"] .loader .bm-ink {
+  fill: #141316;
+}
+
+html[data-tone="light"] .loader .bm-seal-box {
+  fill: #c8372b;
+}
+
+html[data-tone="light"] .loader .bm-seal-cut {
+  stroke: #f7f2e8;
+}
+
+.loader-meaning {
+  font-family: var(--font-kalam), cursive;
+  font-size: 0.95rem;
+  line-height: 1;
+  opacity: 0;
+  animation: loader-meaning 0.6s ease 1.25s both;
+}
+
+.loader-meaning b {
+  margin-right: 0.2rem;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-weight: 500;
+}
+
+@keyframes loader-meaning {
+  from {
+    opacity: 0;
+    translate: 0 0.35rem;
+  }
+  to {
+    opacity: 0.7;
+    translate: 0 0;
+  }
+}
+
+.loader-note {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0.6;
+}
+
+.loader-name {
+  font-family: var(--font-script), cursive;
+  font-size: clamp(1.8rem, 3.4vw, 2.6rem);
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+
+.loader-step {
+  margin-top: 0.55rem;
+}
+
+/* the count: three rolling digit wheels, turned by the head script through --d0, --d1 and --d2 */
+.loader-foot {
+  flex-wrap: wrap;
+}
+
+.loader-count {
+  display: flex;
+  align-items: flex-start;
+  margin-left: auto;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-weight: 200;
+  font-size: clamp(5rem, 17vw, 13rem);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  transition:
+    translate 0.7s cubic-bezier(0.76, 0, 0.24, 1),
+    opacity 0.5s ease;
+}
+
+.loader[data-leave] .loader-count {
+  translate: 0 -30%;
+  opacity: 0;
+}
+
+.loader-wheel {
+  display: block;
+  height: 1.16em;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+}
+
+.loader-wheel > span {
+  display: flex;
+  flex-direction: column;
+  transition: translate 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.loader-wheel:nth-child(1) > span {
+  translate: 0 calc(var(--d0, 0) * -1.16em);
+}
+
+/* the ones wheel turns quickly enough to stay legible, the tens a little slower */
+.loader-wheel:nth-child(2) > span {
+  translate: 0 calc(var(--d1, 0) * -1.16em);
+  transition-duration: 0.3s;
+}
+
+.loader-wheel:nth-child(3) > span {
+  translate: 0 calc(var(--d2, 0) * -1.16em);
+  transition-duration: 0.1s;
+}
+
+.loader-wheel > span > span {
+  display: block;
+  height: 1.16em;
+  line-height: 1.16em;
+}
+
+.loader-pct {
+  margin: 0.18em 0 0 0.08em;
+  font-size: 0.26em;
+  opacity: 0.55;
+}
+
+.loader-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  transform-origin: left;
+  scale: var(--n, 0) 1;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+/* the dock's mark brushes itself in under the screen (so what it needs is prepared), and again as it lifts */
+html[data-shown] .dock-mark .bm-draw {
+  animation-name: bm-brush-again;
+}
+
+html[data-shown] .dock-mark .bm-seal {
+  animation-name: bm-stamp-again;
+}
+
+html[data-lifting] .dock-mark .bm-draw,
+html[data-lifting] .dock-mark .bm-seal {
+  --wait: 0.35s;
+}
+
+@keyframes bm-brush-again {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  0.1% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes bm-stamp-again {
+  0% {
+    opacity: 0;
+    scale: 1.8;
+  }
+  50% {
+    opacity: 1;
+    scale: 0.9;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+/* the first screen's words rise in beneath the screen once the page is shown to the browser (so what they need
+   is prepared), and again as the screen lifts, for the reader */
+html[data-loading]:not([data-warm~="page"]) .rise {
+  animation: none;
+}
+
+html[data-shown] .rise {
+  animation-name: rise-in-again;
+}
+
+html[data-lifting] .rise {
+  animation-delay: calc(var(--rise-delay, 0s) + 0.3s);
+}
+
+html[data-shown] .rise.rise-soft {
+  animation-name: rise-in-soft-again;
+}
+
+@keyframes rise-in-again {
+  from {
+    opacity: 0.01;
+    translate: 0 var(--rise, 18px);
+  }
+}
+
+@keyframes rise-in-soft-again {
+  from {
+    opacity: 0.01;
+    translate: 0 var(--rise, 18px);
+    filter: blur(8px);
+  }
+}
+
+/* the theme's circle, run once on nothing beneath the screen: short, as nothing is seen */
+html[data-warm-vt]::view-transition-new(root) {
+  animation-duration: 0.25s;
+}
+
+/* scenery kept ready for the other theme (components/scene-backdrop.tsx) shows only in its own theme, swapped
+   with the page's colours */
+html.dark .stage,
+html.dark .meadow-stage,
+html:not(.dark) .starfield[data-only-dark] {
+  visibility: hidden;
+}
+
+.ambient-sound[hidden] {
+  display: none;
+}

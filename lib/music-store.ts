@@ -62,6 +62,21 @@ function unlock() {
   return audio;
 }
 
+/** Make the audio context (silent, and waiting for a gesture to be allowed to sound) and fetch the instruments
+ *  before the first click, so that click only has to wake it. Making one waits on the browser's audio service,
+ *  a third of a second on a first visit, which done inside the click froze the page for that long. */
+export function prepareAudio() {
+  if (!state.on || audio) return;
+  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return;
+  try {
+    audio = new Ctx({ latencyHint: "playback" });
+  } catch {
+    audio = null;
+  }
+  void loadEngine();
+}
+
 /** start the music if it is wanted; call it from a user gesture */
 export function startIfWanted() {
   if (!state.on || state.playing) return;

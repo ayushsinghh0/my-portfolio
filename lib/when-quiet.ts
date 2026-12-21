@@ -5,7 +5,12 @@
   does; a scene started then would add its own preparing to those stalls. So this waits for ten even frames in
   a row (at most four seconds), which on a warmed-up browser is a sixth of a second. Returns a function that
   calls it off.
+
+  Behind the loading screen (components/warmup.tsx) it is the other way round: the screen is there so that
+  everything is built before the page is shown, so a scene starts the moment the warm-up asks for the scenery.
 */
+type Warm = { scenes?: boolean; done?: boolean };
+
 export function whenQuiet(run: () => void, timeout = 1500): () => void {
   type Idle = { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
   const w = window as unknown as Idle;
@@ -16,6 +21,30 @@ export function whenQuiet(run: () => void, timeout = 1500): () => void {
   const go = () => {
     if (!cancelled) run();
   };
+
+  const warm = (window as unknown as { __warm?: Warm }).__warm;
+  if (warm && !warm.done && document.documentElement.hasAttribute("data-loading")) {
+    let started = false;
+    const now = () => {
+      if (started || cancelled) return;
+      started = true;
+      window.removeEventListener("warm-scenes", now);
+      window.removeEventListener("warm-done", now);
+      raf = requestAnimationFrame(go);
+    };
+    if (warm.scenes) now();
+    else {
+      window.addEventListener("warm-scenes", now);
+      window.addEventListener("warm-done", now);
+    }
+    return () => {
+      cancelled = true;
+      window.removeEventListener("warm-scenes", now);
+      window.removeEventListener("warm-done", now);
+      cancelAnimationFrame(raf);
+    };
+  }
+
   // a frame counts as even within 40ms of the last, which a 30-frames-a-second machine also manages
   const steady = () => {
     if (cancelled) return;

@@ -5,6 +5,9 @@
   drawing happens in the worker, so the page's own thread stays free for the words and cards.
 
   Where a browser cannot draw WebGL in a worker, the same scene runs on the page instead.
+
+  A scene can also be kept on standby for the other theme (components/scene-backdrop.tsx): it is built and
+  draws its first frames, then waits out of sight, so switching the theme shows it at once.
 */
 import { whenQuiet } from "@/lib/when-quiet";
 import type { StageConfig, StageEnv, StageHandle } from "@/lib/stage-engine";
@@ -22,9 +25,22 @@ export type MountOptions = {
   useWorker: boolean;
   /** the worker could not get WebGL: the caller should mount again on a fresh canvas with useWorker false */
   onWorkerFailed: () => void;
+  /** read whenever the scene is told about the page: true while it is kept ready for the other theme */
+  standby?: { readonly current: boolean };
 };
 
-export function mountStage(canvas: HTMLCanvasElement, source: StageSource, options: MountOptions): () => void {
+export type StageMount = {
+  /** stop the scene and let go of everything */
+  stop: () => void;
+  /** tell the scene again about the page (after `standby` changed) */
+  sync: () => void;
+};
+
+/** A scene became ready (or found it cannot draw here): `detail.standby` says whether it is the one on show. */
+export type SceneReady = CustomEvent<{ standby: boolean }>;
+export const sceneReady = (standby: boolean) => window.dispatchEvent(new CustomEvent("scene-ready", { detail: { standby } }));
+
+export function mountStage(canvas: HTMLCanvasElement, source: StageSource, options: MountOptions): StageMount {
   // the picture fades in once it is drawn; until then the page's own gradient shows
   canvas.style.opacity = "0";
   canvas.style.transition = "opacity 0.9s ease";
@@ -49,9 +65,12 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     scroll: scrollNow(),
     hidden: document.hidden,
     coarse: window.matchMedia("(pointer: coarse)").matches,
-    busy: typing || scrolling,
+    // behind the loading screen frames stall while the browser builds what the page needs: the scene must not
+    // take that for a slow machine
+    busy: typing || scrolling || root.hasAttribute("data-loading"),
     calm: root.hasAttribute("data-calm"),
     lite: root.hasAttribute("data-lite"),
+    standby: !!options.standby?.current,
   });
 
   const send = (m: ToStage) => {
@@ -67,7 +86,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     canvas.style.opacity = "1";
     // the still picture under it (and the "painting" note) can go once the live one has faded in
     canvas.parentElement?.setAttribute("data-ready", "");
-    window.dispatchEvent(new Event("stage-ready"));
+    sceneReady(!!options.standby?.current);
   };
   // a machine that cannot keep up: the page drops its own costly touches too (the frosted glass over the scene,
   // which the browser blurs again for every frame the scene draws), here and on the pages after this one
@@ -83,6 +102,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
   const hide = () => {
     canvas.style.display = "none";
     canvas.parentElement?.setAttribute("data-failed", "");
+    sceneReady(!!options.standby?.current);
   };
 
   const start = () => {
@@ -179,6 +199,8 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     // a hidden tab runs no frames, so this one is sent at once; so is the page going calm or waking
     const onVisibility = () => send({ type: "env", env: { hidden: document.hidden } });
     const onCalm = () => send({ type: "env", env: { calm: root.hasAttribute("data-calm") } });
+    // the loading screen has gone: the scene may judge the machine again
+    const onWarmDone = () => send({ type: "env", env: readEnv() });
 
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("pointerdown", onDown, { passive: true });
@@ -191,6 +213,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     document.addEventListener("focusout", onFocusOut);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("calm", onCalm);
+    window.addEventListener("warm-done", onWarmDone);
     // a scrollbar appearing or leaving changes the canvas width, and a page growing changes how far "the
     // bottom" is, without any window resize
     const sizeWatch = typeof ResizeObserver === "function" ? new ResizeObserver(onEnv) : null;
@@ -211,16 +234,20 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
       document.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("calm", onCalm);
+      window.removeEventListener("warm-done", onWarmDone);
     });
   };
 
   const cancel = whenQuiet(start);
 
-  return () => {
-    disposed = true;
-    cancel();
-    cleanups.forEach((c) => c());
-    worker?.terminate();
-    handle?.dispose();
+  return {
+    stop: () => {
+      disposed = true;
+      cancel();
+      cleanups.forEach((c) => c());
+      worker?.terminate();
+      handle?.dispose();
+    },
+    sync: () => send({ type: "env", env: readEnv() }),
   };
 }

@@ -5,6 +5,7 @@ import { useTheme } from "next-themes";
 import { Starfield } from "@/components/starfield";
 import { useMounted } from "@/components/ui/use-mounted";
 import { AmbientSound } from "@/lib/ambient-sound";
+import { sceneReady } from "@/lib/stage-host";
 
 /*
   The About page in light mode: a meadow of tall grass, feathery plumes and small blossoms under a hazy sky,
@@ -547,11 +548,25 @@ const WIND_DIR = (() => {
   return [x / l, z / l];
 })();
 
-export function MeadowStage() {
+/** standby: kept ready for the light theme while the dark one is on show; it draws its first frames, then
+ *  waits (the stylesheet hides it) until the theme is switched to it */
+export function MeadowStage({ standby = false }: { standby?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const soundRef = useRef<AmbientSound | null>(null);
   const [soundOn, setSoundOn] = useState(false);
   const [failed, setFailed] = useState(false);
+  const standbyRef = useRef(standby);
+  const wakeRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    standbyRef.current = standby;
+    wakeRef.current?.();
+    // a meadow sent back to standby falls silent
+    if (standby && soundRef.current?.playing) {
+      soundRef.current.stop();
+      setSoundOn(false);
+    }
+  }, [standby]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -569,6 +584,7 @@ export function MeadowStage() {
     });
     if (!gl) {
       setFailed(true);
+      sceneReady(standbyRef.current);
       return;
     }
 
@@ -583,6 +599,7 @@ export function MeadowStage() {
     } catch (error) {
       console.error(error);
       setFailed(true);
+      sceneReady(standbyRef.current);
       return;
     }
 
@@ -871,13 +888,23 @@ export function MeadowStage() {
       setPalette(prog, pal);
     };
 
+    // on standby the first two frames are drawn (so everything the meadow uses is built), then it waits
+    let owed = 2;
+    let drawn = 0;
     const frame = (now: number) => {
+      if (standbyRef.current && owed <= 0) {
+        raf = 0;
+        return;
+      }
       raf = requestAnimationFrame(frame);
       // phones and modest machines (see machineScript in app/layout.tsx) draw about 30 times a second
       const capped = touch || html.hasAttribute("data-lite");
       if (capped && now - last < 29) return;
       const dt = Math.min((now - last) / 1000, 0.05);
-      if (now - last > (capped ? 50 : 30)) slow += 1;
+      // frames stall behind the loading screen while the browser builds what the page needs: that is not a slow
+      // machine
+      if (html.hasAttribute("data-loading") || standbyRef.current) slow = 0;
+      else if (now - last > (capped ? 50 : 30)) slow += 1;
       else slow = Math.max(0, slow - 0.2);
       last = now;
       if (slow > 40) {
@@ -1033,13 +1060,25 @@ export function MeadowStage() {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.depthMask(true);
       gl.bindVertexArray(null);
+      if (standbyRef.current) owed--;
+      if (++drawn === 2) sceneReady(standbyRef.current);
     };
 
     const onVisibility = () => {
       cancelAnimationFrame(raf);
-      if (!document.hidden) {
+      raf = 0;
+      if (!document.hidden && !(standbyRef.current && owed <= 0)) {
         last = performance.now();
         raf = requestAnimationFrame(frame);
+      }
+    };
+    wakeRef.current = onVisibility;
+    // resizing clears the canvas: a meadow on standby draws once more, so it never comes up blank
+    const onResize = () => {
+      resize();
+      if (standbyRef.current) {
+        owed = Math.max(owed, 1);
+        onVisibility();
       }
     };
     window.addEventListener("pointermove", onMove, { passive: true });
@@ -1047,7 +1086,7 @@ export function MeadowStage() {
     window.addEventListener("touchmove", onTouch, { passive: true });
     window.addEventListener("blur", onLeave);
     document.documentElement.addEventListener("pointerleave", onLeave);
-    window.addEventListener("resize", resize);
+    window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", onVisibility);
     raf = requestAnimationFrame(frame);
     if (process.env.NODE_ENV !== "production") {
@@ -1056,12 +1095,13 @@ export function MeadowStage() {
 
     return () => {
       cancelAnimationFrame(raf);
+      wakeRef.current = null;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("touchmove", onTouch);
       window.removeEventListener("blur", onLeave);
       document.documentElement.removeEventListener("pointerleave", onLeave);
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
@@ -1089,6 +1129,7 @@ export function MeadowStage() {
       <button
         type="button"
         className="ambient-sound"
+        hidden={standby}
         aria-pressed={soundOn}
         title={soundOn ? "Turn the sound off" : "Turn the sound on"}
         onClick={toggleSound}
