@@ -26,6 +26,9 @@ type Warm = {
 // before it lifts; the ones that make switching theme instant may start a little later than the rest
 const STOP_BY = 3000;
 const THEMES_BY = 3300;
+// the page is back in its own theme by then, whatever the other theme's step has reached, so it is drawn once
+// more before the screen lifts (at 3.75 s at the latest) rather than changing colour as the screen goes
+const BACK_BY = 3450;
 
 /** a few frames in a row drawn on time: the browser has caught up with what it was just shown */
 function settle(warm: Warm, longest = 1000) {
@@ -171,7 +174,18 @@ export function Warmup() {
         const bulb = document.querySelector<HTMLElement>(".bulb-toggle");
         if (bulb) bulb.dataset.on = String(!dark);
       };
-      undo.push(() => toOther(false));
+      // back at once: every colour on the page would otherwise fade across for half a second, the whole page
+      // drawn again on every frame of it
+      const back = () => {
+        toOther(false);
+        settleTransitions();
+      };
+      undo.push(back);
+      // and, when the other theme's step is cut short, drawn in its own colours again before the steps end
+      const home = async () => {
+        back();
+        await settle(warm, 400);
+      };
       // the lamp's circle opening out over the page (components/ui/theme-reveal.ts), where it runs
       const circle = typeof document.startViewTransition === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -200,6 +214,21 @@ export function Warmup() {
         return out;
       };
       const lamp = under(document.querySelector<HTMLElement>(".bulb-toggle"));
+      // cards under the pointer while the others step back (they fade and blur): the Projects card, whose small
+      // cards fan out of it, and the map, a panel of the other kind
+      const proj = document.querySelector<HTMLElement>(".focus-group .hg-proj");
+      const card = [proj, document.querySelector<HTMLElement>(".focus-group .hg-map")].flatMap(under);
+      const tilt = proj?.querySelector<HTMLElement>("[data-premium]") ?? proj;
+      const lean = (on: boolean) => {
+        if (tilt) enter(tilt, on);
+      };
+      undo.push(() => lean(false));
+      // the fire the pointer lights along the branches of the dark scenery, and the pointer gone again
+      const fire = () => {
+        if (root.classList.contains("dark")) pointer("pointermove", document.body, innerWidth * 0.1, innerHeight * 0.25);
+      };
+      const away = () => pointer("pointermove", document.body, -9999, -9999);
+      undo.push(away);
 
       // 1. the page's frame (the scenery's colour wash, dock, bars, the lamp) while the fonts arrive, so the
       // words are only ever drawn in their own letters
@@ -209,31 +238,44 @@ export function Warmup() {
       await settle(warm);
       if (!time(THEMES_BY)) return;
 
-      // 2. the page itself, with the pointer on the lamp
+      // 2. the page itself, with the pointer on the lamp (and lighting the branches on its way there) and on the
+      // cards: the first card a reader touches is in this theme, and its hover then draws nothing new
       warm.at(22, 42, "Drawing the page");
       root.setAttribute("data-warm", "frame page");
       hover(lamp, true);
+      fire();
+      hover(card, true);
+      lean(true);
       await settle(warm, 1400);
       if (!time(THEMES_BY)) return;
 
       // 3. the page in the other theme, as it looks the moment the lamp is pulled (the pointer still on it) and
-      // once the pointer has left it, then back through the lamp's circle. Before the hovers: only a handful of
-      // things differ between the themes, and a switch that stalls is the first thing a reader notices
+      // once the pointer has left it, then back through the lamp's circle. Before the other hovers: only a
+      // handful of things differ between the themes, and a switch that stalls is the first thing a reader
+      // notices
       warm.at(42, 56, "Lighting the other theme");
       toOther(true);
-      await settle(warm);
-      if (!time(THEMES_BY)) return;
+      hover(card, false);
+      lean(false);
+      settleTransitions();
+      fire();
+      const left = () => Math.max(150, BACK_BY - performance.now());
+      await settle(warm, left());
+      if (!time(BACK_BY)) return home();
       hover(lamp, false);
-      await settle(warm, 500);
-      if (!time(THEMES_BY)) return;
-      if (circle) {
+      away();
+      settleTransitions();
+      await settle(warm, Math.min(500, left()));
+      if (!time(BACK_BY)) return home();
+      // the circle only if it has time to finish well before the screen lifts
+      if (circle && time(THEMES_BY)) {
         root.setAttribute("data-warm-vt", "");
         try {
           await Promise.race([document.startViewTransition(() => toOther(false)).finished, new Promise((r) => setTimeout(r, 700))]);
         } catch {}
         root.removeAttribute("data-warm-vt");
       }
-      toOther(false);
+      back();
       await settle(warm);
       if (!time()) return;
 
@@ -254,29 +296,7 @@ export function Warmup() {
       settleTransitions();
       if (!time()) return;
 
-      // 5. one card under the pointer and the rest stepping back out of focus. They blur as they go, and every
-      // strength of blur on the way is drawn its own way, so the step is walked through a few of them
-      warm.at(70, 84, "Lighting the cards");
-      const focus = under(document.querySelector<HTMLElement>(".focus-group .focus-item"));
-      if (focus.length) {
-        hover(focus, true);
-        void getComputedStyle(focus[0]).filter;
-        const blurring = document.getAnimations().filter((a) => typeof CSSTransition !== "undefined" && a instanceof CSSTransition && a.transitionProperty === "filter");
-        for (const at of blurring.length ? [0.02, 0.06, 0.14, 0.3, 1] : []) {
-          for (const a of blurring) {
-            a.pause();
-            a.currentTime = (Number(a.effect?.getComputedTiming().duration) || 450) * at;
-          }
-          await settle(warm, 400);
-          if (!time()) break;
-        }
-        hover(focus, false);
-        settleTransitions();
-        await settle(warm, 400);
-        if (!time()) return;
-      }
-
-      // 6. anything still moving in with a blur, stepped through it the same way
+      // 5. anything still moving in with a blur, stepped through it the same way
       warm.at(84, 90, "Smoothing the motion");
       const blurs = document.getAnimations().filter((a) => {
         const effect = a.effect as KeyframeEffect | null;
@@ -304,7 +324,7 @@ export function Warmup() {
       });
       if (!time()) return;
 
-      // 7. the same hovers in the other theme, for the first time the cards are touched after switching
+      // 6. the same hovers in the other theme, for the first time the cards are touched after switching
       warm.at(90, 95, "Lighting the other theme");
       toOther(true);
       hover(all, true);
@@ -314,7 +334,7 @@ export function Warmup() {
       toOther(false);
       if (!time()) return;
 
-      // 8. the scenery: the one on show, then the other theme's, kept waiting (components/scene-backdrop.tsx),
+      // 7. the scenery: the one on show, then the other theme's, kept waiting (components/scene-backdrop.tsx),
       // with what time is left
       warm.at(95, 99, "Painting the scenery");
       if (!root.hasAttribute("data-still")) {

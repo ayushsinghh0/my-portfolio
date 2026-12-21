@@ -2395,9 +2395,10 @@ html:not(.dark) .bento-map-tiles {
 }
 
 @media (hover: hover) and (pointer: fine) {
+  /* the blur of a card out of focus comes at once and only the fade is eased, as in the dark theme: each
+     strength a growing blur passes through is drawn its own way, and the first hover stalled on them */
   .tile {
     transition:
-      filter 0.45s cubic-bezier(0.22, 1, 0.36, 1),
       opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
       translate 0.45s cubic-bezier(0.22, 1, 0.36, 1),
       scale 0.45s cubic-bezier(0.22, 1, 0.36, 1);
@@ -5347,14 +5348,15 @@ html:not(.dark) .mnav-music {
 /* ---------------------------------------------------------------- glass under the pointer (laptop)
    A hovered Home card or panel thins and blurs what is behind it more, so the scene reads through it
    instead of being covered. Text keeps its contrast: the blur evens the picture out and the light theme
-   deepens its grey copy while the card is thin. */
+   deepens its grey copy while the card is thin.
+   The blurs themselves change at once while the card thins and the others fade over them (as .tile's own
+   blur does): a blur that grows is drawn with a different method at each strength it passes, and on a
+   first visit each of those froze the page for a moment on the first hover. */
 @media (hover: hover) and (pointer: fine) {
   .home-grid .tile.tile > a {
     transition:
       background-color 0.45s ease,
       border-color 0.4s ease,
-      -webkit-backdrop-filter 0.45s ease,
-      backdrop-filter 0.45s ease,
       transform 0.56s cubic-bezier(0.22, 1, 0.36, 1),
       box-shadow 0.52s cubic-bezier(0.22, 1, 0.36, 1),
       filter 0.52s cubic-bezier(0.22, 1, 0.36, 1);
@@ -5364,9 +5366,6 @@ html:not(.dark) .mnav-music {
     transition:
       background-color 0.45s ease,
       border-color 0.4s ease,
-      -webkit-backdrop-filter 0.45s ease,
-      backdrop-filter 0.45s ease,
-      filter 0.45s cubic-bezier(0.22, 1, 0.36, 1),
       opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
       translate 0.45s cubic-bezier(0.22, 1, 0.36, 1),
       scale 0.45s cubic-bezier(0.22, 1, 0.36, 1);
