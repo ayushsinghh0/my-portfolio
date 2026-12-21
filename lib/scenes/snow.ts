@@ -1,14 +1,15 @@
 /*
-  Home, in light mode: a field of frosted grass under falling snow. Tall white plume grasses stand out of
-  it, a pale range lies far off in the haze, and two translucent white flowers stand in the field, one on
-  each side of the page, each with a scatter of tiny blossoms and sparks of light about its foot.
+  Home, in light mode: a field of frosted grass under falling snow, before a snowy range on a clear cold
+  morning, the first sun warming its summits (a photograph, graded to this light) under a sky drawn here. White plume grasses stand out of the field, and
+  two flowers stand in it, one snow white and one sky blue, one on each side of the page, each with a scatter
+  of tiny blossoms and sparks of light about its foot, and a bed of the same flowers going back behind them.
 
   The pointer never moves the eye. It does three gentler things: it blows the grass, the flowers and the
   snow about; its height slides the focus between the near grass and the far field, so whatever is out of
   focus melts into soft shapes; and its travel across the screen drifts the light between ice blue, pearl
   and a faint lavender dawn.
 
-  The backdrop shader is kept short on purpose (sky, range, snowfield: a few noise lookups and no loops of
+  The backdrop shader is kept short on purpose (the photograph, the snowfield: a few lookups and no loops of
   its own), so it is ready almost at once. The richness is in the geometry drawn over it: every blade, stem,
   leaf, petal, plume and flower centre is an instance of one small mesh, bent and lit in one program. The
   eye never moves, so everything is sorted once, far to near, and drawn with soft edges and no depth buffer;
@@ -18,7 +19,7 @@
   level, with the horizon lifted to HOR of the screen's height.
 */
 
-import { STAGE_HEADER, viewport, type FrameContext, type Grade, type Linked, type StageConfig } from "@/lib/stage-engine";
+import { viewport, type FrameContext, type Grade, type Linked, type StageConfig } from "@/lib/stage-engine";
 
 // ---------------------------------------------------------------- the lens, shared by every shader and the planting
 
@@ -36,70 +37,67 @@ const float TANV = ${TAN.toFixed(5)};
 const float CAMY = ${CAM_Y.toFixed(4)};
 `;
 
-// ---------------------------------------------------------------- the backdrop: sky, range, snowfield
+// ---------------------------------------------------------------- the backdrop: the range, then the snowfield
+
+/*
+  Beyond the meadow is a photograph of a snowy range ("a view of a snowy mountain range at sunset", Ingushetia,
+  by Dmitrii Rogov on Unsplash, under the Unsplash License; see THIRD-PARTY-NOTICES.md), graded once, offline,
+  to this scene's light: its sky cut away along the ridge (the picture's alpha), the snow re-coloured from its
+  own brightness, blue in shade and white in sun, and the faces the low sun warmed in the original touched
+  with a soft gold, the one warm note against the blue and white flowers in front. Its bottom, which always
+  lies under the meadow, is cut off. It fills the width, and is never smaller than on a wide laptop, so on a
+  phone it is a tall slice about the summit. It stands with its summit a little under the top of the page and
+  is cut by the meadow's horizon. It softens as the focus comes up close. The sky behind it is drawn here.
+*/
+const PHOTO = {
+  // a strong computer takes the large copy; a phone or a modest machine the small one (a third of the bytes and
+  // of the memory on the graphics chip, and still sharper than it is shown on such a screen)
+  urls: { big: "/scenes/range-1920.webp", small: "/scenes/range-1024.webp" },
+  aspect: 1920 / 1088,
+  // the summit, as shares of the photograph's width and height from its top left
+  peak: [0.62, 0.388],
+  // where the summit stands, as a share of the page's height down from its top
+  peakAt: 0.1,
+  // the narrowest the photograph is drawn, in scene units (the page's height is 1)
+  minW: 1.6,
+  // the rows the meadow's horizon may cut it at: never so high the range is cut near its top, never past its foot
+  rows: [0.706, 0.985],
+};
+// the colour of the cold air at the range's foot, for the snowfield and the far grass to fade into
+const HAZE_RGB: [number, number, number] = [0.83, 0.87, 0.94];
 
 const FRAG = /* glsl */ `
 ${LENS_GLSL}
 uniform float uSoft;              // 0 with the far field in focus .. 1 with the focus up close
-uniform sampler2D uRange;         // the mountains, painted once (see RANGE_FS)
-uniform vec4 uBox;                // the part of the scene that painting covers: x0, y0, x1, y1
-uniform float uBaked;
+uniform sampler2D uPhoto;         // the range, premultiplied: clear where the sky was
+uniform vec4 uFit;                // where it lies: its left edge's share past the page's middle, its width, the row at the horizon, its height
+uniform float uShown;             // 0 until it has come in, then rising to 1
+const vec3 HAZE = vec3(${HAZE_RGB.map((v) => v.toFixed(3)).join(", ")});
 void main(){
   vec2 s = sceneCoord();
   float up = clamp((s.y - HOR) / (1.0 - HOR), 0.0, 1.0);
-  vec3 haze = mix(vec3(0.845, 0.895, 0.955), vec3(0.94, 0.87, 0.86), uWarm * 0.4);
-
-  // a winter sky: deep and cold overhead, pearly toward the horizon, a veiled sun high on the left
-  vec3 col = mix(haze, vec3(0.7, 0.8, 0.93), smoothstep(0.0, 0.45, up));
-  col = mix(col, vec3(0.52, 0.66, 0.875), smoothstep(0.3, 1.0, up));
-  vec2 sp = s - vec2(-0.5, 0.92);
-  float glow = exp(-dot(sp, sp) * 2.0);
-  col += vec3(0.3, 0.27, 0.2) * glow;
-  // high thin cloud: broad soft forms, lit from the sun's side, no outlines
-  vec2 cp = vec2(s.x * 0.85 + uTime * 0.005, s.y * 2.3) + 3.0;
-  float c1 = fbm4(cp);
-  float c2 = fbm3(cp * 0.5 + 9.0);
-  float cover = smoothstep(0.4, 0.82, c1 * 0.6 + c2 * 0.5) * smoothstep(0.02, 0.3, up);
-  vec3 cloud = mix(vec3(0.74, 0.8, 0.915), vec3(0.975, 0.98, 1.0), clamp(0.35 + (c1 - 0.5) * 1.6 + glow * 0.7, 0.0, 1.0));
-  col = mix(col, cloud, cover * 0.62);
-  col += vec3(1.0, 0.7, 0.52) * uWarm * 0.1 * exp(-up * 5.0);
-  // the polar sun, low and high on the left behind thin cloud: a soft white disc, a wide warm glow, the faint
-  // ring that ice in the air draws round it (the 22 degree halo) with its two sun dogs, and long soft rays
-  // through the cloud. A warmer band lies along the horizon under it.
-  float asp = uRes.x / uRes.y;
-  vec2 sunP = vec2(-min(0.62, 0.36 * asp) + uView * 0.6, 0.9);
-  vec2 sd = s - sunP;
-  float sr = length(sd);
-  float above = smoothstep(HOR - 0.01, HOR + 0.05, s.y);
-  col += vec3(1.0, 0.84, 0.64) * 0.085 * exp(-sr * 3.4) * above;
-  col += vec3(1.0, 0.94, 0.84) * 0.16 * exp(-sr * sr * 320.0) * above;
-  col = mix(col, vec3(1.0, 0.985, 0.95), smoothstep(0.032, 0.02, sr) * (0.85 - 0.45 * cover) * above);
-  float ang = atan(sd.y, sd.x);
-  float ray = nz(vec2(ang * 9.0, 7.0)) * nz(vec2(ang * 23.0 + 3.0, 1.0 + uTime * 0.01));
-  col += vec3(1.0, 0.93, 0.8) * 0.055 * ray * exp(-sr * 1.6) * above * (0.45 + 0.55 * cover);
-  float halo = 0.47;
-  float ring = exp(-pow((sr - halo) / 0.02, 2.0));
-  vec3 spec = mix(vec3(1.0, 0.6, 0.46), vec3(0.62, 0.8, 1.0), smoothstep(halo - 0.025, halo + 0.03, sr));
-  col += spec * ring * 0.045 * above * (0.6 + 0.4 * cover);
-  vec2 dog = vec2(abs(sd.x) - halo - 0.01, sd.y);
-  float dogs = exp(-dog.y * dog.y * 1800.0) * exp(-max(dog.x, 0.0) * 26.0 - max(-dog.x, 0.0) * 160.0);
-  col += mix(vec3(1.0, 0.58, 0.42), vec3(0.9, 0.94, 1.0), smoothstep(-0.01, 0.06, dog.x)) * dogs * 0.16 * above;
-  col += vec3(1.0, 0.82, 0.62) * 0.06 * exp(-up * 6.0) * smoothstep(0.9, -0.9, s.x - sunP.x * 0.5) * above;
-
-  // the mountains: read from their painting, sharper or softer as the focus slides
+  // a clear cold morning: a clean blue overhead, paling down to a bright band over the range, and low behind
+  // the summit a faint warmth where the sun has just come up
+  vec3 sky = mix(vec3(0.935, 0.94, 0.95), vec3(0.79, 0.86, 0.955), smoothstep(0.0, 0.55, up));
+  sky = mix(sky, vec3(0.62, 0.75, 0.93), smoothstep(0.45, 1.05, up));
+  vec2 sg = vec2(s.x / 0.7, (up - 0.12) / 0.32);
+  sky += vec3(0.045, 0.02, -0.03) * exp(-dot(sg, sg));
+  vec2 st = vec2(uFit.x + s.x / uFit.y, uFit.z - (s.y - HOR) / uFit.w);
+  // a little softer as the focus comes up close (never so soft that the range loses its shape)
+  vec4 far = texture2D(uPhoto, st, 1.8 * uSoft * uSoft) * uShown;
+  vec3 col = sky * (1.0 - far.a) + far.rgb;
+  // (a thin mist drifting before the summit, where the lines under the name are read)
+  vec2 m = vec2(s.x / 0.5, (s.y - 0.83) / 0.075);
+  col = mix(col, vec3(0.9, 0.93, 0.98), 0.26 * exp(-dot(m, m)));
+  vec3 haze = mix(HAZE, texture2D(uPhoto, vec2(st.x, uFit.z), 7.0).rgb, 0.25 * uShown);
   float blur = 0.0025 + 0.012 * uSoft;
-  vec2 mu = (s - uBox.xy) / (uBox.zw - uBox.xy);
-  // (read everywhere, so the texture's level is chosen steadily, and kept only inside the painting)
-  vec4 m = texture2D(uRange, clamp(mu, 0.0, 1.0), 0.3 + 2.5 * uSoft * uSoft) * uBaked * step(0.0, mu.y) * smoothstep(1.0, 0.96, mu.y);
-  m.rgb += (haze - vec3(0.845, 0.895, 0.955)) * m.a * 0.6;
-  col = col * (1.0 - m.a) + m.rgb;
 
   // low snow rises in the middle distance, left and right
   float rise = HOR + 0.006 + 0.05 * nz(vec2(s.x * 1.3 + 2.0, 20.0)) * smoothstep(0.1, 0.7, abs(s.x - 0.1));
   float inr = smoothstep(rise + blur, rise - blur, s.y);
   float rl = clamp((s.y - HOR) / max(rise - HOR, 0.002), 0.0, 1.0);
   vec3 rc = mix(vec3(0.75, 0.82, 0.93), vec3(0.95, 0.965, 0.99), rl * rl);
-  col = mix(col, mix(rc, haze, 0.45), inr);
+  col = mix(col, mix(rc, haze, 0.6), inr);
 
   // the snowfield, in ground coordinates so nothing stretches
   if (s.y < HOR) {
@@ -120,122 +118,14 @@ void main(){
     col = mix(col, snow, smoothstep(HOR, HOR - 0.004, s.y));
   }
   // mist lying along the foot of the range
-  col = mix(col, haze, 0.55 * exp(-pow((s.y - HOR - 0.005) / 0.03, 2.0)));
+  col = mix(col, haze, 0.5 * exp(-pow((s.y - HOR - 0.004) / 0.026, 2.0)));
   gl_FragColor = vec4(finish(col), 1.0);
-}
-`;
-
-// ---------------------------------------------------------------- the mountains, painted once into a texture
-
-/*
-  A real piece of land, walked through by each pixel's line of sight: ridged ground whose folds run down from
-  the peaks, lit by one sun from the left, in shade on the right, with the shadow each ridge throws on the
-  next. Snow lies wherever the ground is not too steep; rock shows on the steep faces and the scoured
-  ridges; a dark hem of trees and scree stands at the foot; and the air thickens with distance, so the far
-  range is paler and flatter than the near one. The middle is kept low and hazy for the page that sits over
-  it. This is far too much to work out every frame, so it is painted once, in strips, and the backdrop only
-  reads it.
-*/
-// the painting covers the screen's width (so a phone's narrow view is as finely painted as a wide one) and
-// this much of its height
-const RANGE_Y = [HOR - 0.012, HOR + 0.5];
-
-const RANGE_VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
-
-const RANGE_FS = /* glsl */ `
-${LENS_GLSL}
-uniform vec4 uBox;
-const vec3 SUNM = vec3(-0.78, 0.56, -0.28);
-// folded ground: each finer fold is strongest along the crest of the one before, so ridges branch downhill
-float folds(vec2 p, int n){
-  float a = 0.5, v = 0.0, w = 1.0;
-  for (int i = 0; i < 8; i++) {
-    if (i >= n) break;
-    float r = 1.0 - abs(2.0 * nz(p) - 1.0);
-    r *= r;
-    v += a * r * w;
-    w = clamp(r * 1.7 + 0.15, 0.0, 1.0);
-    p = ROT * p * 2.08 + 3.1;
-    a *= 0.5;
-  }
-  return v;
-}
-// how open the middle is at this bearing, 0 straight ahead .. 1 out to the sides
-float sideOf(vec2 p){ return smoothstep(0.04, 0.5, abs(p.x / p.y + 0.03)); }
-float land(vec2 p, int n){
-  float amp = 1.75 * smoothstep(3.0, 5.4, p.y) * smoothstep(21.0, 16.0, p.y) * mix(mix(0.14, 1.0, sideOf(p)), 0.95, smoothstep(7.0, 10.5, p.y));
-  vec2 q = p * 0.4 + (vec2(nz(p * 0.31 + 11.0), nz(p * 0.31 + 23.0)) - 0.5) * 0.9;
-  return amp * (0.34 * nz(p * 0.19 + 5.0) + 0.92 * folds(q, n));
-}
-void main(){
-  vec2 uv = gl_FragCoord.xy / uRes;
-  vec2 s = mix(uBox.xy, uBox.zw, uv);
-  vec3 rd = normalize(vec3(s.x * 2.0 * TANV, (s.y - HOR) * 2.0 * TANV, 1.0));
-  vec3 ro = vec3(0.0, 0.05, 0.0);
-  float t = 3.0 / rd.z;
-  float hit = 0.0;
-  float prev = t;
-  for (int i = 0; i < 150; i++) {
-    vec3 q = ro + rd * t;
-    if (q.z > 21.0) break;
-    float gap = q.y - land(q.xz, 5);
-    if (gap < 0.0) { hit = 1.0; break; }
-    prev = t;
-    t += max(0.008 * t, 0.34 * gap);
-  }
-  if (hit < 0.5) { gl_FragColor = vec4(0.0); return; }
-  for (int i = 0; i < 6; i++) {
-    float m = 0.5 * (prev + t);
-    vec3 q = ro + rd * m;
-    if (q.y < land(q.xz, 5)) t = m; else prev = m;
-  }
-  vec3 P = ro + rd * t;
-  float hgt = land(P.xz, 8);
-  float e = 0.0016 * t;
-  vec3 n = normalize(vec3(land(P.xz - vec2(e, 0.0), 8) - land(P.xz + vec2(e, 0.0), 8), 2.0 * e, land(P.xz - vec2(0.0, e), 8) - land(P.xz + vec2(0.0, e), 8)));
-  // the broad lie of the slope, for where snow holds and where trees stand
-  float e2 = 0.02 * t;
-  vec3 nb = normalize(vec3(land(P.xz - vec2(e2, 0.0), 4) - land(P.xz + vec2(e2, 0.0), 4), 2.0 * e2, land(P.xz - vec2(0.0, e2), 4) - land(P.xz + vec2(0.0, e2), 4)));
-  // the shadow the ground between here and the sun throws
-  float sh = 1.0;
-  float st = 0.04;
-  for (int i = 0; i < 22; i++) {
-    vec3 q = P + SUNM * st;
-    sh = min(sh, 9.0 * (q.y - land(q.xz, 4)) / st + 0.25);
-    st += 0.05 + 0.12 * st;
-  }
-  sh = clamp(sh, 0.0, 1.0);
-  float diff = max(dot(n, normalize(SUNM)), 0.0);
-  // rock where it is steep, and along ridges the wind has scoured; snow keeps to the gullies and the gentler ground
-  float grain = nz(P.xz * 7.0) * 0.6 + nz(P.xz * 19.0) * 0.4;
-  float steep = 1.0 - smoothstep(0.42, 0.7, n.y + (grain - 0.5) * 0.3);
-  float scour = smoothstep(0.62, 0.9, folds(P.xz * 0.4 + 2.0, 3)) * smoothstep(0.35, 0.75, grain) * 0.6;
-  float rock = clamp(steep + scour, 0.0, 1.0) * smoothstep(0.1, 0.4, hgt);
-  // beds in the rock, tilted a little, and joints down the face
-  float bed = fract(hgt * 14.0 + P.x * 0.9 + nz(P.xz * 2.0) * 1.6);
-  vec3 stone = mix(vec3(0.34, 0.38, 0.49), vec3(0.56, 0.57, 0.63), 0.35 + 0.4 * grain + 0.25 * smoothstep(0.1, 0.5, bed) * smoothstep(0.9, 0.5, bed));
-  vec3 snow = vec3(0.97, 0.975, 0.99) * (0.96 + 0.06 * grain);
-  vec3 alb = mix(snow, stone, rock * 0.8);
-  // trees and scree gathering at the foot
-  float low = smoothstep(0.42, 0.12, hgt + 0.16 * nz(P.xz * 1.7 + 3.0));
-  float trees = low * smoothstep(0.42, 0.62, nz(P.xz * vec2(26.0, 17.0)) * 0.6 + nz(P.xz * 3.1) * 0.4) * smoothstep(0.55, 0.8, nb.y);
-  alb = mix(alb, vec3(0.2, 0.27, 0.31), trees * 0.7);
-  vec3 sky = mix(vec3(0.5, 0.6, 0.83), vec3(0.62, 0.72, 0.93), n.y);
-  vec3 col = alb * (sky * (0.84 + 0.2 * n.y) + vec3(1.08, 1.02, 0.92) * diff * sh * 0.8);
-  // a bright lip where a lit crest turns over
-  col += vec3(0.1, 0.1, 0.09) * pow(diff, 6.0) * sh * (1.0 - rock);
-  // the air: thicker with distance, lying deepest in the low ground, and a little more over the middle
-  vec3 haze = vec3(0.845, 0.895, 0.955);
-  float air = 1.0 - exp(-(t - 3.0) * 0.06);
-  air = air + (1.0 - air) * (0.45 * exp(-hgt * 3.6) + 0.1 * (1.0 - sideOf(P.xz)));
-  col = mix(col, haze, clamp(air, 0.0, 0.93));
-  gl_FragColor = vec4(col, 1.0);
 }
 `;
 
 // ---------------------------------------------------------------- the plants: one program for every part
 
-// how a stem stands in the wind; the plants use it, and so do the butterflies that settle on them
+// how a stem stands in the wind
 const SWAY_GLSL = /* glsl */ `
 const vec2 WIND = vec2(0.94, 0.34);
 
@@ -336,7 +226,7 @@ void main(){
   vec3 cam = vec3(0.0, CAMY, 0.0);
   // out of focus: this plant's blur, as a radius in pixels and in metres where it stands
   float mpp = 2.0 * TANV * root.y / uRes.y;
-  float coc = min(uRes.y * 0.0105 * abs(1.0 / max(root.y, 0.45) - uFocus), 0.011 * uRes.y);
+  float coc = min(uRes.y * 0.0065 * abs(1.0 / max(root.y, 0.45) - uFocus), 0.0075 * uRes.y);
   float bw = coc * mpp;
   vec3 p;
   vec3 n;
@@ -414,37 +304,44 @@ void main(){
       float wave = sin(wv) * ruf * t * t;
       p = P0 + R * c.x + A * c.y + S * (us * w) + nn * (w * (aD.y * us * us + wave));
       n = normalize(nn - S * (2.0 * aD.y * us + 3.6 * ruf * t * t * cos(wv)));
-      // knocked loose: the petal lets go with a little lift and swings down like a falling leaf, side to side
-      // across a line of its own, rocking with each swing and turning slowly about itself (some tumble over and
-      // over), drifting downwind. It comes to rest on the tops of the grass, pressed half flat, and lies there
-      // where it can be seen. Two minutes on, a new one opens on the head in its place.
+      // knocked loose: the petal lets go with a little lift and floats down like a falling leaf, swinging side to
+      // side across a line of its own and sinking slowest at the end of each swing, where it turns and catches
+      // the air; it rocks with each swing and turns slowly about itself (some tumble over and over), glides out
+      // away from the flower and drifts downwind. Each petal goes its own way, at its own pace (one flower's
+      // petals never fall as one), and they come to rest scattered over the grass and down in it, pressed half
+      // flat. Two minutes on, a new one opens on the head in its place.
       if (age >= 0.0) {
         if (age >= 120.0) {
           float gb = smoothstep(120.0, 128.0, age);
           p = P0 + (p - P0) * gb;
           fade *= gb;
         } else {
+          // the petal's own seed
+          float sd = fract(aF.x * 0.6180339 + seed * 7.13);
           vec2 cm = aC.y * vec2(cos(th0) - cos(th0 + k * 0.5), sin(th0 + k * 0.5) - sin(th0)) / k;
           vec3 piv = P0 + R * cm.x + A * cm.y;
-          float rest = 0.13 + 0.12 * fract(seed * 3.7);
-          float vt = 0.42 + 0.18 * fract(seed * 5.3);
+          float rest = 0.015 + 0.11 * fract(sd * 3.7);
+          float vt = 0.24 + 0.2 * fract(sd * 5.3);
           float fallH = max(piv.y - rest, 0.0);
           float aL = fallH / vt + 0.4;
           float ae = min(age, aL);
-          float drop = min(vt * (ae - (1.0 - exp(-ae * 2.5)) / 2.5), fallH);
-          float landed = smoothstep(aL - 0.3, aL + 0.05, age);
-          float ang0 = seed * 6.2832;
-          vec3 dir = vec3(cos(ang0), 0.0, sin(ang0));
-          float beat = 2.4 + 1.3 * fract(seed * 9.1);
+          float beat = 2.0 + 1.6 * fract(sd * 9.1);
           float sway = 1.0 - exp(-ae * 2.2);
-          float ph = ae * beat + seed * 7.0;
+          float ph = ae * beat + sd * 40.0;
+          float drop = min(vt * (ae - (1.0 - exp(-ae * 2.5)) / 2.5 + 0.5 * sway * (sin(2.0 * ph) - sin(80.0 * sd)) / (2.0 * beat)), fallH);
+          float landed = smoothstep(aL - 0.3, aL + 0.05, age);
+          float ang0 = sd * 6.2832;
+          vec3 dir = vec3(cos(ang0), 0.0, sin(ang0));
           vec3 q = p - piv;
           vec3 nq = n;
-          turn(q, nq, vec3(0.0, 1.0, 0.0), ae * (0.8 + 0.9 * fract(seed * 4.3)));
+          turn(q, nq, vec3(0.0, 1.0, 0.0), ae * (0.8 + 0.9 * fract(sd * 4.3)) * (fract(sd * 3.1) > 0.5 ? 1.0 : -1.0));
           turn(q, nq, normalize(cross(dir, vec3(0.0, 1.0, 0.0))), 0.75 * cos(ph) * sway);
-          turn(q, nq, dir, step(0.55, fract(seed * 2.9)) * ae * (2.2 + 2.0 * fract(seed * 6.1)));
+          turn(q, nq, dir, step(0.55, fract(sd * 2.9)) * ae * (2.2 + 2.0 * fract(sd * 6.1)));
           q.y *= mix(1.0, 0.45, landed);
-          vec3 drift = vec3(WIND.x, 0.0, WIND.y) * (0.13 * ae) + R * 0.08 * (1.0 - exp(-ae * 3.0)) + dir * (0.12 * sin(ph) * sway);
+          // (out from the flower, the way the petal pointed, a few tens of centimetres, slowing as it goes)
+          vec3 outw = normalize(vec3(R.x, 0.0, R.z) + dir * 0.35);
+          float reach = 0.18 + 0.42 * fract(sd * 8.7);
+          vec3 drift = vec3(WIND.x, 0.0, WIND.y) * (0.11 * ae) + outw * reach * (1.0 - exp(-ae * 1.1)) + dir * (0.12 * sin(ph) * sway);
           float lift = 0.03 * exp(-ae * 4.0) * (1.0 - exp(-ae * 12.0));
           p = piv + q + drift + vec3(0.0, lift - drop, 0.0);
           n = normalize(mix(nq, vec3(0.0, 1.0, 0.0), landed * 0.45));
@@ -455,7 +352,8 @@ void main(){
   vUV = vec2(u, t);
   vN = n;
   vP = p;
-  vK = vec4(kind, aD.w, aE.z, seed);
+  // (a flower's petals and threads each get a seed of their own, so no two crumple or catch the light alike)
+  vK = vec4(kind, aD.w, aE.z, kind > 1.5 && kind < 2.5 ? fract(seed + aC.x * 0.1591 + aC.w * 0.37) : seed);
   vFade = vec3(fade, soft, grow);
   vHue = aF.z;
   gl_Position = vec4((p.x / (2.0 * TANV) - uView * p.z) * 2.0 / uAsp, (2.0 * HOR - 1.0) * p.z + (p.y - CAMY) / TANV, p.z - 0.2, p.z);
@@ -478,15 +376,14 @@ uniform float uDusk;
 out vec4 outColor;
 ${LENS_GLSL}
 const vec3 SUN = vec3(-0.497, 0.616, 0.611);
-// the flowers' colours, each a heart, a body and a rim: apricot (the two big ones), violet, ice blue, gold,
-// and a snow white blushed with lilac. Warm against the cold field, and cool ones to answer them.
+// the flowers' colours, each a heart, a body and a rim, and only two of them: snow white with a cool heart (0),
+// and sky blue, deep and intense at the claw (1), or a little paler (2). A white petal is a true white, never
+// brighter than white: its folds and the light through it give it its shape.
 void palette(float hue, out vec3 heart, out vec3 body, out vec3 rim){
   int i = int(hue + 0.5);
-  if (i == 1) { heart = vec3(0.38, 0.24, 0.68); body = vec3(0.75, 0.66, 0.96); rim = vec3(0.985, 0.975, 1.0); }
-  else if (i == 2) { heart = vec3(0.2, 0.38, 0.78); body = vec3(0.62, 0.78, 0.98); rim = vec3(0.97, 0.99, 1.0); }
-  else if (i == 3) { heart = vec3(0.86, 0.5, 0.08); body = vec3(1.0, 0.82, 0.42); rim = vec3(1.0, 0.98, 0.88); }
-  else if (i == 4) { heart = vec3(0.62, 0.52, 0.76); body = vec3(0.93, 0.9, 0.97); rim = vec3(1.0, 1.0, 1.0); }
-  else { heart = vec3(0.88, 0.26, 0.1); body = vec3(1.0, 0.6, 0.34); rim = vec3(1.0, 0.92, 0.82); }
+  if (i == 1) { heart = vec3(0.04, 0.2, 0.5); body = vec3(0.47, 0.75, 1.0); rim = vec3(0.8, 0.91, 1.0); }
+  else if (i == 2) { heart = vec3(0.08, 0.29, 0.62); body = vec3(0.6, 0.83, 1.0); rim = vec3(0.87, 0.94, 1.0); }
+  else { heart = vec3(0.79, 0.84, 0.9); body = vec3(0.95, 0.955, 0.965); rim = vec3(0.985, 0.985, 0.99); }
 }
 vec2 sn(vec2 p){
   vec2 i = floor(p);
@@ -514,15 +411,27 @@ void main(){
   if (dot(N, view) < 0.0) { N = -N; back = 1.0; }
 
   if (kind < 0.5) {
-    // frosted grass: deep green down in the roots, sage in the blade, rimed white toward the tip (some blades
-    // a colder blue-green)
+    // frosted grass: every blade rimed a silvery white, the green of its heart showing through in a thin line down
+    // the midrib, fine lines running up either side of it, a few ice crystals catching the light, and a deep green
+    // down among the roots where the blades crowd. (The fine work fades out on a blade only a few pixels wide.)
     e = 1.0 - au;
-    c = mix(vec3(0.1, 0.3, 0.19), vec3(0.42, 0.7, 0.44), smoothstep(0.0, 0.55, t));
-    c = mix(c, vec3(0.42, 0.66, 0.62) * (0.72 + 0.4 * t), step(0.5, pal) * 0.6);
-    c = mix(c, vec3(0.95, 0.98, 0.97), smoothstep(0.45, 1.0, t) * (0.45 + 0.45 * tint));
-    c *= 0.86 + 0.26 * fract(seed * 13.7);
-    ao = 0.55 + 0.45 * smoothstep(0.0, 0.4, t);
-    thin = 0.5;
+    float fineK = clamp(1.0 - fwidth(au) * 5.0, 0.0, 1.0);
+    float rib = smoothstep(0.34, 0.0, au);
+    float vein = pow(abs(cos(au * 9.42 + seed * 2.0)), 10.0) * fineK;
+    vec3 green = mix(vec3(0.06, 0.2, 0.2), vec3(0.26, 0.48, 0.46), smoothstep(0.0, 0.7, t));
+    green = mix(green, vec3(0.22, 0.45, 0.44), step(0.5, pal) * 0.5);
+    vec3 frost = mix(vec3(0.77, 0.8, 0.97), vec3(0.98, 0.98, 1.02), smoothstep(0.05, 0.8, t)) * 1.1;
+    frost = mix(frost, vec3(1.04, 1.06, 1.08), tint * 0.3);
+    float rime = smoothstep(0.03, 0.42, t) * (0.72 + 0.28 * tint);
+    rime = clamp(rime * (1.0 - 0.55 * rib) + smoothstep(0.62, 1.0, au) * 0.22 * smoothstep(0.0, 0.3, t), 0.0, 1.0);
+    c = mix(green, frost, rime);
+    c *= 1.0 - 0.1 * vein * rime;
+    float xtal = sn(vec2(t * 64.0 + seed * 41.0, au * 3.0 + seed * 13.0)).r;
+    c += vec3(0.06, 0.065, 0.07) * smoothstep(0.76, 0.92, xtal) * rime * fineK;
+    c = mix(vec3(0.12, 0.21, 0.28), c, smoothstep(0.0, 0.3, t));
+    c *= 0.95 + 0.08 * fract(seed * 13.7);
+    ao = 0.6 + 0.4 * smoothstep(0.0, 0.45, t);
+    thin = 0.45;
   } else if (kind < 1.5) {
     e = 1.0 - au;
     if (pal < 1.5) {
@@ -536,34 +445,45 @@ void main(){
     thin = 1.0;
     float pr;
     if (pal < 0.5) {
-      // a tiny blossom: white, ice blue or a faint lavender
+      // a tiny blossom: snow white or sky blue
       pr = 1.36 * pow(t, 0.5) * sqrt(max(1.0 - pow(t, 3.4), 0.0));
-      c = mix(vec3(0.985, 0.99, 1.0), vec3(0.7, 0.84, 1.0), smoothstep(0.45, 0.62, tint));
-      c = mix(c, vec3(0.85, 0.8, 0.99), smoothstep(0.8, 0.9, tint));
+      c = mix(vec3(0.95, 0.955, 0.965), vec3(0.5, 0.72, 0.96), smoothstep(0.45, 0.62, tint));
+      c = mix(c, vec3(0.26, 0.5, 0.9), smoothstep(0.8, 0.9, tint));
       c *= 0.82 + 0.18 * smoothstep(0.0, 0.5, t);
       ao = 0.8 + 0.2 * t;
     } else if (pal < 1.5) {
-      // the flower: broad crumpled petals of white silk, cool in their depths, with a breath of lavender
-      // at the claw and the light coming through them
+      // the flower: broad crumpled petals, snow white or sky blue, deep and intense at the claw and paling out
+      // to the edge, veined and creased, rimed with frost along the edge and sugared with it over the face, a few
+      // grains of ice catching the light, and the light coming through them
       // (tint: 0 for the outermost whorl .. 1 for the heart; the inner petals stand in the others' shade)
       pr = 1.16 * pow(t, 0.4) * sqrt(max(1.0 - pow(t, 7.0), 0.0)) * (1.0 + (0.05 * sin(t * 23.0 + seed * 50.0) + 0.025 * sin(t * 51.0 + seed * 90.0)) * t);
       vec3 hHeart;
       vec3 hBody;
       vec3 hRim;
       palette(vHue, hHeart, hBody, hRim);
-      c = mix(hHeart, hBody, smoothstep(0.0, 0.42, t));
-      c = mix(c, hRim, smoothstep(0.36, 0.95, t) * (1.0 - 0.72 * tint));
-      c = mix(c, mix(c, hHeart, 0.55), tint * 0.6 * (1.0 - 0.3 * t));
+      // (a white petal shows its creases more softly than a blue one, and its heart is only a cool shadow)
+      float pale = step(vHue, 0.5);
+      c = mix(hHeart, hBody, smoothstep(0.0, mix(0.62, 0.4, pale), t));
+      c = mix(c, hRim, smoothstep(0.6, 1.0, t) * 0.7 * (1.0 - 0.6 * tint));
+      c = mix(c, mix(c, hHeart, 0.6), tint * 0.6 * (1.0 - 0.3 * t));
+      // each petal a shade apart from the next, so where they overlap they still read as separate petals
+      c *= 0.93 + 0.08 * fract(seed * 7.7);
       float rel = au / (pr + 0.15);
+      // (the finest work fades out on a petal only a few pixels across)
+      float fineP = clamp(1.0 - fwidth(rel) * 6.0, 0.0, 1.0);
       float crum = sn(vec2(rel * 7.0 + seed * 37.0, t * 11.0 + seed * 13.0)).r;
       float streak = sn(vec2(rel * 46.0 + seed * 21.0, t * 2.5 + seed * 5.0)).g;
-      c *= 0.92 + 0.12 * crum;
-      c *= 1.0 - 0.07 * smoothstep(0.5, 0.85, streak) * (1.0 - 0.5 * t);
-      c = mix(c, hBody * 0.92, back * 0.3 * (1.0 - 0.5 * t));
-      // a bright silken rim
-      c += vec3(0.05) * smoothstep(0.3, 0.0, pr - au) * smoothstep(0.3, 0.8, t);
-      ao = 0.5 + 0.5 * smoothstep(0.0, 0.58 + 0.3 * tint, t);
-      body = 0.86 + 0.1 * smoothstep(0.4, 0.0, t);
+      c *= mix(0.88 + 0.16 * crum, 0.93 + 0.09 * crum, pale);
+      c *= 1.0 - mix(0.12, 0.06, pale) * smoothstep(0.5, 0.85, streak) * (1.0 - 0.5 * t);
+      // frost only along the very edge, finely, and now and then a single grain of ice catching the light
+      float rimeP = smoothstep(0.14, 0.0, pr - au) * smoothstep(0.3, 0.95, t);
+      float sugar = sn(vec2(rel * 70.0 + seed * 11.0, t * 70.0 + seed * 7.0)).r;
+      float glint = smoothstep(0.9, 0.97, sn(vec2(rel * 150.0 + seed * 3.0, t * 150.0 + seed * 19.0)).g) * fineP;
+      c = mix(c, vec3(0.9, 0.94, 0.98), rimeP * mix(0.45, 0.2, pale) * fineP + smoothstep(0.65, 0.95, sugar) * 0.06 * fineP * t);
+      c += vec3(0.1, 0.11, 0.12) * glint * t * (1.0 - 0.6 * pale);
+      c = mix(c, hBody * 0.9, back * 0.3 * (1.0 - 0.5 * t));
+      ao = 0.45 + 0.55 * smoothstep(0.0, 0.58 + 0.3 * tint, t);
+      body = 0.88 + 0.1 * smoothstep(0.4, 0.0, t);
     } else if (pal < 4.5) {
       // a stamen: a thread, deep violet at its foot and paling up it, with a grain of gold at its end
       float an = (t - 0.86) / 0.14;
@@ -585,7 +505,7 @@ void main(){
     e = pr - au;
     // veins fanning from the claw
     float vv = au / (pr + 0.2);
-    c *= 1.0 - (pal > 0.5 ? 0.13 : 0.06) * pow(abs(sin(vv * (pal > 0.5 ? 14.0 : 8.0) + seed * 9.0)), 6.0) * (1.0 - 0.5 * t) * step(pal, 1.5);
+    c *= 1.0 - (pal > 0.5 ? 0.18 : 0.06) * pow(abs(sin(vv * (pal > 0.5 ? 14.0 : 8.0) + seed * 9.0)), 6.0) * (1.0 - 0.5 * t) * step(pal, 1.5) * clamp(1.0 - fwidth(vv) * 10.0, 0.3, 1.0);
   } else if (kind < 3.5) {
     thin = 0.45;
     float pr;
@@ -655,7 +575,7 @@ void main(){
   if (alpha < 0.004) discard;
 
   // cold soft light: the sun veiled high on the left and a little behind, blue from the sky, white thrown
-  // up from the snow
+  // up from the snow; through a sky blue petal the light comes out a deeper blue
   float diff = max(dot(N, SUN), 0.0);
   float through = max(dot(-N, SUN), 0.0) * thin;
   vec3 amb = mix(vec3(0.8, 0.85, 0.95), vec3(0.72, 0.81, 0.98), N.y * 0.5 + 0.5) * 0.84;
@@ -663,13 +583,22 @@ void main(){
   // thin edges let more light through
   light += vec3(0.1, 0.11, 0.12) * thin * smoothstep(0.3, 0.0, e);
   vec3 col = c * light;
-  // at dusk everything cools and dims, but the two flowers keep their own pale glow
-  float bloom = step(1.5, kind) * step(kind, 2.5) * step(0.5, pal) * step(pal, 1.5);
-  col = mix(col, col * vec3(0.9, 0.9, 1.08) + vec3(0.03, 0.01, 0.04), uDusk * 0.6 * (1.0 - bloom));
-  col += vec3(0.1, 0.1, 0.09) * bloom * uDusk;
+  float petal = step(1.5, kind) * step(kind, 2.5) * step(0.5, pal) * step(pal, 1.5);
+  col = mix(col, c * c * light * 1.15, petal * through * 0.35);
+  // a flower's blue keeps its depth against the pale field (a white one stays white)
+  col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.0 + 0.08 * petal);
+  // a white petal is lit a little warmer and fuller than the cold air around it would light it, so it reads as
+  // white rather than grey; then a soft shoulder on every petal's brightest light, so a white flower keeps its
+  // folds instead of burning out
+  col = mix(col, col * vec3(1.2, 1.17, 1.1), petal * step(vHue, 0.5));
+  vec3 hi = max(col - 0.8, 0.0);
+  col = mix(col, col - hi + hi / (1.0 + hi * 4.0), petal);
+  // at dusk everything cools and dims, the two flowers a little less
+  float bloom = petal;
+  col = mix(col, col * vec3(0.9, 0.9, 1.08) + vec3(0.03, 0.01, 0.04), uDusk * 0.6 * (1.0 - 0.5 * bloom));
   // the air between
-  float air = 1.0 - exp(-vP.z / 15.0);
-  col = mix(col, uHaze, clamp(air, 0.0, 0.92));
+  float air = 1.0 - exp(-max(vP.z - 2.0, 0.0) / 10.0);
+  col = mix(col, uHaze, clamp(air, 0.0, 0.94));
   col = col * uMul + uAdd;
   vec2 uv = gl_FragCoord.xy / uRes;
   col *= 1.0 - 0.15 * pow(clamp(length((uv - 0.5) * vec2(1.0, 0.85)) * 1.3, 0.0, 1.0), 2.4);
@@ -726,177 +655,6 @@ void main(){
   outColor = vec4(c * a, a);
 }`;
 
-// ---------------------------------------------------------------- butterflies: a few pale ones, drifting between the flowers
-
-/*
-  Each is four flat wings (two triangles apiece) hinged on the line of its body, drawn in one call. Where it
-  is comes in a handful of numbers a frame; the beat of its wings, the bob of its body and the slow opening
-  and closing while it rests are all worked out here from the time and a seed of its own. One that has
-  settled rides the stem it sits on: the same wind bends both.
-*/
-const FLIES = 14;
-
-const FLY_VS = /* glsl */ `#version 300 es
-precision highp float;
-layout(location = 0) in vec4 aVert;   // a wing's corner: out from the body (0, 1), along it (0, 1), side (-1, 1), hind wing (0, 1)
-layout(location = 1) in vec4 aFly;    // size, seed, tint
-uniform float uTime;
-uniform float uView;
-uniform float uAsp;
-uniform float uGust;
-uniform float uFocus;
-uniform float uWing;                  // the length of a forewing, in metres
-uniform vec2 uRes;
-uniform sampler2D uNoise;
-uniform vec4 uFlyA[${FLIES}];         // where it is (x, y, d), and how settled (0 in the air .. 1 at rest)
-uniform vec4 uFlyB[${FLIES}];         // its heading, its pitch, how hard it is flying, the seed of the stem it is on
-uniform vec4 uFlyC[${FLIES}];         // that stem: root x, root d, height, how easily it bends
-uniform vec4 uFlyD[${FLIES}];         // the stem's own lean (x, d), and the perch above its top: up, toward the eye
-out vec2 vUV;
-out vec3 vN;
-out vec3 vP;
-out vec4 vK;
-out float vFade;
-${LENS_GLSL}
-${SWAY_GLSL}
-void main(){
-  vec4 A = uFlyA[gl_InstanceID];
-  vec4 B = uFlyB[gl_InstanceID];
-  vec4 C = uFlyC[gl_InstanceID];
-  vec4 D = uFlyD[gl_InstanceID];
-  float L = uWing * aFly.x;
-  float seed = aFly.y;
-  float hind = aVert.w;
-  float s = A.w * A.w * (3.0 - 2.0 * A.w);
-  vec3 c = A.xyz;
-  if (s > 0.0) {
-    // at rest it is wherever the wind has carried the flower it sits on
-    vec2 b = D.xy + breeze(C.xy, B.w, step(C.w, 0.4)) * C.w;
-    float bl = length(b);
-    if (bl > 1.3) b *= 1.3 / bl;
-    vec3 P;
-    vec3 T;
-    stemAt(1.0, C.xy, C.z, b, P, T);
-    c = mix(c, P + vec3(0.0, D.z, -D.w), s);
-  }
-  // the beat: never quite regular, with short glides on half-open wings; the hind wings follow a little late
-  float ph = uTime * (20.0 + 6.0 * fract(seed * 7.3)) + seed * 40.0 + 2.2 * sin(uTime * 1.3 + seed * 17.0) + 1.4 * sin(uTime * 0.47 + seed * 5.0);
-  float glide = smoothstep(0.72, 0.92, 0.5 + 0.5 * sin(uTime * 0.8 + seed * 31.0 + 2.0 * sin(uTime * 0.33 + seed * 3.0)));
-  float lag = hind * 0.5;
-  float th = mix(0.3 + 1.02 * sin(ph - lag), 0.5 + 0.06 * sin(uTime * 2.6 + seed * 11.0), glide);
-  th = mix(0.55, th, B.z);
-  // at rest the wings open and close slowly
-  float rest = 0.78 + 0.56 * sin(uTime * (0.75 + 0.5 * fract(seed * 3.7)) + seed * 50.0 - lag * 0.5);
-  th = mix(th, rest, s);
-  c.y += L * 0.32 * sin(ph - 1.3) * (1.0 - glide) * B.z * (1.0 - s);
-
-  float cy = cos(B.x);
-  float sy = sin(B.x);
-  float cp = cos(B.y);
-  float sp = sin(B.y);
-  vec3 f = vec3(cy * cp, sp, sy * cp);
-  vec3 r0 = vec3(-sy, 0.0, cy);
-  vec3 u0 = cross(r0, f);
-  vec3 o = r0 * (aVert.z * cos(th)) + u0 * sin(th);
-  // out of focus, as the plants are
-  float mpp = 2.0 * TANV * c.z / uRes.y;
-  float coc = min(uRes.y * 0.0105 * abs(1.0 / max(c.z, 0.45) - uFocus), 0.011 * uRes.y);
-  float bw = coc * mpp;
-  float mg = bw / L + 0.07;
-  vec2 lo = hind < 0.5 ? vec2(0.0, -0.3) : vec2(0.0, -0.75);
-  vec2 hi = hind < 0.5 ? vec2(1.0, 0.84) : vec2(0.8, 0.1);
-  vec2 uv = mix(lo - mg, hi + mg, aVert.xy);
-  vec3 p = c + f * (uv.y * L) + o * (uv.x * L);
-  vUV = uv;
-  vN = cross(f, o) * -aVert.z;
-  vP = p;
-  vK = vec4(hind, aFly.z, seed, bw / L);
-  vFade = clamp(L / mpp / 2.5, 0.0, 1.0);
-  gl_Position = vec4((p.x / (2.0 * TANV) - uView * p.z) * 2.0 / uAsp, (2.0 * HOR - 1.0) * p.z + (p.y - CAMY) / TANV, p.z - 0.2, p.z);
-}`;
-
-const FLY_FS = /* glsl */ `#version 300 es
-precision highp float;
-in vec2 vUV;
-in vec3 vN;
-in vec3 vP;
-in vec4 vK;
-in float vFade;
-uniform sampler2D uNoise;
-uniform vec3 uMul;
-uniform vec3 uAdd;
-uniform vec3 uHaze;
-uniform vec2 uRes;
-uniform float uDusk;
-out vec4 outColor;
-${LENS_GLSL}
-const vec3 SUN = vec3(-0.497, 0.616, 0.611);
-float softMin(float a, float b, float k){
-  float h = max(k - abs(a - b), 0.0) / k;
-  return min(a, b) - h * h * k * 0.25;
-}
-void main(){
-  float hind = vK.x;
-  float tint = vK.y;
-  float sf = vK.w;
-  // a wing's outline: a fan about its root, between a leading edge and a trailing one. The forewing's leading
-  // edge is straight and its longest reach, so the tip is a soft point; the hind wing is a broad round lobe
-  vec2 dq = vUV - (hind < 0.5 ? vec2(0.0, 0.1) : vec2(0.0, -0.04));
-  float rho = length(dq);
-  float phi = atan(dq.x, dq.y);
-  vec2 fan = hind < 0.5 ? vec2(0.8, 2.02) : vec2(1.5, 3.05);
-  float t = clamp((phi - fan.x) / (fan.y - fan.x), 0.0, 1.0);
-  float reach = hind < 0.5 ? 0.98 * (mix(1.0, 0.56, t) + 0.07 * sin(3.1416 * t)) : 0.7 * (1.0 - 0.22 * (2.0 * t - 1.0) * (2.0 * t - 1.0)) * (1.0 + 0.025 * sin(t * 25.0));
-  float corner = hind < 0.5 ? 0.13 : 0.3;
-  float e = softMin(softMin(reach - rho, sin(clamp(phi - fan.x, -1.5, 1.5)) * rho, corner), sin(clamp(fan.y - phi, -1.5, 1.5)) * rho, corner);
-  float fw = fwidth(e) + 1e-4;
-  float wing = smoothstep(-0.5 * sf, 0.5 * sf + fw, e);
-  // white, ice blue or a faint lavender; fine veins fanning from the root, a dusky rim, paler toward the body
-  // five kinds: a morpho blue that shimmers as it turns, a lilac with an eye on each hind wing, an apricot
-  // with inky veins, a lemon, and a snow white tipped with blue. Deeper at the root, an inky rim, white flecks
-  vec3 base;
-  vec3 deep;
-  float kind5 = tint < 0.3 ? 0.0 : tint < 0.5 ? 1.0 : tint < 0.72 ? 2.0 : tint < 0.86 ? 3.0 : 4.0;
-  if (kind5 < 0.5) { base = vec3(0.3, 0.62, 1.0); deep = vec3(0.1, 0.2, 0.6); }
-  else if (kind5 < 1.5) { base = vec3(0.74, 0.56, 0.99); deep = vec3(0.34, 0.2, 0.62); }
-  else if (kind5 < 2.5) { base = vec3(1.0, 0.62, 0.24); deep = vec3(0.7, 0.26, 0.06); }
-  else if (kind5 < 3.5) { base = vec3(1.0, 0.88, 0.4); deep = vec3(0.78, 0.52, 0.1); }
-  else { base = vec3(0.97, 0.98, 1.0); deep = vec3(0.7, 0.8, 0.96); }
-  vec3 c = mix(deep, base, smoothstep(0.0, 0.6, rho));
-  vec3 eye = normalize(vec3(0.0, CAMY, 0.0) - vP);
-  float sheen = pow(1.0 - abs(dot(normalize(vN), eye)), 2.0);
-  c += (kind5 < 0.5 ? vec3(0.12, 0.3, 0.32) : vec3(0.08)) * sheen;
-  float vein = pow(abs(sin(t * 3.1416 * (hind < 0.5 ? 7.0 : 6.0))), 10.0) * smoothstep(0.1, 0.4, rho) / (1.0 + 6.0 * sf);
-  float rim = smoothstep(kind5 > 3.5 ? 0.12 : 0.2, 0.0, e);
-  vec3 ink = kind5 > 3.5 ? vec3(0.22, 0.32, 0.6) : vec3(0.1, 0.08, 0.16);
-  c = mix(c, ink, clamp(vein * (kind5 > 1.5 && kind5 < 2.5 ? 0.6 : 0.3) + rim * 0.78, 0.0, 0.85));
-  float fleck = hind < 0.5 ? smoothstep(0.07, 0.03, length(vUV - vec2(0.42, 0.62) * 0.98)) + smoothstep(0.05, 0.02, length(vUV - vec2(0.26, 0.74))) : 0.0;
-  c = mix(c, vec3(0.99, 0.99, 1.0), clamp(fleck, 0.0, 1.0) * 0.9);
-  // the lilac's eye
-  float ocel = hind > 0.5 && kind5 > 0.5 && kind5 < 1.5 ? length(vUV - vec2(0.42, -0.42)) : 9.0;
-  c = mix(c, vec3(0.12, 0.08, 0.2), smoothstep(0.1, 0.075, ocel));
-  c = mix(c, vec3(1.0, 0.82, 0.4), smoothstep(0.055, 0.035, ocel));
-  vec2 bq = vec2(vUV.x / 0.06, (vUV.y + 0.05) / 0.46);
-  float body = smoothstep(1.0, 0.55 - sf, length(bq));
-  c = mix(c, vec3(0.3, 0.33, 0.43), body);
-  float alpha = max(wing * mix(0.72, 0.93, max(vein, rim)), body * 0.95) * vFade;
-  if (alpha < 0.004) discard;
-
-  // the same veiled sun as the plants: a wing glows nearly as much with the light behind it as in front
-  vec3 N = normalize(vN);
-  float sun = dot(N, SUN);
-  vec3 amb = mix(vec3(0.8, 0.85, 0.95), vec3(0.72, 0.81, 0.98), abs(N.y) * 0.5 + 0.5) * 0.86;
-  vec3 col = c * (amb + vec3(1.0, 0.975, 0.93) * (max(sun, 0.0) * 0.45 + max(-sun, 0.0) * 0.38 * (1.0 - body)));
-  col = mix(col, col * vec3(0.9, 0.9, 1.08) + vec3(0.03, 0.01, 0.04), uDusk * 0.5);
-  float air = 1.0 - exp(-vP.z / 15.0);
-  col = mix(col, uHaze, clamp(air, 0.0, 0.92));
-  col = col * uMul + uAdd;
-  vec2 uv = gl_FragCoord.xy / uRes;
-  col *= 1.0 - 0.15 * pow(clamp(length((uv - 0.5) * vec2(1.0, 0.85)) * 1.3, 0.0, 1.0), 2.4);
-  col += (texture(uNoise, (floor(gl_FragCoord.xy) + 0.5) / 256.0).a - 0.5) * 0.022;
-  outColor = vec4(col * alpha, alpha);
-}`;
-
 // ---------------------------------------------------------------- bright cold day, low warm sun, lavender dusk
 
 const GRADES: Grade[] = [
@@ -922,6 +680,10 @@ const sstep = (a: number, b: number, x: number) => {
 };
 const bandOf = (d: number) => Math.min(BANDS - 1, Math.max(0, Math.floor((Math.log(Math.max(d, NEAR) / NEAR) / Math.log(FAR / NEAR)) * BANDS)));
 
+// everything that grows is planted at this share of the size the scene was first made with, so the range behind
+// has the room it needs
+const SHRINK = 0.7;
+
 const STRIDE = 20;
 // a part carries four more numbers than a blade: its petal number (-1 for none), its flower, colour, spare
 const PSTRIDE = 24;
@@ -942,9 +704,6 @@ const BUD = 5;
     to), how far off it stands, and how much of the tall phone-and-tablet shape it has (0 on a desktop) */
 type Hero = { sx: number; foot: number; top: number; d: number; hx: number; tall: number };
 
-/** somewhere a butterfly can settle: the stem it is on, as the shader stands it, the point above that stem's
-    top (up, and toward the eye), and where that is on the screen when the air is still */
-type Perch = { x: number; d: number; h: number; lx: number; lz: number; stiff: number; seed: number; lift: number; fwd: number; hero: number; sx: number; sy: number; sd: number };
 
 /** a flower whose petals a click can knock loose: its petals by whorl, outermost first, and its head on the screen */
 type Pluck = { rows: number[][]; all: number; sx: number; sy: number; r: number; d: number; clicks: number };
@@ -957,9 +716,6 @@ type Field = {
   /** per band, far to near: first blade, blades, first part, parts */
   bands: Int32Array;
   heroes: Hero[];
-  perches: Perch[];
-  /** the length of a petal of the two flowers, in metres: the measure the butterflies are sized by */
-  bloom: number;
   plumes: number;
   blossoms: number;
 };
@@ -1003,19 +759,19 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     const leanPx = Math.min(inPx - 5, 76);
     const foot = mix(foot0, sgn < 0 ? 0.02 : 0.05, tall);
     // (the middle of a head lies about a third of its width above the end of its stem)
-    const top = mix(top0, 1 - (downPx + 0.33 * across) * px, tall);
+    const top = mix(foot0 + SHRINK * (top0 - foot0), 1 - (downPx + 0.33 * across) * px, tall);
     const sx = mix(sx0, sgn * (edge - (inPx - leanPx) * px) - 0.006, tall);
     heroes.push({ sx, foot, top, d: (0.5 * CAM_Y) / ((HOR - foot) * TAN), hx: sx - sgn * leanPx * px * tall, tall });
     // a head that size, and a stem stiff enough that the wind cannot carry it across the name
-    shape.push({ len: (across * px) / 1.95, stiff: 0.085 * Math.min(2, Math.max(1, inPx / 46)) });
+    shape.push({ len: ((across * px) / 1.95) * SHRINK, stiff: 0.085 * Math.min(2, Math.max(1, inPx / 46)) });
   }
   // and on a phone two smaller ones stand low in the corners, for the foot of the page, where the field is open
   if (tall > 0.5) {
     for (const sgn of [-1, 1]) {
       const foot = -0.05;
       const sx = sgn * (edge - (sgn < 0 ? 0.1 : 0.085));
-      heroes.push({ sx, foot, top: sgn < 0 ? 0.13 : 0.185, d: (0.5 * CAM_Y) / ((HOR - foot) * TAN), hx: sx, tall: 0 });
-      shape.push({ len: sgn < 0 ? 0.033 : 0.036, stiff: 0.36 });
+      heroes.push({ sx, foot, top: foot + SHRINK * ((sgn < 0 ? 0.13 : 0.185) - foot), d: (0.5 * CAM_Y) / ((HOR - foot) * TAN), hx: sx, tall: 0 });
+      shape.push({ len: (sgn < 0 ? 0.033 : 0.036) * SHRINK, stiff: 0.36 });
     }
   }
 
@@ -1038,6 +794,7 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     const tuft = 0.75 + 0.25 * Math.sin(x * 3.1 + 1.7 * Math.sin(d * 2.3)) * Math.sin(d * 2.7 + 1.3 * Math.sin(x * 2.1 + 1.0));
     let h = (0.075 + 0.18 * r * r) * tuft;
     if (r2 < 0.06) h = 0.225 + 0.15 * r;
+    h *= SHRINK;
     // a flower that stands low (on a phone) keeps a little clearing in front of it
     for (const hr of heroes) {
       const hh = CAM_Y + (hr.top - HOR) * 2 * TAN * hr.d;
@@ -1045,7 +802,7 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     }
     const yaw = r3 * Math.PI * 2;
     const lean = 0.08 + 0.42 * r4;
-    bl.push(x, d, h, 0, Math.cos(yaw) * lean, Math.sin(yaw) * lean, 0.55 + 0.6 * r2, rand(), 0, 0, 0.003 + 0.003 * r3 + h * 0.006, 0, 0, 0, BLADE, r4 < 0.28 ? 1 : 0, 0, 0, rand(), 0);
+    bl.push(x, d, h, 0, Math.cos(yaw) * lean, Math.sin(yaw) * lean, 0.55 + 0.6 * r2, rand(), 0, 0, 0.0048 + 0.004 * r3 + h * 0.012, 0, 0, 0, BLADE, r4 < 0.28 ? 1 : 0, 0, 0, rand(), 0);
     bd.push(d);
   }
 
@@ -1079,12 +836,12 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     const la = (rand() - 0.5) * 1.6 + 0.35;
     const lm = 0.22 + 0.3 * rand();
     const seed = rand();
-    const wd = 0.042 + 0.024 * rand();
+    const wd = (0.042 + 0.024 * rand()) * SHRINK;
     const lr = rand();
     const sr = rand();
     if (heroes.some((hr) => d < hr.d + 0.5 && sx > hr.sx - 0.06 - 0.16 * wide && sx < hr.sx + 0.05 + 0.05 * wide)) continue;
-    const h = Math.max(0.3, CAM_Y + (Math.max(top, HOR - 0.5 * CAM_Y / (d * TAN) + 0.09) - HOR) * 2 * TAN * d);
-    const long = Math.min(h * 0.6, 0.2 + 0.14 * lr);
+    const h = SHRINK * Math.max(0.3, CAM_Y + (Math.max(top, HOR - 0.5 * CAM_Y / (d * TAN) + 0.09) - HOR) * 2 * TAN * d);
+    const long = Math.min(h * 0.6, (0.2 + 0.14 * lr) * SHRINK);
     const x = sx * 2 * TAN * d;
     const band = bandOf(d);
     const B4 = [Math.cos(la) * lm, Math.sin(la) * lm, 0.6 + 0.3 * sr, seed];
@@ -1277,22 +1034,12 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     fid = -1;
     return { lx, lz, stiff, seed, A: head.A };
   };
-  // where a butterfly would sit on the plant just made
-  const perches: Perch[] = [];
-  const perch = (made: ReturnType<typeof flower>, x: number, d: number, h: number, lift: number, fwd: number, hero: number) => {
-    const bb = made.lx * made.lx + made.lz * made.lz;
-    const pz = d + made.lz * h - fwd;
-    const sx = (x + made.lx * h) / (2 * TAN * pz);
-    const sy = HOR + (h * (1 - 0.3 * bb) + lift - CAM_Y) / (2 * TAN * pz);
-    perches.push({ x, d, h, lx: made.lx, lz: made.lz, stiff: made.stiff, seed: made.seed, lift, fwd, hero, sx, sy, sd: pz });
-    return sx;
-  };
-
   // ---- the two flowers, each with tiny blossoms gathered about its foot
+  // (where the top of a flower just made stands on the screen when the air is still)
+  const headX = (made: ReturnType<typeof flower>, x: number, d: number, h: number, fwd: number) => (x + made.lx * h) / (2 * TAN * (d + made.lz * h - fwd));
   let blossoms = 0;
   // a head about a tenth of the window's width beside the page; smaller in a phone's corner
-  const lenS = 0.06 + (Math.min(0.17, 0.094 * aspect) - 0.06) * wide;
-  let bloom = 0.1;
+  const lenS = (0.06 + (Math.min(0.17, 0.094 * aspect) - 0.06) * wide) * SHRINK;
   // the first big flower, as the measure the garden behind is planted to
   let garden = { len: 0.1, d: 3, h: 0.9 };
   for (let hi = 0; hi < heroes.length; hi++) {
@@ -1305,38 +1052,36 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     const len = (hi < 2 ? mix(lenS * (sgn > 0 ? 0.94 : 1), shape[hi].len, tall) : shape[hi].len) * 2 * TAN * d;
     // a tall stem arcs in toward the page from the corner, and nods a little toward the reader
     const bendX = ((hr.hx - sx) * 2 * TAN * d) / h;
-    const made = flower({ tiny: false, x, d, h, len, bush: hi < 2, pluck: true, bend: { x: bendX, z: -0.035, stiff: shape[hi].stiff, k: hr.tall } });
-    hr.hx = perch(made, x, d, h, len * (0.45 + 0.3 * made.A[1]), -len * 0.3 * made.A[2], hi);
-    if (hi < 2) bloom = hi ? Math.min(bloom, len) : len;
+    const made = flower({ tiny: false, x, d, h, len, bush: hi < 2, pluck: true, hue: hi % 2, bend: { x: bendX, z: -0.035, stiff: shape[hi].stiff, k: hr.tall } });
+    hr.hx = headX(made, x, d, h, -len * 0.3 * made.A[2]);
     if (hi === 0) garden = { len, d, h };
-    const n = Math.round((hi < 2 ? 48 : 28) * (0.5 + 0.5 * dens));
+    const n = Math.round((hi < 2 ? 64 : 36) * (0.5 + 0.5 * dens));
     for (let i = 0; i < n; i++) {
       if (i % 6 === 5) yield;
       const a = rand() * 6.283;
       const r = Math.sqrt(-2 * Math.log(1 - rand() * 0.98)) * 0.42;
       const dd = Math.max(Math.min(1.3, d - 0.15), d + Math.sin(a) * r * 1.3 - 0.15);
       const bx = x + Math.cos(a) * r * (0.8 + 0.4 * wide);
-      const bh = Math.min(0.14 + 0.24 * rand(), h * 0.6);
-      const bl = (0.016 + 0.013 * rand()) * (0.7 + 0.3 * wide);
+      const bh = Math.min((0.14 + 0.24 * rand()) * SHRINK, h * 0.6);
+      const bl = (0.016 + 0.013 * rand()) * (0.7 + 0.3 * wide) * SHRINK;
       flower({ tiny: true, x: bx, d: dd, h: bh, len: bl });
       blossoms++;
     }
   }
   // ---- a garden behind the two, the way a bed of flowers looks from its edge: the same flower in rows going
-  // back, each row smaller to the eye. Eight about seven tenths the size of the big two, then ten at half, then
-  // a row at a tenth to a quarter, then the far rows, a twentieth to a fifth. Near rows are built in full; far
-  // ones, a few pixels across, with fewer parts. Each can lose its petals, and the nearer ones are somewhere a
-  // butterfly can land.
+  // back, each row smaller to the eye. Twelve about seven tenths the size of the big two, then fifteen at half,
+  // then a row at a tenth to a quarter, then the far rows, a twentieth to a fifth. Near rows are built in full; far
+  // ones, a few pixels across, with fewer parts. Each can lose its petals.
   const few = tall > 0.5;
   const gScale = Math.max(0.5, dens);
   const beds: { n: number; lo: number; hi: number; rows: number; lite: boolean; stamens: number }[] = [
-    { n: few ? 4 : 8, lo: 0.66, hi: 0.74, rows: 8, lite: false, stamens: 22 },
-    { n: few ? 6 : 10, lo: 0.46, hi: 0.54, rows: 7, lite: true, stamens: 14 },
-    { n: few ? 9 : 16, lo: 0.1, hi: 0.25, rows: 6, lite: true, stamens: 12 },
-    { n: few ? 11 : 20, lo: 0.05, hi: 0.2, rows: 5, lite: true, stamens: 8 },
+    { n: few ? 6 : 12, lo: 0.66, hi: 0.74, rows: 8, lite: false, stamens: 22 },
+    { n: few ? 9 : 15, lo: 0.46, hi: 0.54, rows: 7, lite: true, stamens: 14 },
+    { n: few ? 14 : 24, lo: 0.1, hi: 0.25, rows: 6, lite: true, stamens: 12 },
+    { n: few ? 17 : 30, lo: 0.05, hi: 0.2, rows: 5, lite: true, stamens: 8 },
   ];
-  const hues = [0, 0, 0, 0, 0, 3, 3, 1, 1, 4, 2];
-  const refH = Math.min(garden.h, 0.95);
+  const hues = [0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2];
+  const refH = Math.min(garden.h, 0.95 * SHRINK);
   for (const bed of beds) {
     const n = Math.max(2, Math.round(bed.n * gScale));
     for (let i = 0; i < n; i++) {
@@ -1350,20 +1095,19 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
       const slot = (i + 0.5 + (rand() - 0.5) * 0.95) / n;
       const sx = (slot * 2 - 1) * (edge + 0.04);
       const len = garden.len * phys;
-      const h = Math.max(0.26, refH * Math.min(1, phys) * (0.55 + 0.38 * rand()));
+      const h = Math.max(0.26 * SHRINK, refH * Math.min(1, phys) * (0.55 + 0.38 * rand()));
       const x = sx * 2 * TAN * d;
-      const made = flower({ tiny: false, x, d, h, len, rows: bed.rows, lite: bed.lite, stamens: bed.stamens, pluck: true, bed: true, hue: hues[Math.floor(rand() * hues.length)] });
-      if (d < 14 && perches.length < 64) perch(made, x, d, h, len * 0.45, -len * 0.25 * made.A[2], -2);
+      flower({ tiny: false, x, d, h, len, rows: bed.rows, lite: bed.lite, stamens: bed.stamens, pluck: true, bed: true, hue: hues[Math.floor(rand() * hues.length)] });
     }
   }
   yield;
   // and a thin scatter of blossoms over the rest of the field
-  const loose = Math.round(110 * dens * span);
+  const loose = Math.round(160 * dens * span);
   for (let i = 0; i < loose; i++) {
     if (i % 6 === 5) yield;
     const d = 1 / (1 / 1.4 + (1 / 14 - 1 / 1.4) * Math.pow(rand(), 0.8));
     const sx = (rand() * 2 - 1) * (edge + 0.08);
-    flower({ tiny: true, x: sx * 2 * TAN * d, d, h: 0.14 + 0.2 * rand(), len: 0.014 + 0.013 * rand() });
+    flower({ tiny: true, x: sx * 2 * TAN * d, d, h: (0.14 + 0.2 * rand()) * SHRINK, len: (0.014 + 0.013 * rand()) * SHRINK });
     blossoms++;
   }
   yield;
@@ -1408,12 +1152,12 @@ function* plant(aspect: number, dens: number, winW: number, winH: number): Gener
     cur--;
     bands[(BANDS - 1 - cur) * 4 + 2] = pOrder.length;
   }
-  return { blades, parts, bands, heroes, perches, bloom, plumes, blossoms, plucks, petals };
+  return { blades, parts, bands, heroes, plumes, blossoms, plucks, petals };
 }
 
 // ---------------------------------------------------------------- building and drawing
 
-type Snow = { frame: (ctx: FrameContext) => void; draw: (ctx: FrameContext) => void; press: (x: number, y: number) => void };
+type Snow = { frame: (ctx: FrameContext) => void; draw: (ctx: FrameContext) => void; press: (x: number, y: number) => void; setHaze: (rgb: Float32Array) => void };
 
 // a grass blade: a tapering ribbon; and the patch every other part is cut from
 const RIBBON = new Float32Array([-1, 0, 1, 0, -1, 0.26, 1, 0.26, -1, 0.5, 1, 0.5, -1, 0.72, 1, 0.72, -1, 0.9, 1, 0.9, 0, 1]);
@@ -1468,7 +1212,6 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
   };
   const plantP = start("plants", PLANT_VS, PLANT_FS);
   const flakeP = start("flakes", FLAKE_VS, FLAKE_FS);
-  const flyP = start("butterflies", FLY_VS, FLY_FS);
   yield;
 
   // one mesh and one buffer of instances each for the grass and for the flowers' parts
@@ -1519,7 +1262,6 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
   };
   void fallW;
   let field: Field | null = null;
-  let hatch: (f: Field) => void = () => {};
   let builtFor = 0;
   let regrow: Generator<unknown, Field, unknown> | null = null;
   let regrowFor = 0;
@@ -1533,7 +1275,6 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     makeFall(f.petals);
     field = f;
     builtFor = aspect;
-    hatch(f);
   };
   const aspect0 = ctx.width / Math.max(1, ctx.height);
   builtW = ctx.viewWidth;
@@ -1773,8 +1514,9 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
   // a petal is free to fall if it never has, or if the one that grew back in its place has opened
   const free = (id: number) => fallAt[id] === 0 || now - fallAt[id] > 128;
   const press = (x: number, y: number) => {
-    // the flower under the click, the nearest if heads overlap, loses a few petals: the outer whorls first,
-    // so about thirty clicks leave only its heart of stamens and seed
+    // the flower under the click, the nearest if heads overlap, loses one petal, from the outer whorl first;
+    // the eighth click shakes all the rest loose at once, outer to inner, and leaves only its heart of stamens
+    // and seed
     const f = field;
     let hit = -1;
     let best = 1e9;
@@ -1794,14 +1536,13 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
       // (a head that has grown back whole starts counting again)
       if (left === q.all) q.clicks = 0;
       q.clicks++;
-      // an even share of what is left each click, and on the eighth all the rest, outer whorls first, a
-      // shower of them a few hundredths of a second apart
-      const n = q.clicks >= 8 ? left : Math.ceil(left / (9 - q.clicks));
+      // (the last shower comes away over about a second, a few hundredths of a second between petals)
+      const n = q.clicks >= 8 ? left : 1;
       for (let k = 0; k < n; k++) {
         const row = q.rows.find((r) => r.some(free));
         if (!row) break;
         const ids = row.filter(free);
-        setFall(ids[Math.floor(rand() * ids.length)], now + 0.001 + k * Math.min(0.05, 0.6 / n));
+        setFall(ids[Math.floor(rand() * ids.length)], now + 0.001 + k * Math.min(0.06, 1.0 / n));
       }
     }
     // a soft nod for what was touched, and a breath of powder snow shaken off it
@@ -1816,238 +1557,9 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     }
   };
 
-  // ---- the butterflies: up to ten on a desktop, four to six on a touch screen. Each drifts between places it
-  // picks (a flower's head, a blossom, somewhere in the air near them), slowly and never straight, sits a few
-  // seconds where it lands, and moves off gently if the pointer comes near.
-  type Fly = {
-    sx: number; sy: number; d: number; vx: number; vy: number; yaw: number; pit: number; go: number; settle: number;
-    /** 0 in the air, 1 coming in to land, 2 at rest */
-    mode: number; t: number; age: number; wx: number; wy: number; wd: number; perch: number; held: number; home: number; seed: number; speed: number; route: number[];
-  };
-  const nFly = dens >= 0.95 ? 14 : dens >= 0.7 ? 11 : dens >= 0.45 ? 8 : dens >= 0.4 ? 6 : 5;
-  let flyOk = true;
-  let wentDown = false;
-  const flies: Fly[] = Array.from({ length: nFly }, (_, i) => ({
-    sx: 0, sy: 0.6, d: 2, vx: 0, vy: 0, yaw: 0, pit: 0.2, go: 1, settle: 0, mode: 0, t: 0, age: 0, wx: 0, wy: 0.6, wd: 2, perch: -1, held: 0, home: i % 2, seed: rand(), speed: 0.046 + 0.022 * rand(), route: [],
-  }));
-  const flyA = new Float32Array(FLIES * 4);
-  const flyB = new Float32Array(FLIES * 4);
-  const flyC = new Float32Array(FLIES * 4);
-  const flyD = new Float32Array(FLIES * 4);
-  const flyVao = gl.createVertexArray()!;
-  {
-    const v: number[] = [];
-    for (const hind of [1, 0]) for (const side of [-1, 1]) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) v.push(a, b, side, hind);
-    const each = new Float32Array(FLIES * 4);
-    flies.forEach((b, i) => each.set([0.55 + 1.1 * Math.pow(rand(), 1.4), b.seed, (i + 0.15 + 0.7 * rand()) / flies.length, 0], i * 4));
-    gl.bindVertexArray(flyVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, each, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
-    gl.vertexAttribDivisor(1, 1);
-    gl.bindVertexArray(null);
-  }
-  // the lowest a butterfly at this distance flies: just over the tips of the grass
-  const low = (d: number) => HOR + (0.3 - CAM_Y) / (2 * TAN * d);
-  const land = (b: Fly, f: Field, i: number) => {
-    const p = f.perches[i];
-    b.perch = i;
-    b.mode = 1;
-    b.wx = p.sx;
-    b.wy = p.sy;
-    b.wd = p.sd;
-  };
-  // where to next
-  const choose = (b: Fly, f: Field) => {
-    b.age = 0;
-    b.mode = 0;
-    b.perch = -1;
-    if (b.route.length) {
-      [b.wx, b.wy, b.wd] = b.route.splice(0, 3);
-      return;
-    }
-    const hs = f.heroes;
-    const edgeX = builtFor / 2 - 0.035;
-    // on a phone they keep to the open top of the page, and go down to the low flowers when the reader does
-    const down = wentDown && hs.length > 3;
-    const tall = hs[0].tall > 0.5 && !down;
-    if (rand() < 0.2) {
-      const from = Math.sign(hs[b.home].sx);
-      b.home = 1 - b.home;
-      if (!tall && !down && hs[0].top > 0.4) {
-        // over to the other flower by the open field under the cards, low over the grass
-        const dl = Math.max(1.5, 0.62 * hs[b.home].d);
-        b.route.push(from * edgeX * 0.5, low(dl) - 0.03 + 0.04 * rand(), dl, -from * edgeX * 0.5, low(dl) - 0.03 + 0.04 * rand(), dl);
-        [b.wx, b.wy, b.wd] = b.route.splice(0, 3);
-        return;
-      }
-    }
-    const at = down ? b.home + 2 : b.home;
-    const hr = hs[at];
-    const taken = (i: number) => flies.some((o) => o !== b && o.perch === i);
-    // every trip ends on a flower: one of the two big heads most often, else one of the field's, nearer and
-    // same-side ones likelier. On a phone only those the page leaves in view.
-    const topY = 1 - 300 / Math.max(1, viewport.height);
-    let sum = 0;
-    const wts = f.perches.map((p, i) => {
-      if (taken(i)) return 0;
-      if (tall && p.hero !== 0 && p.hero !== 1 && p.sy < topY) return 0;
-      if (down && p.hero >= 0 && p.hero < 2) return 0;
-      let w = p.hero >= 0 ? 5 : 1.6 / (0.6 + 0.3 * p.sd);
-      if (p.sx * hs[b.home].sx > 0) w *= 1.8;
-      sum += w;
-      return w;
-    });
-    if (sum > 0 && rand() < 0.86) {
-      let r = rand() * sum;
-      for (let i = 0; i < wts.length; i++) {
-        r -= wts[i];
-        if (r <= 0 && wts[i] > 0) return land(b, f, i);
-      }
-    }
-    b.wd = hr.d * (0.64 + 0.34 * rand());
-    if (tall) {
-      // on a phone, the open top of the page: mostly about the flowers' heads, now and then across between them
-      b.wx = rand() < 0.7 ? hr.hx + (rand() - 0.5) * 0.2 : (rand() * 2 - 1) * edgeX;
-      b.wy = 1 - (36 + rand() * 200) / Math.max(1, viewport.height);
-    } else {
-      const lo = low(b.wd);
-      b.wx = hr.hx + (rand() - 0.5) * 0.36;
-      b.wy = lo + rand() * (Math.max(lo + 0.15, hr.top + 0.14) - lo);
-    }
-    b.wx = Math.min(edgeX, Math.max(-edgeX, b.wx));
-    b.wy = Math.min(0.96, b.wy);
-  };
-  hatch = (f: Field) => {
-    if (!f.heroes.length) return;
-    flies.forEach((b, i) => {
-      const hr = f.heroes[b.home];
-      b.route.length = 0;
-      b.d = hr.d * (0.7 + 0.25 * rand());
-      b.sx = hr.hx + (rand() - 0.5) * 0.16;
-      b.sy = Math.max(low(b.d) + 0.03, hr.top - 0.02 - 0.16 * rand());
-      b.vx = 0;
-      b.vy = 0;
-      b.settle = 0;
-      b.go = 1;
-      choose(b, f);
-      // the first is found already at rest on the left flower
-      const head = f.perches.findIndex((p) => p.hero === 0);
-      if (i === 0 && head >= 0) {
-        const p = f.perches[head];
-        land(b, f, head);
-        b.held = head;
-        b.sx = p.sx;
-        b.sy = p.sy;
-        b.d = p.sd;
-        b.mode = 2;
-        b.settle = 1;
-        b.go = 0;
-        b.t = 6 + 4 * rand();
-      }
-    });
-  };
-  if (field) hatch(field);
-  const stepFlies = (ctx: FrameContext, f: Field) => {
-    const dt = ctx.dt;
-    const t = ctx.time;
-    const p = ctx.pointer;
-    const nowDown = ctx.scroll > (wentDown ? 0.4 : 0.6);
-    const moved = nowDown !== wentDown && f.heroes.length > 3;
-    wentDown = nowDown;
-    for (let i = 0; i < flies.length; i++) {
-      const b = flies[i];
-      if (moved) {
-        b.route.length = 0;
-        choose(b, f);
-      }
-      const near = p.here ? Math.hypot(b.sx - p.x, b.sy - p.y) : 9;
-      let yawT = b.yaw;
-      let pitT = 0.3;
-      if (b.mode === 2) {
-        const at = f.perches[b.perch];
-        b.t -= dt;
-        b.settle = Math.min(1, b.settle + dt * 1.3);
-        b.go = Math.max(0, b.go - dt * 2);
-        if (at) {
-          const k = 1 - Math.exp(-dt * 5);
-          b.sx += (at.sx - b.sx) * k;
-          b.sy += (at.sy - b.sy) * k;
-          b.d += (at.sd - b.d) * k;
-        }
-        b.vx = 0;
-        b.vy = 0;
-        yawT = Math.PI / 2 + (b.seed > 0.5 ? 1 : -1) * (0.55 + 0.5 * ((b.seed * 7) % 1));
-        // it leaves when its time is up, when the pointer comes close, or when a stroke shakes its flower
-        const shaken = !!at && p.here && p.push > 0.04 && Math.abs(p.x - at.sx) < 0.22 && p.y < at.sy + 0.12;
-        if (b.t <= 0 || near < 0.085 || shaken || !at) {
-          choose(b, f);
-          b.vy = 0.012;
-        }
-      } else {
-        b.age += dt;
-        b.settle = Math.max(0, b.settle - dt * 1.1);
-        b.go = Math.min(1, b.go + dt * 2.5);
-        const dx = b.wx - b.sx;
-        const dy = b.wy - b.sy;
-        const dist = Math.hypot(dx, dy) + 1e-5;
-        if (b.mode === 1 && dist < 0.008 && b.settle <= 0) {
-          // (the stem it rides is only changed once it has quite left the last one)
-          b.held = b.perch;
-          b.mode = 2;
-          b.t = 3.5 + 4.5 * rand();
-        } else if ((b.mode === 0 && dist < 0.035) || b.age > 24 || (b.mode === 1 && near < 0.1)) choose(b, f);
-        // toward where it is going, by a wandering line that straightens as it arrives, slowing to land
-        const sp = b.speed * (b.mode === 1 ? Math.min(1, Math.max(0.28, dist / 0.07)) : 1);
-        const wob = Math.min(1, dist / 0.12) * (0.8 * Math.sin(t * 0.83 + b.seed * 10) + 0.5 * Math.sin(t * 1.9 + b.seed * 23));
-        const cw = Math.cos(wob);
-        const sw = Math.sin(wob);
-        let wantX = ((dx * cw - dy * sw) / dist) * sp;
-        let wantY = ((dx * sw + dy * cw) / dist) * sp;
-        if (near < 0.17) {
-          // the pointer: it gives way, a little faster than it was going, never in a hurry
-          const k = (1 - near / 0.17) * sp * 1.7;
-          wantX += ((b.sx - p.x) / (near + 0.01)) * k;
-          wantY += ((b.sy - p.y) / (near + 0.01)) * k + 0.3 * k;
-          const wl = Math.hypot(wantX, wantY);
-          if (wl > sp * 1.7) {
-            wantX *= (sp * 1.7) / wl;
-            wantY *= (sp * 1.7) / wl;
-          }
-        }
-        const k = 1 - Math.exp(-dt * 1.8);
-        b.vx += (wantX - b.vx) * k;
-        b.vy += (wantY - b.vy) * k;
-        b.sx += b.vx * dt;
-        b.sy += b.vy * dt;
-        const vd = (b.wd - b.d) * 0.6;
-        b.d += vd * dt;
-        const wv = b.vx * 2 * TAN * b.d;
-        if (Math.abs(wv) + Math.abs(vd) > 0.004) yawT = Math.atan2(vd + 0.45 * Math.abs(wv) * Math.sin(t * 0.37 + b.seed * 9), wv);
-        pitT = 0.22 + Math.min(0.35, Math.max(-0.25, b.vy * 5));
-      }
-      let turn = yawT - b.yaw;
-      turn -= Math.round(turn / 6.2832) * 6.2832;
-      b.yaw += turn * (1 - Math.exp(-dt * 2.6));
-      b.pit += (pitT - b.pit) * (1 - Math.exp(-dt * 3));
-      const o = i * 4;
-      const w = 2 * TAN * b.d;
-      flyA.set([b.sx * w, CAM_Y + (b.sy - HOR) * w, b.d, b.settle], o);
-      const at = f.perches[b.held];
-      flyB.set([b.yaw, b.pit, b.go, at ? at.seed : 0], o);
-      if (at) {
-        flyC.set([at.x, at.d, at.h, at.stiff], o);
-        flyD.set([at.lx, at.lz, at.lift, at.fwd], o);
-      }
-    }
-  };
-
   const haze = new Float32Array(3);
+  // the colour of the air at the horizon, once the far scene is painted
+  let farHaze: Float32Array | null = null;
   const range = (m: typeof bladeMesh, first: number, count: number) => {
     gl.bindVertexArray(m.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, m.buf);
@@ -2107,9 +1619,12 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     gl.useProgram(plantP.prog);
     const dusk = sstep(0.55, 1, ctx.scroll);
     const w = ctx.grade.warm * 0.4;
-    haze[0] = 0.845 + (0.94 - 0.845) * w;
-    haze[1] = 0.895 + (0.87 - 0.895) * w;
-    haze[2] = 0.955 + (0.86 - 0.955) * w;
+    if (farHaze) haze.set(farHaze);
+    else {
+      haze[0] = 0.845 + (0.94 - 0.845) * w;
+      haze[1] = 0.895 + (0.87 - 0.895) * w;
+      haze[2] = 0.955 + (0.86 - 0.955) * w;
+    }
     gl.uniform1f(plantP.u("uTime"), ctx.time);
     gl.uniform1f(plantP.u("uView"), ctx.view);
     gl.uniform1f(plantP.u("uAsp"), aspect);
@@ -2134,30 +1649,6 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
       if (f.bands[o + 3] > 0) range(BANDS - 1 - b >= LO_BAND ? partLo : partMesh, f.bands[o + 2], f.bands[o + 3]);
     }
 
-    // the butterflies, over the plants and under the nearest snow
-    if (flyOk && f.heroes.length) {
-      stepFlies(ctx, f);
-      gl.useProgram(flyP.prog);
-      gl.uniform1f(flyP.u("uTime"), ctx.time);
-      gl.uniform1f(flyP.u("uView"), ctx.view);
-      gl.uniform1f(flyP.u("uAsp"), aspect);
-      gl.uniform1f(flyP.u("uGust"), gust);
-      gl.uniform1f(flyP.u("uFocus"), focus);
-      gl.uniform1f(flyP.u("uDusk"), dusk);
-      gl.uniform1f(flyP.u("uWing"), Math.min(0.08, Math.max(0.022, 0.2 * f.bloom)));
-      gl.uniform2f(flyP.u("uRes"), ctx.width, ctx.height);
-      gl.uniform1i(flyP.u("uNoise"), 0);
-      gl.uniform3fv(flyP.u("uMul"), ctx.grade.mul);
-      gl.uniform3fv(flyP.u("uAdd"), ctx.grade.add);
-      gl.uniform3fv(flyP.u("uHaze"), haze);
-      gl.uniform4fv(flyP.u("uFlyA"), flyA);
-      gl.uniform4fv(flyP.u("uFlyB"), flyB);
-      gl.uniform4fv(flyP.u("uFlyC"), flyC);
-      gl.uniform4fv(flyP.u("uFlyD"), flyD);
-      gl.bindVertexArray(flyVao);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 24, flies.length);
-    }
-
     flakes(ctx, nFar, n - nFar);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
@@ -2168,100 +1659,69 @@ function* makeSnow(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
     yield* l.wait();
     if (!l.ok()) {
       console.warn(`[snow ${name}]`, l.log());
-      // the scene stands without its butterflies
-      if (name === "butterflies") {
-        flyOk = false;
-        continue;
-      }
       return null;
     }
   }
   if (dev) {
     (globalThis as unknown as Record<string, unknown>).__snow = () => ({
       density: dens, blades: field ? field.blades.length / STRIDE : 0, parts: field ? field.parts.length / STRIDE : 0, plumes: field?.plumes ?? 0, blossoms: field?.blossoms ?? 0, flakes: nFlakes, loose: loose.length, window: [viewport.width, viewport.height],
-      flies: flyOk ? flies.map((b) => [+b.sx.toFixed(3), +b.sy.toFixed(3), +b.d.toFixed(2), b.mode]) : [], heroes: field?.heroes, perches: field?.perches.length,
+      heroes: field?.heroes,
     });
   }
-  return { frame, draw, press };
+  const setHaze = (rgb: Float32Array) => {
+    farHaze = rgb;
+  };
+  return { frame, draw, press, setHaze };
 }
 
-// ---------------------------------------------------------------- painting the mountains
+// ---------------------------------------------------------------- the photograph
 
-type Range = { tex: WebGLTexture | null; box: Float32Array };
+type Photo = { tex: WebGLTexture };
 
-/** Paints the mountains for a screen of this shape into a texture, a strip a frame so the graphics chip is
-    never held long, and leaves it bound on unit 2. Null if it cannot be done here. It changes GL state freely:
-    run it from onInit or onDraw. */
-function* paintRange(ctx: FrameContext, linked: Linked, aspect: number): Generator<unknown, Range | null, unknown> {
-  const gl = ctx.gl;
-  yield* linked.wait();
-  if (!linked.ok()) {
-    console.warn("[snow range]", linked.log());
+/** the photograph, fetched and decoded off the page's thread where it can be (null if it cannot be had) */
+async function fetchPhoto(url: string): Promise<ImageBitmap | null> {
+  try {
+    // a worker may be started from a blob: address, which a path from the site's root cannot be read against
+    const res = await fetch(new URL(url, self.location.origin));
+    if (!res.ok) return null;
+    // (premultiplied, so its smaller copies blend the cut edge cleanly into the sky)
+    return await createImageBitmap(await res.blob(), { premultiplyAlpha: "premultiply" });
+  } catch {
     return null;
   }
-  const half = aspect / 2 + 0.05;
-  const box = new Float32Array([-half, RANGE_Y[0], half, RANGE_Y[1]]);
-  // about one texel to a pixel, in powers of two (so it can be blurred by its smaller copies anywhere)
-  const fit = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, 2 ** Math.ceil(Math.log2(Math.max(1, n)) - 0.25)));
-  const w = fit(ctx.width * 1.05, 256, ctx.density >= 0.7 ? 2048 : 1024);
-  const h = fit(ctx.height * (RANGE_Y[1] - RANGE_Y[0]), 128, ctx.density >= 0.7 ? 512 : 256);
+}
+
+/** puts the photograph on the graphics chip, with its smaller copies for the soft focus, and leaves it on unit 2 */
+function upload(gl: WebGLRenderingContext, bmp: ImageBitmap): Photo | null {
   const tex = gl.createTexture();
-  const fbo = gl.createFramebuffer();
-  gl.activeTexture(gl.TEXTURE3);
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.bindTexture(gl.TEXTURE_2D, null);
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  const whole = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  const tri = gl.createBuffer();
-  const done = () => {
-    gl.deleteFramebuffer(fbo);
-    gl.deleteBuffer(tri);
-  };
-  if (!whole) {
-    done();
-    gl.deleteTexture(tex);
-    return null;
-  }
-  gl.bindBuffer(gl.ARRAY_BUFFER, tri);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  // (smaller strips on a modest machine)
-  const STRIPS = Math.max(4, Math.round((w * h) / (ctx.density >= 0.7 ? 87000 : 33000)));
-  for (let i = 0; i < STRIPS; i++) {
-    if (ctx.gl2) ctx.gl2.bindVertexArray(null);
-    gl.useProgram(linked.program);
-    gl.uniform1i(gl.getUniformLocation(linked.program, "uNoise"), 0);
-    gl.uniform2f(gl.getUniformLocation(linked.program, "uRes"), w, h);
-    gl.uniform4fv(gl.getUniformLocation(linked.program, "uBox"), box);
-    gl.bindBuffer(gl.ARRAY_BUFFER, tri);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    if (ctx.gl2) ctx.gl2.vertexAttribDivisor(0, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.viewport(0, 0, w, h);
-    gl.disable(gl.BLEND);
-    gl.disable(gl.DEPTH_TEST);
-    gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(Math.round((i * w) / STRIPS), 0, Math.round(((i + 1) * w) / STRIPS) - Math.round((i * w) / STRIPS), h);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.disable(gl.SCISSOR_TEST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.flush();
-    yield "frame";
-  }
-  done();
+  if (!tex) return null;
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.activeTexture(gl.TEXTURE0);
-  return { tex, box };
+  return { tex };
+}
+
+/** where the photograph lies on a page of this shape: see uFit */
+function fitPhoto(aspect: number, out: Float32Array) {
+  const w = Math.max(aspect, PHOTO.minW);
+  const h = w / PHOTO.aspect;
+  // the summit a little under the top of the page, never so low that the meadow cuts the range near its top
+  const row = Math.min(PHOTO.rows[1], Math.max(PHOTO.rows[0], PHOTO.peak[1] + (1 - HOR - PHOTO.peakAt) / h));
+  // on a page narrower than the photograph, the slice shown is drawn toward the summit
+  const half = aspect / 2 / w;
+  const mid = Math.min(1 - half, Math.max(half, PHOTO.peak[0] - 0.02));
+  out[0] = mid;
+  out[1] = w;
+  out[2] = row;
+  out[3] = h;
 }
 
 // ---------------------------------------------------------------- the stage
@@ -2269,12 +1729,12 @@ function* paintRange(ctx: FrameContext, linked: Linked, aspect: number): Generat
 /** the scene's recipe, for the engine */
 export function snowStage(): StageConfig {
   let snow: Snow | null = null;
-  // the mountains as painted, and a fresh painting under way after the window changed shape
-  let range: Range | null = null;
-  let painter: Linked | null = null;
-  let repaint: Generator<unknown, Range | null, unknown> | null = null;
-  let settle = 0;
-  const none = new Float32Array([-1, 0, 1, 1]);
+  // the photograph: decoded and waiting to go on the chip, then on it
+  let bmp: ImageBitmap | null = null;
+  let photo: Photo | null = null;
+  // how far it has faded in (by the time that passes, not the scene clock, which a test may hold still)
+  let shown = 0;
+  const fit = new Float32Array(4);
   return {
     name: "snow",
     frag: FRAG,
@@ -2283,35 +1743,28 @@ export function snowStage(): StageConfig {
     parallax: 0,
     maxScale: 1.25,
     onInit: function* (ctx) {
-      // the mountains' painter compiles while the field is planted, and paints once that is done
-      painter = ctx.link(RANGE_VS, STAGE_HEADER + RANGE_FS, { p: 0 });
+      // the photograph comes in while the field is planted (a page under 1100 pixels across, or a modest
+      // machine, takes the smaller copy) and fades in over the sky meanwhile
+      fetchPhoto(ctx.width >= 1100 && ctx.density >= 0.75 ? PHOTO.urls.big : PHOTO.urls.small).then((b) => {
+        bmp = b;
+      });
       if (ctx.gl2) snow = yield* makeSnow(ctx.gl2, ctx);
-      range = yield* paintRange(ctx, painter, ctx.width / Math.max(1, ctx.height));
+      snow?.setHaze(new Float32Array(HAZE_RGB));
     },
     onFrame: (ctx) => {
-      ctx.gl.uniform1i(ctx.u("uRange"), 2);
-      ctx.gl.uniform4fv(ctx.u("uBox"), range ? range.box : none);
-      ctx.gl.uniform1f(ctx.u("uBaked"), range ? 1 : 0);
+      fitPhoto(ctx.width / Math.max(1, ctx.height), fit);
+      ctx.gl.uniform1i(ctx.u("uPhoto"), 2);
+      ctx.gl.uniform4fv(ctx.u("uFit"), fit);
+      if (photo) shown = Math.min(1, shown + ctx.dt / 1.2);
+      ctx.gl.uniform1f(ctx.u("uShown"), shown);
       snow?.frame(ctx);
     },
     onDraw: (ctx) => {
       snow?.draw(ctx);
-      // a window much wider or narrower than the one the mountains were painted for: once it has settled they
-      // are painted again, a strip a frame, the old painting shown meanwhile
-      const half = ctx.width / Math.max(1, ctx.height) / 2;
-      if (range && painter && !repaint && (half > range.box[2] - 0.02 || half < range.box[2] * 0.62)) {
-        settle += ctx.dt;
-        if (settle > 0.4) repaint = paintRange(ctx, painter, half * 2);
-      } else settle = 0;
-      if (repaint) {
-        const r = repaint.next();
-        if (r.done) {
-          repaint = null;
-          if (r.value) {
-            if (range) ctx.gl.deleteTexture(range.tex);
-            range = r.value;
-          }
-        }
+      if (bmp && !photo) {
+        photo = upload(ctx.gl, bmp);
+        bmp.close();
+        bmp = null;
       }
     },
     onDown: (x, y) => snow?.press(x, y),

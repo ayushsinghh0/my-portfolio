@@ -622,6 +622,10 @@ export type SkyState = {
   /** the card under the pointer (light theme), in screen heights from the bottom-left, so the mist can thin
       around it and take its colour */
   card: { on: boolean; x: number; y: number; hw: number; hh: number; tint: [number, number, number] };
+  /** nothing has moved on the page for a few seconds (see machineScript in app/layout.tsx) */
+  calm?: boolean;
+  /** a modest machine */
+  lite?: boolean;
 };
 
 export type SkyEvents = { ready: () => void; fail: (why: "context" | "shader") => void };
@@ -836,7 +840,8 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
     raf = requestAnimationFrame(frame);
     acc += Math.min((now - last) / 1000, 0.1);
     last = now;
-    if (acc < 1 / 32) return;
+    // about 32 frames a second; 24 on a modest machine, and 20 there while the page is calm
+    if (acc < 1 / (state.lite ? (state.calm ? 20 : 24) : 32)) return;
     time += acc;
     // while developing, a fixed moment can be asked for so a still frame can be inspected
     const fixed = dev ? hooks.__sceneTime : undefined;

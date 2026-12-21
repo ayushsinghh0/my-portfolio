@@ -559,6 +559,7 @@ export function MeadowStage() {
     // touch screens are dense: one drawn pixel per CSS pixel is plenty there, and 30 frames a second leaves the
     // graphics chip room for scrolling and tapping
     const touch = window.matchMedia("(pointer: coarse)").matches;
+    const html = document.documentElement;
     const dpr = Math.min(window.devicePixelRatio || 1, touch ? 1 : 1.5);
     const gl = canvas.getContext("webgl2", {
       antialias: dpr < 1.4,
@@ -872,9 +873,11 @@ export function MeadowStage() {
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      if (touch && now - last < 29) return;
+      // phones and modest machines (see machineScript in app/layout.tsx) draw about 30 times a second
+      const capped = touch || html.hasAttribute("data-lite");
+      if (capped && now - last < 29) return;
       const dt = Math.min((now - last) / 1000, 0.05);
-      if (now - last > (touch ? 50 : 30)) slow += 1;
+      if (now - last > (capped ? 50 : 30)) slow += 1;
       else slow = Math.max(0, slow - 0.2);
       last = now;
       if (slow > 40) {

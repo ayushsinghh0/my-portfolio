@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId } from "react";
+import { useEffect, useId, type CSSProperties } from "react";
 import { useTheme } from "next-themes";
 
 /*
@@ -55,8 +55,6 @@ export const STROKES: Stroke[] = [
 ];
 
 const SEAL = { x: 13.5, y: 13.5, size: 13.2, r: 2, cut: "M16.9 17.5H23.5Q23.9 17.7 23.5 18.3L21.9 20.4M20.4 19.3Q20.5 23.3 17.2 24.6" };
-/** when the seal is stamped, just after the last stroke (seconds) */
-export const MARK_DRAWN = 1.92;
 
 export function BrandMark({ className = "", draw = false }: { className?: string; draw?: boolean }) {
   const id = "bm" + useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -72,7 +70,7 @@ export function BrandMark({ className = "", draw = false }: { className?: string
                 d={stroke.line}
                 pathLength={1}
                 strokeWidth={stroke.w}
-                style={{ animationDelay: `${stroke.at}s`, animationDuration: `${stroke.t}s` }}
+                style={{ "--at": `${stroke.at}s`, "--t": `${stroke.t}s` } as CSSProperties}
               />
             </mask>
           ))}
@@ -81,7 +79,7 @@ export function BrandMark({ className = "", draw = false }: { className?: string
       {STROKES.map((stroke, i) => (
         <path key={i} className="bm-ink" d={stroke.d} mask={draw ? `url(#${id}-${i})` : undefined} />
       ))}
-      <g className="bm-seal" transform="rotate(-4 20.1 20.1)" style={draw ? { animationDelay: "1.52s" } : undefined}>
+      <g className="bm-seal" transform="rotate(-4 20.1 20.1)" style={draw ? ({ "--at": "1.52s" } as CSSProperties) : undefined}>
         <rect className="bm-seal-box" x={SEAL.x} y={SEAL.y} width={SEAL.size} height={SEAL.size} rx={SEAL.r} />
         <path className="bm-seal-cut" d={SEAL.cut} />
       </g>

@@ -1651,6 +1651,10 @@ body::after {
 
 .bento-map {
   min-height: 13.5rem;
+  /* clip, not hidden: a box that hides its overflow is a scroller to the browser, which then fetches the lazy
+     map tiles it hides as if they were about to scroll in. Clipped, the tiles the card never shows stay unfetched. */
+  overflow: hidden;
+  overflow: clip;
 }
 
 .bento-map-tiles {
@@ -3539,7 +3543,6 @@ html:not(.dark) .focus-group > .focus-item > a {
   backdrop-filter: blur(14px) saturate(1.3);
 }
 
-
 /* ================= round 7: card colours for each theme ================= */
 
 /* brighter on the dark theme, deeper on the light one so they show on white glass */
@@ -4991,7 +4994,6 @@ html:not(.dark) body:has(.meadow-stage) main {
   }
 }
 
-
 /* ================= round 11: the violet lake behind home, light mode ================= */
 
 .lake-stage {
@@ -5048,129 +5050,7 @@ html:not(.dark) body:has(.meadow-stage) main {
 }
 
 .stage[data-stage="snow"] {
-  background: linear-gradient(to bottom, #6e99db, #a9c6ec 34%, #d8e4f3 56%, #e6edf7 70%, #b9cbe6);
-}
-
-/* ---------- the loading counter, once a visit ---------- */
-
-.preloader {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: none;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: clamp(1.4rem, 4vw, 3rem);
-  background: var(--background);
-  color: var(--foreground);
-  transition: translate 1s cubic-bezier(0.76, 0, 0.24, 1);
-}
-
-html[data-preload] .preloader {
-  display: flex;
-}
-
-html[data-preload] body {
-  overflow: hidden;
-}
-
-html:not(.dark) .preloader {
-  background: linear-gradient(170deg, #f6eef4, #efe2ec 55%, #e9d8e6);
-  color: #3a2440;
-}
-
-.preloader[data-leave] {
-  translate: 0 -100%;
-}
-
-.preloader-top,
-.preloader-foot {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.preloader-top {
-  align-items: center;
-}
-
-.preloader-mark {
-  width: 2.2rem;
-  height: 2.2rem;
-  opacity: 0.85;
-}
-
-.preloader-note {
-  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
-  font-size: 0.72rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  opacity: 0.6;
-}
-
-.preloader-name {
-  font-family: var(--font-script), cursive;
-  font-size: clamp(1.8rem, 3.4vw, 2.6rem);
-  line-height: 1;
-  opacity: 0.9;
-}
-
-/* the count: three rolling digit wheels */
-.preloader-count {
-  display: flex;
-  align-items: flex-start;
-  font-family: var(--font-dm-sans), system-ui, sans-serif;
-  font-weight: 200;
-  font-size: clamp(5rem, 17vw, 13rem);
-  line-height: 1;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-  transition:
-    translate 0.7s cubic-bezier(0.76, 0, 0.24, 1),
-    opacity 0.5s ease;
-}
-
-.preloader[data-leave] .preloader-count {
-  translate: 0 -30%;
-  opacity: 0;
-}
-
-.preloader-wheel {
-  display: block;
-  height: 1.16em;
-  overflow: hidden;
-  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
-}
-
-.preloader-wheel > span {
-  display: flex;
-  flex-direction: column;
-  transition: translate 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.preloader-wheel > span > span {
-  display: block;
-  height: 1.16em;
-  line-height: 1.16em;
-}
-
-.preloader-pct {
-  margin: 0.18em 0 0 0.08em;
-  font-size: 0.26em;
-  opacity: 0.55;
-}
-
-.preloader-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  transform-origin: left;
-  scale: 0 1;
-  background: currentColor;
-  opacity: 0.35;
+  background: linear-gradient(to bottom, #a3bdeb, #c6d6f1 30%, #e6ebf3 50%, #c9d6ee 58%, #b4c6ea);
 }
 
 .stage[data-stage="peak"] {
@@ -5179,28 +5059,6 @@ html:not(.dark) .preloader {
 
 .stage[data-stage="peak"] .stage-veil {
   background: radial-gradient(ellipse 46% 70% at 50% 46%, rgba(255, 244, 240, 0.42), rgba(255, 244, 240, 0.18) 55%, transparent 85%);
-}
-
-/* on a narrow phone the count drops under the name instead of crowding it */
-.preloader-foot {
-  flex-wrap: wrap;
-}
-
-.preloader-name,
-.preloader-note {
-  white-space: nowrap;
-}
-
-.preloader-count {
-  margin-left: auto;
-}
-/* the ones wheel turns quickly enough to stay legible, the tens a little slower */
-.preloader-wheel:nth-child(2) > span {
-  transition-duration: 0.3s;
-}
-
-.preloader-wheel:nth-child(3) > span {
-  transition-duration: 0.1s;
 }
 
 /* ---------------------------------------------------------------- music: the small button with moving bars */
@@ -7200,7 +7058,6 @@ html:not(.dark) .mnav-bar .mnav-music.mnav-music[aria-pressed="true"] {
   }
 }
 
-
 /* phone and tablet, light: the Experience intro sits on a quiet white plate, so it reads over the red tree */
 @media (max-width: 1023.98px) {
   html:not(.dark) .exp-intro {
@@ -8075,7 +7932,7 @@ html:not(.dark) .bm-seal-cut {
   stroke-dasharray: 1 2;
   stroke-dashoffset: 1;
   opacity: 0;
-  animation: bm-brush 0.3s cubic-bezier(0.55, 0.06, 0.3, 1) both;
+  animation: bm-brush calc(var(--t, 0.3s) * var(--pace, 1)) cubic-bezier(0.55, 0.06, 0.3, 1) calc(var(--at, 0s) * var(--pace, 1) + var(--wait, 0s)) both;
 }
 
 @keyframes bm-brush {
@@ -8096,7 +7953,13 @@ html:not(.dark) .bm-seal-cut {
   transform-box: fill-box;
   transform-origin: center;
   opacity: 0;
-  animation: bm-stamp 0.42s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  animation: bm-stamp calc(0.42s * var(--pace, 1)) cubic-bezier(0.3, 1.5, 0.5, 1) calc(var(--at, 0s) * var(--pace, 1) + var(--wait, 0s)) both;
+}
+
+/* the strokes are white in their masks, so the masks can use their alpha: the same picture, with less to work
+   out than their brightness */
+.brand-mark mask {
+  mask-type: alpha;
 }
 
 @keyframes bm-stamp {
@@ -8133,11 +7996,6 @@ html:not(.dark) .dock-mark.dock-mark {
 
 html:not(.dark) .dock-mark .brand-mark {
   filter: drop-shadow(0 6px 10px rgba(60, 40, 20, 0.22));
-}
-
-html[data-preload] .dock-mark .bm-draw,
-html[data-preload] .dock-mark .bm-seal {
-  animation: none;
 }
 
 /* on hover the tile tips a little, as a stamp does when it is picked up; the words beside it stay level */
@@ -9462,6 +9320,115 @@ html:not(.dark) .page-sub {
   }
 }
 
+/* a machine with very little memory (or a reader saving data) gets a sharp still of each scene instead of the
+   live one (see machineScript in app/layout.tsx; components/stage.tsx never starts the scene there) */
+html[data-still] .stage[data-stage="snow"] {
+  --poster: url(/posters/snow-still-p.webp);
+}
+html[data-still] .stage[data-stage="hill"] {
+  --poster: url(/posters/hill-still-p.webp);
+}
+html[data-still] .stage[data-stage="valley"] {
+  --poster: url(/posters/valley-still-p.webp);
+}
+html[data-still] .stage[data-stage="road"] {
+  --poster: url(/posters/road-still-p.webp);
+}
+html[data-still] .stage[data-stage="peak"] {
+  --poster: url(/posters/peak-still-p.webp);
+}
+
+@media (min-aspect-ratio: 4/5) {
+  html[data-still] .stage[data-stage="snow"] {
+    --poster: url(/posters/snow-still-l.webp);
+  }
+  html[data-still] .stage[data-stage="hill"] {
+    --poster: url(/posters/hill-still-l.webp);
+  }
+  html[data-still] .stage[data-stage="valley"] {
+    --poster: url(/posters/valley-still-l.webp);
+  }
+  html[data-still] .stage[data-stage="road"] {
+    --poster: url(/posters/road-still-l.webp);
+  }
+  html[data-still] .stage[data-stage="peak"] {
+    --poster: url(/posters/peak-still-l.webp);
+  }
+}
+
+/* ---------------------------------------------------------------- calm and lite (machineScript in app/layout.tsx)
+   Calm on a modest machine: nothing has moved on the page for a few seconds, so the endless decorative loops
+   rest where they are (each moving thing makes the browser paint again, and the frosted glass blur again, every
+   frame). Anything that tells the reader something (a spinner, the typing dots, the music bars) keeps going.
+   A capable machine keeps every loop running: there, calm only draws the scene a little less often, and a page
+   that stops moving while it is read looks stuck. */
+html[data-lite][data-calm]
+  :is(
+    .star,
+    .aot-scene,
+    .aot-atmosphere,
+    .aot-clouds,
+    .aot-sunray-a,
+    .aot-sunray-b,
+    .aot-wall-back,
+    .aot-wall-mid,
+    .aot-wall-front,
+    .aot-trees,
+    .aot-hills,
+    .aot-dust,
+    .aot-leaf,
+    .aot-butterfly,
+    .aot-butterfly-core,
+    .aot-bfly-wing,
+    .marquee-track,
+    .marquee-track-vertical,
+    .animate-marquee,
+    .animate-marquee-vertical,
+    .project-marquee-track,
+    .project-strip-track,
+    .contact-message-track,
+    .contact-dot,
+    .chat-float,
+    .float-badge,
+    .shiny-text,
+    .shiny-overlay-text,
+    .bfly-wing,
+    .bulb-swing,
+    .bulb-halo,
+    .intro-spark
+  ),
+html[data-lite][data-calm] :is(.project-sheen, .intro-dot, .bento-map-pin, .exp-dot)::before,
+html[data-lite][data-calm] :is(.project-sheen, .intro-dot, .bento-map-pin, .exp-dot)::after,
+html[data-lite][data-calm] .home-grid .tile a > div:nth-child(2) svg {
+  animation-play-state: paused !important;
+}
+
+/* Lite: a modest machine. The live blur behind the frosted glass is the costliest thing a browser does over a
+   moving scene (it blurs again for every frame), so there the glass is a little more solid and not blurred. */
+html[data-lite] *,
+html[data-lite] *::before,
+html[data-lite] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-lite]:not(.dark) .bento-tile,
+html[data-lite]:not(.dark) .focus-group > .focus-item > a {
+  background: rgba(250, 251, 254, 0.9);
+}
+
+html[data-lite]:not(.dark) .dock {
+  background: rgba(252, 251, 253, 0.9);
+}
+
+html[data-lite] .mnav[data-solid="true"] .mnav-bar {
+  background: color-mix(in oklab, var(--background) 94%, transparent);
+}
+
+html[data-lite] :is(.view-toggle, .music-toggle, .rail-link, .ambient-sound, .view-hint, .nf-btn) {
+  background: color-mix(in oklab, var(--background) 88%, transparent);
+}
+
 .stage-wait {
   position: absolute;
   left: calc(1rem + env(safe-area-inset-left));
@@ -9569,49 +9536,7 @@ html:not(.dark) .page-sub {
   width: 2rem;
   height: 2rem;
 }
-/* the loading panel: the mark brushed in at its centre, and what it means beneath it */
-.preloader-center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.9rem;
-}
 
-.preloader .preloader-mark {
-  width: clamp(4.75rem, 10vw, 6.5rem);
-  height: clamp(4.75rem, 10vw, 6.5rem);
-  opacity: 1;
-  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.45));
-}
-
-html:not(.dark) .preloader .preloader-mark {
-  filter: drop-shadow(0 14px 24px rgba(80, 40, 70, 0.2));
-}
-
-.preloader-meaning {
-  font-family: var(--font-kalam), cursive;
-  font-size: 0.95rem;
-  line-height: 1;
-  opacity: 0;
-  animation: preloader-meaning 0.6s ease 1.25s both;
-}
-
-.preloader-meaning b {
-  margin-right: 0.2rem;
-  font-family: var(--font-dm-sans), system-ui, sans-serif;
-  font-weight: 500;
-}
-
-@keyframes preloader-meaning {
-  from {
-    opacity: 0;
-    translate: 0 0.35rem;
-  }
-  to {
-    opacity: 0.7;
-    translate: 0 0;
-  }
-}
 /* the Home role line: the same quiet line as every other page's, so it clears the signature's y */
 #hero .hero-role {
   margin-top: 0.1rem;

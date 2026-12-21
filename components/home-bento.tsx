@@ -71,10 +71,10 @@ export function CityMap({ className = "" }: { className?: string }) {
             alt=""
             width={TILE}
             height={TILE}
-            // The tiles kept with the site are tiny and are the largest thing on a phone's first screen, so they
-            // come with the first paint; the row the card shows first. Tiles from the map server can wait,
-            // all but the one under the pin.
-            loading={zoom === KEPT_ZOOM || (tile.left === TILE && tile.top === TILE) ? "eager" : "lazy"}
+            // The row through the pin is the largest thing on a phone's first screen, so it comes with the first
+            // paint. The card is short and clips the rows above and below, mostly away: lazy, they load only
+            // when the card is tall enough to show them. Tiles from the map server wait too, all but the pin's.
+            loading={(zoom === KEPT_ZOOM && tile.top === TILE) || (tile.left === TILE && tile.top === TILE) ? "eager" : "lazy"}
             fetchPriority={zoom === KEPT_ZOOM && tile.top === TILE ? "high" : "auto"}
             decoding={zoom === KEPT_ZOOM ? "sync" : "async"}
             draggable={false}

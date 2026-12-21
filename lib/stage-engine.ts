@@ -238,6 +238,10 @@ export type StageEnv = {
   coarse: boolean;
   /** the reader is typing or scrolling: the scene steps back so the page stays quick under the finger */
   busy?: boolean;
+  /** nothing has moved on the page for a few seconds: the scene draws less often until something does */
+  calm?: boolean;
+  /** a modest machine (little memory or few cores), or one this scene found struggling: less of everything */
+  lite?: boolean;
 };
 
 export type StageEvents = {
@@ -245,6 +249,8 @@ export type StageEvents = {
   ready: () => void;
   /** the scene cannot run here: "context" if the browser gave no WebGL, "shader" if its picture failed to build */
   fail: (why: "context" | "shader") => void;
+  /** the machine could not keep up and the picture was softened: the page can lighten itself too */
+  slow?: () => void;
 };
 
 export type StageHandle = {
@@ -307,20 +313,23 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     const nav = navigator as Navigator & { deviceMemory?: number };
     const cores = nav.hardwareConcurrency || 4;
     const mem = nav.deviceMemory || 4;
+    if (env.lite) return 0;
     if (env.coarse) return cores >= 8 && mem >= 8 ? 1 : 0;
     return cores >= 8 ? 2 : cores >= 4 ? 1 : 0;
   })();
-  // A scene is ambient: phones and tablets draw it 30 times a second, which halves what it asks of the graphics
-  // chip and leaves the rest for scrolling, tapping and typing. It drops further if the machine still struggles.
-  let fps = env.coarse ? 30 : 60;
+  // A scene is ambient: phones, tablets and modest computers draw it 30 times a second, which halves what it
+  // asks of the graphics chip and leaves the rest for scrolling, tapping and typing. It drops further if the
+  // machine still struggles, and while nothing on the page moves (see want, below).
+  let fps = env.coarse || env.lite ? 30 : 60;
   // The drawing buffer is sized to the canvas as displayed (which leaves out a desktop scrollbar), so fine
   // detail is drawn 1:1 instead of resampled.
   const viewW = () => Math.max(env.width, 1);
   const viewH = () => Math.max(env.height, 1);
   const resize = () => {
     const w = viewW();
-    // touch screens are dense: one drawn pixel per CSS pixel is plenty there, fewer on a modest one
-    const cap = env.coarse ? (machine === 0 ? 0.8 : 1) : 9;
+    // touch screens are dense: one drawn pixel per CSS pixel is plenty there, fewer on a modest one; a modest
+    // computer draws one pixel per CSS pixel too, however sharp its screen
+    const cap = env.coarse ? (machine === 0 || env.lite ? 0.8 : 1) : env.lite ? 1 : 9;
     const scale = Math.min(env.dpr || 1, config.maxScale ?? 1.25, 2000 / w, cap) * quality;
     const cw = Math.max(2, Math.round(w * scale));
     const ch = Math.max(2, Math.round(viewH() * scale));
@@ -354,6 +363,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     const nav = navigator as Navigator & { deviceMemory?: number };
     const cores = nav.hardwareConcurrency || 4;
     const mem = nav.deviceMemory || 4;
+    if (env.lite) return env.coarse ? 0.3 : 0.5;
     if (env.coarse) return cores >= 8 && mem >= 8 ? 0.6 : cores >= 6 && mem >= 4 ? 0.42 : 0.3;
     return cores >= 8 ? 1 : cores >= 4 ? 0.75 : 0.5;
   })();
@@ -444,6 +454,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   let offered = 0;
   let pace = 16.7;
   let quickest = 100;
+  let told = false;
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
     if (offered) {
@@ -455,7 +466,11 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     // draw no more often than the cap allows; less while the reader types or scrolls on a touch screen. (On a
     // desktop the scene runs in a worker and costs the page nothing, and halving its rate while the page scrolls
     // made everything that sways judder against the page.)
-    const want = env.busy && env.coarse ? 15 : fps;
+    // And while the page is calm (no pointer, key, scroll or touch for a few seconds) a phone or modest machine
+    // draws 24 times a second: the grass still sways and the snow still falls, and the first touch brings the full
+    // rate back. A capable computer keeps its rate: there the page's own loops go on at 60 under the frosted
+    // glass, and a scene drawn on every other of those frames measured dearer, not cheaper.
+    const want = env.busy && env.coarse ? 15 : env.calm && (env.coarse || env.lite) ? Math.min(fps, 24) : fps;
     if (last && now - last < 1000 / want - 4) return;
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
     last = now;
@@ -522,8 +537,15 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
           if (quality > 0.8) {
             quality = Math.max(0.8, quality * 0.85);
             resize();
-          } else if (fps > slower) fps = slower;
-          else if (quality > floor + 0.01) {
+          } else if (fps > slower) {
+            fps = slower;
+            // still behind after the softening: a passing stall would have cleared by now, so this machine is
+            // modest, and the page lightens itself too (once)
+            if (!told) {
+              told = true;
+              events.slow?.();
+            }
+          } else if (quality > floor + 0.01) {
             quality = Math.max(floor, quality * 0.88);
             resize();
           } else if (fps > 20) fps = 20;
@@ -617,7 +639,13 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     update: (next) => {
       const sized = (next.width !== undefined && next.width !== env.width) || (next.height !== undefined && next.height !== env.height) || (next.dpr !== undefined && next.dpr !== env.dpr);
       const vis = next.hidden !== undefined && next.hidden !== env.hidden;
+      const lighter = !!next.lite && !env.lite;
       Object.assign(env, next);
+      // a machine found modest after the scene was built keeps what was built, but draws less often and less finely
+      if (lighter) {
+        fps = Math.min(fps, 30);
+        if (built) resize();
+      }
       viewport.width = env.winW;
       viewport.height = env.winH;
       if (sized && built) resize();

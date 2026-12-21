@@ -37,6 +37,8 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
   // while the reader types, or scrolls, the scene steps back so the page stays quick
   let typing = false;
   let scrolling = false;
+  // the head script (app/layout.tsx) marks the page calm while nothing moves on it, and lite on a modest machine
+  const root = document.documentElement;
   const scrollNow = () => Math.min(1, Math.max(0, window.scrollY / Math.max(1, document.documentElement.scrollHeight - window.innerHeight)));
   const readEnv = (): StageEnv => ({
     width: canvas.clientWidth || window.innerWidth,
@@ -48,6 +50,8 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     hidden: document.hidden,
     coarse: window.matchMedia("(pointer: coarse)").matches,
     busy: typing || scrolling,
+    calm: root.hasAttribute("data-calm"),
+    lite: root.hasAttribute("data-lite"),
   });
 
   const send = (m: ToStage) => {
@@ -65,6 +69,16 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     canvas.parentElement?.setAttribute("data-ready", "");
     window.dispatchEvent(new Event("stage-ready"));
   };
+  // a machine that cannot keep up: the page drops its own costly touches too (the frosted glass over the scene,
+  // which the browser blurs again for every frame the scene draws), here and on the pages after this one
+  const slow = () => {
+    if (root.hasAttribute("data-lite")) return;
+    root.setAttribute("data-lite", "");
+    try {
+      sessionStorage.setItem("ar-lite", "1");
+    } catch {}
+    send({ type: "env", env: { lite: true } });
+  };
   // a machine that cannot draw the scene keeps its still picture for good, without the "painting" note
   const hide = () => {
     canvas.style.display = "none";
@@ -81,6 +95,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
         const off = canvas.transferControlToOffscreen();
         worker.onmessage = (e: MessageEvent<FromStage>) => {
           if (e.data.type === "ready") shown();
+          else if (e.data.type === "slow") slow();
           else if (e.data.why === "context") options.onWorkerFailed();
           else hide();
         };
@@ -100,7 +115,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
         if (disposed) return;
         const { runStage } = await import("@/lib/stage-engine");
         if (disposed) return;
-        handle = runStage(canvas, make(), env, { ready: shown, fail: hide });
+        handle = runStage(canvas, make(), env, { ready: shown, fail: hide, slow });
       });
     }
 
@@ -161,8 +176,9 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
       typing = false;
       onEnv();
     };
-    // a hidden tab runs no frames, so this one is sent at once
+    // a hidden tab runs no frames, so this one is sent at once; so is the page going calm or waking
     const onVisibility = () => send({ type: "env", env: { hidden: document.hidden } });
+    const onCalm = () => send({ type: "env", env: { calm: root.hasAttribute("data-calm") } });
 
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("pointerdown", onDown, { passive: true });
@@ -174,6 +190,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("calm", onCalm);
     // a scrollbar appearing or leaving changes the canvas width, and a page growing changes how far "the
     // bottom" is, without any window resize
     const sizeWatch = typeof ResizeObserver === "function" ? new ResizeObserver(onEnv) : null;
@@ -193,6 +210,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
       document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("calm", onCalm);
     });
   };
 

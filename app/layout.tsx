@@ -3,7 +3,6 @@ import { DM_Sans, JetBrains_Mono, Kalam, Instrument_Serif, Sacramento } from "ne
 import { HangingThemeToggle } from "@/components/hanging-theme-toggle";
 import { AmbientMusic } from "@/components/ambient-music";
 import { FaviconSync } from "@/components/brand-mark";
-import { Preloader } from "@/components/preloader";
 import { TouchHold } from "@/components/touch-hold";
 import { SceneView } from "@/components/scene-view";
 import { ThemeProvider } from "@/components/providers/theme-provider";
@@ -93,10 +92,63 @@ const themeInitScript = `
 })();
 `;
 
-// the loading counter shows once a visit: mark the page before it paints, so it never flashes
-const preloadScript = `
-try { if (!sessionStorage.getItem("ar-loaded")) document.documentElement.setAttribute("data-preload", ""); } catch {}
+// scene view (the page hidden, only the scenery) is remembered for the visit: set before the first paint
+const sceneViewScript = `
 try { if (sessionStorage.getItem("ar-scene-view")) document.documentElement.classList.add("scene-only"); } catch {}
+`;
+
+/*
+  How much the machine can take, decided before the first paint so the page never has to change its look:
+  - lite: a computer or phone with 4 GB of memory or less, or 4 cores or fewer (or one whose scene found it
+    struggling earlier in this visit). The frosted glass is drawn without its live blur, the scenes draw 30
+    times a second with less grass, and the photograph comes at its smaller size.
+  - still: 2 GB or less, or the reader has asked their browser to save data. Each scene is a still picture of
+    itself: nothing is drawn live at all.
+  - calm: set while nothing on the page has moved (pointer, key, wheel, scroll, touch) for a few seconds. On a
+    phone or a lite machine the scenes then draw less often, and on a lite one the endless decorative loops rest
+    too; the first touch wakes everything at once. A capable computer carries on as it was.
+  ?lite or ?still in the address shows a page as a modest machine would see it.
+*/
+const machineScript = `
+(() => {
+  const root = document.documentElement;
+  const nav = navigator;
+  const ask = location.search;
+  const mem = nav.deviceMemory || 8;
+  const cores = nav.hardwareConcurrency || 8;
+  const save = !!(nav.connection && nav.connection.saveData);
+  let kept = false;
+  try { kept = !!sessionStorage.getItem("ar-lite"); } catch {}
+  const still = /[?&]still\\b/.test(ask) || mem <= 2 || save;
+  if (still) root.setAttribute("data-still", "");
+  if (still || kept || /[?&]lite\\b/.test(ask) || mem <= 4 || cores <= 4) root.setAttribute("data-lite", "");
+  const QUIET = 6000;
+  let last = Date.now();
+  let calm = false;
+  let timer = 0;
+  const check = () => {
+    timer = 0;
+    const idle = Date.now() - last;
+    if (idle < QUIET) {
+      timer = setTimeout(check, QUIET - idle + 60);
+      return;
+    }
+    calm = true;
+    root.setAttribute("data-calm", "");
+    dispatchEvent(new Event("calm"));
+  };
+  const wake = () => {
+    last = Date.now();
+    if (calm) {
+      calm = false;
+      root.removeAttribute("data-calm");
+      dispatchEvent(new Event("calm"));
+    }
+    if (!timer) timer = setTimeout(check, QUIET);
+  };
+  for (const e of ["pointermove", "pointerdown", "keydown", "wheel", "scroll", "touchstart"]) addEventListener(e, wake, { passive: true, capture: true });
+  wake();
+})();
 `;
 
 const hydrationSanitizerScript = `
@@ -184,7 +236,8 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: hydrationSanitizerScript }} />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-        <script dangerouslySetInnerHTML={{ __html: preloadScript }} />
+        <script dangerouslySetInnerHTML={{ __html: sceneViewScript }} />
+        <script dangerouslySetInnerHTML={{ __html: machineScript }} />
       </head>
       <body
         suppressHydrationWarning
@@ -199,7 +252,6 @@ export default function RootLayout({
           storageKey="theme"
         >
           <FaviconSync />
-          <Preloader />
           <TouchHold />
           <HangingThemeToggle />
           <AmbientMusic />

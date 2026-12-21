@@ -43,6 +43,13 @@ export function Stage({ kind }: { kind: StageKind }) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    // a machine with very little memory keeps the sharp still of the scene (the stylesheet swaps it in), and
+    // nothing is started at all
+    if (document.documentElement.hasAttribute("data-still")) {
+      canvas.style.display = "none";
+      canvas.parentElement?.setAttribute("data-failed", "");
+      return;
+    }
     return mountStage(canvas, SCENES[kind], { useWorker, onWorkerFailed: () => setUseWorker(false) });
   }, [kind, useWorker]);
 

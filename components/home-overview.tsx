@@ -632,8 +632,10 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
                         className="absolute bottom-4 h-auto w-full rounded-bl-lg object-contain"
                         style={{ clipPath: "inset(55% 0 0 0)" }}
                       />
-                      <div className="pointer-events-none absolute bottom-4 left-0 right-0 h-12 bg-gradient-to-t from-[var(--background)] to-transparent" />
-                      <div className="pointer-events-none absolute bottom-4 left-0 top-0 w-12 bg-gradient-to-r from-[var(--background)] to-transparent" />
+                      {/* plain sRGB fades: Tailwind's gradient utilities blend in oklab, a second kind of gradient the
+                          browser must prepare its drawing for on a first visit, for no difference you can see here */}
+                      <div className="pointer-events-none absolute bottom-4 left-0 right-0 h-12 bg-[linear-gradient(to_top,var(--background),transparent)]" />
+                      <div className="pointer-events-none absolute bottom-4 left-0 top-0 w-12 bg-[linear-gradient(to_right,var(--background),transparent)]" />
                     </div>
                   </div>
                 </div>
@@ -698,8 +700,8 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
                       ))}
                     </div>
 
-                    <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[var(--background)] to-transparent md:inset-y-0 md:inset-x-auto md:left-0 md:h-auto md:w-1/4 md:bg-gradient-to-r" />
-                    <div className="pointer-events-none absolute inset-x-0 -bottom-4 h-16 bg-gradient-to-t from-[var(--background)] to-transparent md:inset-y-0 md:inset-x-auto md:right-0 md:h-auto md:w-1/4 md:bg-gradient-to-l" />
+                    <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-[linear-gradient(to_bottom,var(--background),transparent)] md:inset-y-0 md:inset-x-auto md:left-0 md:h-auto md:w-1/4 md:bg-[linear-gradient(to_right,var(--background),transparent)]" />
+                    <div className="pointer-events-none absolute inset-x-0 -bottom-4 h-16 bg-[linear-gradient(to_top,var(--background),transparent)] md:inset-y-0 md:inset-x-auto md:right-0 md:h-auto md:w-1/4 md:bg-[linear-gradient(to_left,var(--background),transparent)]" />
                   </div>
                 </div>
 

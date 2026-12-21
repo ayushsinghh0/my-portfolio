@@ -1076,6 +1076,8 @@ export function SceneCanvas() {
       hidden: document.hidden,
       scrollY: window.scrollY,
       card: { ...card, tint: [...card.tint] },
+      calm: root.hasAttribute("data-calm"),
+      lite: root.hasAttribute("data-lite"),
     });
     const send = (m: ToSky) => {
       if (worker) worker.postMessage(m);
@@ -1188,6 +1190,7 @@ export function SceneCanvas() {
       };
       // a hidden tab runs no frames, so this one is sent at once
       const onVisibility = () => send({ type: "state", state: { hidden: document.hidden } });
+      const onCalm = () => send({ type: "state", state: { calm: root.hasAttribute("data-calm") } });
       const themeObserver = new MutationObserver(onState);
       themeObserver.observe(root, { attributes: true, attributeFilter: ["class"] });
 
@@ -1200,8 +1203,10 @@ export function SceneCanvas() {
       window.addEventListener("resize", onState);
       window.addEventListener("scroll", onScroll, { passive: true });
       document.addEventListener("visibilitychange", onVisibility);
+      window.addEventListener("calm", onCalm);
       cleanups.push(() => {
         cancelAnimationFrame(tick);
+        window.removeEventListener("calm", onCalm);
         themeObserver.disconnect();
         window.removeEventListener("pointermove", onPointer);
         window.removeEventListener("pointerdown", onDown);
