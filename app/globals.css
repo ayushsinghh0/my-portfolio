@@ -10555,7 +10555,8 @@ html[data-shown] .rise.rise-soft {
   }
 }
 
-/* the theme's circle, run once on nothing beneath the screen: short, as nothing is seen */
+/* the theme's circle, run once beneath the screen as the page comes back from the other theme: short, as it is
+   not seen */
 html[data-warm-vt]::view-transition-new(root) {
   animation-duration: 0.25s;
 }

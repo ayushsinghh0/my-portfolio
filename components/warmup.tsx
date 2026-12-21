@@ -23,10 +23,9 @@ type Warm = {
 };
 
 // the steps stop starting a little before the screen's limit (app/layout.tsx), so the last of them has drawn
-// before it lifts
+// before it lifts; the ones that make switching theme instant may start a little later than the rest
 const STOP_BY = 3000;
-
-const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
+const THEMES_BY = 3300;
 
 /** a few frames in a row drawn on time: the browser has caught up with what it was just shown */
 function settle(warm: Warm, longest = 1000) {
@@ -141,77 +140,148 @@ export function Warmup() {
       while (undo.length) undo.pop()?.();
     };
     window.addEventListener("warm-done", restore, { once: true });
+    // a hover that is taken away animates back (a card settling, the others coming back into focus); at the
+    // end of the steps that would still be moving as the screen lifts, so it is ended at once. Never the
+    // screen's own curtain.
+    const loader = document.getElementById("loader");
+    const settleTransitions = () => {
+      for (const a of document.getAnimations()) {
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        if (typeof CSSTransition !== "undefined" && a instanceof CSSTransition && target instanceof Element && !loader?.contains(target)) a.cancel();
+      }
+    };
     let cancelled = false;
-    const time = () => !cancelled && !warm.done && performance.now() < STOP_BY;
+    const time = (by = STOP_BY) => !cancelled && !warm.done && performance.now() < by;
 
     const run = async () => {
       // the scenery starts building at once, in its workers: by the time the page has been drawn it is ready
       warm.scenes = true;
       window.dispatchEvent(new Event("warm-scenes"));
 
-      // 1. the fonts, so the words are only ever drawn once, in their own letters
-      warm.at(8, 20, "Setting the type");
-      await Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1200))]);
-      if (!time()) return;
+      // the other theme, by its class alone (the screen keeps its own colours, data-tone); put back however the
+      // steps end
+      let other = false;
+      const toOther = (on: boolean) => {
+        if (on === other) return;
+        other = on;
+        const dark = !root.classList.contains("dark");
+        root.classList.toggle("dark", dark);
+        root.classList.toggle("light", !dark);
+        root.style.colorScheme = dark ? "dark" : "light";
+        const bulb = document.querySelector<HTMLElement>(".bulb-toggle");
+        if (bulb) bulb.dataset.on = String(!dark);
+      };
+      undo.push(() => toOther(false));
+      // the lamp's circle opening out over the page (components/ui/theme-reveal.ts), where it runs
+      const circle = typeof document.startViewTransition === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-      // 2. the scenery's colour wash and the page's frame: dock, bars, the lamp
-      warm.at(20, 34, "Drawing the page");
-      root.setAttribute("data-warm", "frame");
-      await settle(warm);
-      if (!time()) return;
-
-      // 3. the page itself
-      warm.at(34, 50, "Drawing the page");
-      root.setAttribute("data-warm", "frame page");
-      await settle(warm, 1400);
-      if (!time()) return;
-
-      // 4. every hover state at once, in both themes: the glows, the cards that pop out, the dock's labels, the
-      // cards tilting under the pointer, the fire in the branches behind them (the dark scenery answers clicks)
-      warm.at(50, 64, "Lighting the cards");
+      // every hover rule of the page, on a class (see hoverSheet); some elements wear it at a time
       const sheet = hoverSheet();
       document.head.appendChild(sheet);
       undo.push(() => sheet.remove());
+      const hovered = new Set<HTMLElement>();
+      const hover = (els: Iterable<HTMLElement>, on: boolean) => {
+        for (const el of els) {
+          el.classList.toggle(HOVER, on);
+          if (on) hovered.add(el);
+          else hovered.delete(el);
+        }
+      };
+      undo.push(() => {
+        hover(Array.from(hovered), false);
+        settleTransitions();
+      });
+      // what a pointer resting on an element hovers: it, what is inside it and what it sits in
+      const under = (el: HTMLElement | null) => {
+        const out: HTMLElement[] = [];
+        if (!el) return out;
+        out.push(el, ...Array.from(el.querySelectorAll<HTMLElement>("*")));
+        for (let up = el.parentElement; up && up !== document.documentElement; up = up.parentElement) out.push(up);
+        return out;
+      };
+      const lamp = under(document.querySelector<HTMLElement>(".bulb-toggle"));
+
+      // 1. the page's frame (the scenery's colour wash, dock, bars, the lamp) while the fonts arrive, so the
+      // words are only ever drawn in their own letters
+      warm.at(8, 22, "Setting the type");
+      root.setAttribute("data-warm", "frame");
+      await Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1000))]);
+      await settle(warm);
+      if (!time(THEMES_BY)) return;
+
+      // 2. the page itself, with the pointer on the lamp
+      warm.at(22, 42, "Drawing the page");
+      root.setAttribute("data-warm", "frame page");
+      hover(lamp, true);
+      await settle(warm, 1400);
+      if (!time(THEMES_BY)) return;
+
+      // 3. the page in the other theme, as it looks the moment the lamp is pulled (the pointer still on it) and
+      // once the pointer has left it, then back through the lamp's circle. Before the hovers: only a handful of
+      // things differ between the themes, and a switch that stalls is the first thing a reader notices
+      warm.at(42, 56, "Lighting the other theme");
+      toOther(true);
+      await settle(warm);
+      if (!time(THEMES_BY)) return;
+      hover(lamp, false);
+      await settle(warm, 500);
+      if (!time(THEMES_BY)) return;
+      if (circle) {
+        root.setAttribute("data-warm-vt", "");
+        try {
+          await Promise.race([document.startViewTransition(() => toOther(false)).finished, new Promise((r) => setTimeout(r, 700))]);
+        } catch {}
+        root.removeAttribute("data-warm-vt");
+      }
+      toOther(false);
+      await settle(warm);
+      if (!time()) return;
+
+      // 4. back in this theme, every hover state at once: the glows, the cards that pop out, the dock's labels,
+      // the cards tilting under the pointer, the fire in the branches behind them (the dark scenery answers
+      // clicks)
+      warm.at(56, 70, "Lighting the cards");
       const all = Array.from(document.body.querySelectorAll<HTMLElement>("*"));
-      const hoverAll = (on: boolean) => all.forEach((el) => el.classList.toggle(HOVER, on));
-      hoverAll(true);
-      undo.push(() => hoverAll(false));
+      hover(all, true);
       const cards = onScreen("main .tile, main [data-premium], .dock a").slice(0, 8);
       for (const card of cards) enter(card, true);
       undo.push(() => cards.forEach((card) => enter(card, false)));
       if (root.classList.contains("dark")) pointer("pointerdown", document.body, 24, innerHeight * 0.4);
       undo.push(() => pointer("pointermove", document.body, -9999, -9999));
-      const flip = () => {
-        const toDark = !root.classList.contains("dark");
-        root.classList.toggle("dark", toDark);
-        root.classList.toggle("light", !toDark);
-        root.style.colorScheme = toDark ? "dark" : "light";
-        const bulb = document.querySelector<HTMLElement>(".bulb-toggle");
-        if (bulb) bulb.dataset.on = String(!toDark);
-      };
       await settle(warm);
-      if (!time()) return;
-      warm.at(64, 74, "Lighting the other theme");
-      flip();
-      undo.push(flip);
-      await settle(warm);
-      if (!time()) return;
-      // the other theme plain, then this one plain again
-      hoverAll(false);
+      hover(all, false);
       cards.forEach((card) => enter(card, false));
-      await settle(warm);
-      if (!time()) return;
-      undo.pop()?.();
-      await settle(warm);
+      settleTransitions();
       if (!time()) return;
 
-      // 5. anything still moving in with a blur, stepped through it: under the first drawing it jumped straight
-      // to the end, and each strength of blur is drawn its own way
-      warm.at(74, 84, "Smoothing the motion");
+      // 5. one card under the pointer and the rest stepping back out of focus. They blur as they go, and every
+      // strength of blur on the way is drawn its own way, so the step is walked through a few of them
+      warm.at(70, 84, "Lighting the cards");
+      const focus = under(document.querySelector<HTMLElement>(".focus-group .focus-item"));
+      if (focus.length) {
+        hover(focus, true);
+        void getComputedStyle(focus[0]).filter;
+        const blurring = document.getAnimations().filter((a) => typeof CSSTransition !== "undefined" && a instanceof CSSTransition && a.transitionProperty === "filter");
+        for (const at of blurring.length ? [0.02, 0.06, 0.14, 0.3, 1] : []) {
+          for (const a of blurring) {
+            a.pause();
+            a.currentTime = (Number(a.effect?.getComputedTiming().duration) || 450) * at;
+          }
+          await settle(warm, 400);
+          if (!time()) break;
+        }
+        hover(focus, false);
+        settleTransitions();
+        await settle(warm, 400);
+        if (!time()) return;
+      }
+
+      // 6. anything still moving in with a blur, stepped through it the same way
+      warm.at(84, 90, "Smoothing the motion");
       const blurs = document.getAnimations().filter((a) => {
         const effect = a.effect as KeyframeEffect | null;
         try {
-          return !!effect?.target && effect.getKeyframes().some((k) => k.filter && k.filter !== "none");
+          return !(typeof CSSTransition !== "undefined" && a instanceof CSSTransition) && !!effect?.target && effect.getKeyframes().some((k) => k.filter && k.filter !== "none");
         } catch {
           return false;
         }
@@ -234,46 +304,26 @@ export function Warmup() {
       });
       if (!time()) return;
 
-      // 6. a few cards hovered one by one, as a pointer does: then only a patch of the page changes, which the
-      // browser draws differently again
-      warm.at(84, 92, "Lighting the cards");
-      for (const card of cards.slice(0, 4)) {
-        const path: HTMLElement[] = [];
-        for (let el: HTMLElement | null = card; el && el !== document.body; el = el.parentElement) path.push(el);
-        path.forEach((el) => el.classList.add(HOVER));
-        enter(card, true);
-        await settle(warm, 500);
-        path.forEach((el) => el.classList.remove(HOVER));
-        enter(card, false);
-        if (!time()) return;
-      }
-      await settle(warm, 500);
+      // 7. the same hovers in the other theme, for the first time the cards are touched after switching
+      warm.at(90, 95, "Lighting the other theme");
+      toOther(true);
+      hover(all, true);
+      await settle(warm);
+      hover(all, false);
+      settleTransitions();
+      toOther(false);
       if (!time()) return;
 
-      // 7. the scenery: the one on show, then the other theme's, kept waiting (components/scene-backdrop.tsx),
+      // 8. the scenery: the one on show, then the other theme's, kept waiting (components/scene-backdrop.tsx),
       // with what time is left
-      warm.at(92, 97, "Painting the scenery");
+      warm.at(95, 99, "Painting the scenery");
       if (!root.hasAttribute("data-still")) {
         await sceneDrawn(false, Math.max(0, STOP_BY - performance.now()));
         if (!time()) return;
         const both = !root.hasAttribute("data-lite") && !window.matchMedia("(pointer: coarse)").matches;
         if (both && document.querySelector(".starfield[data-only-dark], .stage, .meadow-stage")) {
           await sceneDrawn(true, Math.max(0, STOP_BY - performance.now()));
-          if (!time()) return;
         }
-      }
-
-      // 8. the circle the theme opens through, run once on nothing (it is not seen: nothing changes)
-      const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
-      if (doc.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && performance.now() < STOP_BY - 300) {
-        warm.at(97, 99, "Almost there");
-        root.setAttribute("data-warm-vt", "");
-        undo.push(() => root.removeAttribute("data-warm-vt"));
-        try {
-          await Promise.race([doc.startViewTransition(() => {}).finished, new Promise((r) => setTimeout(r, 500))]);
-        } catch {}
-        root.removeAttribute("data-warm-vt");
-        await frame();
       }
     };
 
