@@ -3,7 +3,7 @@
   to a second, and a scene has six to twelve. Asked for all at once they take every thread the computer has, and
   on a busy laptop the page (and every other tab, which share the browser's graphics process) stands still until
   the last is done. So once the page is open they are built one after another: the live scene arrives a little
-  later, over its own still picture, and the page stays free.
+  later, over its own still picture, and the page stays free. `hold` puts the next one off (while the reader scrolls).
 
   A program is only asked about once the browser says it is finished; asking sooner would wait for it.
 */
@@ -16,18 +16,45 @@ export type GlQueue = {
   ready: (program: WebGLProgram) => boolean;
   /** start the next one if the last is finished; call it every frame */
   step: () => void;
+  /** all is built, and the graphics driver has had a moment with it (see REST) */
+  rested: () => boolean;
+  /** the scene is being left: build nothing more, finish the one in hand, then let the graphics go */
+  retire: (done?: () => void) => void;
 };
 
-export function glQueue(gl: Gl): GlQueue {
+/*
+  Leaving a scene while one of its programs is still being built used to stop the whole browser: letting go of a
+  half-built program makes the graphics process wait until it is finished, four or five seconds for a large one,
+  and nothing on any page is drawn meanwhile. So whoever leaves waits here, out of sight, for the browser to say
+  that it is done. The finished program is kept on disk too, so the next visit to that page has it at once.
+*/
+export function letGo(gl: Gl, busy: () => boolean, done?: () => void) {
+  const look = () => {
+    if (!gl.isContextLost() && busy()) return void setTimeout(look, 80);
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    done?.();
+  };
+  look();
+}
+
+// A finished program still has to be translated by the graphics driver for its own chip. It does so on the side, but
+// a drawing that needs the program meanwhile waits for it, and every other drawing in the browser behind that: about
+// a second when a browser that has been here before takes all of them from its cache at once.
+const REST = 1200;
+
+export function glQueue(gl: Gl, hold: () => boolean = () => false): GlQueue {
   const par = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
   const waiting: { program: WebGLProgram; build: () => void }[] = [];
   let current: WebGLProgram | null = null;
+  let changed = performance.now();
   // a browser that cannot say when it is done builds each as it is asked for
   const finished = (program: WebGLProgram) => !par || !!gl.getProgramParameter(program, par.COMPLETION_STATUS_KHR);
   const step = () => {
-    if (!waiting.length) return;
-    if (current && finished(current)) current = null;
-    while (waiting.length && (!current || !par)) {
+    if (current && finished(current)) {
+      current = null;
+      changed = performance.now();
+    }
+    while (waiting.length && (!current || !par) && !hold()) {
       const next = waiting.shift()!;
       next.build();
       current = next.program;
@@ -43,5 +70,13 @@ export function glQueue(gl: Gl): GlQueue {
       return !waiting.some((w) => w.program === program) && finished(program);
     },
     step,
+    rested: () => {
+      step();
+      return !current && !waiting.length && performance.now() - changed > REST;
+    },
+    retire: (done) => {
+      waiting.length = 0;
+      letGo(gl, () => !!current && !finished(current), done);
+    },
   };
 }

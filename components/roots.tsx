@@ -29,10 +29,6 @@ export function Roots() {
     const cleanups: (() => void)[] = [];
 
     let cardEl: Element | null = null;
-    const card = (): RootsState["card"] => {
-      const box = cardEl?.isConnected ? cardEl.getBoundingClientRect() : null;
-      return box ? { l: box.left, t: box.top, r: box.right, b: box.bottom } : null;
-    };
     const page = () => ({ dark: root.classList.contains("dark"), lite: coarse || root.hasAttribute("data-lite"), hidden: document.hidden });
     // On a touch screen the address bar slides away as the page scrolls, and the window's height changes each
     // time: there the roots are laid out for the canvas's own height (as tall as the screen gets, 100lvh) and grow
@@ -56,7 +52,7 @@ export function Roots() {
 
     const start = () => {
       if (disposed) return;
-      const state: RootsState = { ...page(), ...place(), coarse, power: cores <= 2 || memory <= 2 ? 0.6 : cores <= 4 || memory <= 4 ? 0.8 : 1, card: null };
+      const state: RootsState = { ...page(), ...place(), coarse, power: cores <= 2 || memory <= 2 ? 0.6 : cores <= 4 || memory <= 4 ? 0.8 : 1, card: false };
       if (useWorker && typeof Worker === "function" && typeof base.transferControlToOffscreen === "function") {
         try {
           worker = new Worker(new URL("../lib/roots.worker.ts", import.meta.url));
@@ -93,12 +89,12 @@ export function Roots() {
         const over = e.target instanceof Element ? e.target.closest(".tile") : null;
         if (over === cardEl) return;
         cardEl = over;
-        send({ type: "state", state: { card: card() } });
+        send({ type: "state", state: { card: !!over } });
       };
       const onLeave = () => {
         if (!cardEl) return;
         cardEl = null;
-        send({ type: "state", state: { card: null } });
+        send({ type: "state", state: { card: false } });
       };
       const onDown = (e: PointerEvent) => {
         if (root.classList.contains("dark")) send({ type: "down", x: e.clientX, y: e.clientY });
@@ -106,7 +102,6 @@ export function Roots() {
       let scrolled = 0;
       const onScroll = () => {
         if (!root.classList.contains("dark")) return;
-        if (cardEl) send({ type: "state", state: { card: card() } });
         if (!coarse || performance.now() - scrolled < 300) return;
         scrolled = performance.now();
         send({ type: "scroll" });

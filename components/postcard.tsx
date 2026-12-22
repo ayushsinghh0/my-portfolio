@@ -162,7 +162,9 @@ function SignaturePad({ onChange, resetKey }: { onChange: (data: string | null) 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     c.width = Math.max(1, Math.round(r.width * dpr));
     c.height = Math.max(1, Math.round(r.height * dpr));
-    const g = c.getContext("2d");
+    // drawn by the processor: a few pen strokes do not need the graphics chip, and asking for it makes the page
+    // wait for whatever that is busy with
+    const g = c.getContext("2d", { willReadFrequently: true });
     if (!g) return;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.lineCap = "round";

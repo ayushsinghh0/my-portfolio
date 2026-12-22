@@ -10,7 +10,8 @@ export type ToStage =
   | { type: "env"; env: Partial<StageEnv> }
   | { type: "move"; x: number; y: number }
   | { type: "down"; x: number; y: number }
-  | { type: "leave" };
+  | { type: "leave" }
+  | { type: "stop" };
 
 export type FromStage = { type: "ready" } | { type: "slow" } | { type: "weak" } | { type: "fail"; why: "context" | "shader" };
 
@@ -30,5 +31,7 @@ export function serveStage(make: () => StageConfig) {
     else if (m.type === "move") handle?.move(m.x, m.y);
     else if (m.type === "down") handle?.down(m.x, m.y);
     else if (m.type === "leave") handle?.leave();
+    else if (handle) handle.dispose(() => self.close());
+    else self.close();
   };
 }

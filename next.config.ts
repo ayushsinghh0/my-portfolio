@@ -8,7 +8,11 @@ const nextConfig: NextConfig = {
     return [{ source: "/map/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] }];
   },
   async redirects() {
-    return [{ source: "/", has: [{ type: "query", key: "chat", value: "true" }], destination: "/chat", permanent: false }];
+    return [
+      { source: "/", has: [{ type: "query", key: "chat", value: "true" }], destination: "/chat", permanent: false },
+      // a page that no longer exists
+      { source: "/account", destination: "/about", permanent: true },
+    ];
   },
 };
 

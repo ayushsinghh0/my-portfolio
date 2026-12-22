@@ -8,6 +8,8 @@
   each frame never hold up the words and cards. components/scene-canvas.tsx is the page's side of it.
 */
 
+import { letGo } from "@/lib/gl-queue";
+
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 
 const COMMON = `
@@ -641,7 +643,8 @@ export type SkyHandle = {
   down: (x: number, y: number) => void;
   gone: () => void;
   update: (next: Partial<SkyState>) => void;
-  dispose: () => void;
+  /** stop drawing and let the graphics go; `done` once that is finished */
+  dispose: (done?: () => void) => void;
 };
 
 export type ToSky =
@@ -649,12 +652,13 @@ export type ToSky =
   | { type: "state"; state: Partial<SkyState> }
   | { type: "move"; x: number; y: number }
   | { type: "down"; x: number; y: number }
-  | { type: "gone" };
+  | { type: "gone" }
+  | { type: "stop" };
 
 export type FromSky = { type: "ready" } | { type: "fail"; why: "context" | "shader" };
 
 export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkyState, events: SkyEvents): SkyHandle {
-  const nothing: SkyHandle = { move: () => {}, down: () => {}, gone: () => {}, update: (next) => void Object.assign(state, next), dispose: () => {} };
+  const nothing: SkyHandle = { move: () => {}, down: () => {}, gone: () => {}, update: (next) => void Object.assign(state, next), dispose: (done) => done?.() };
   const gl = (canvas as HTMLCanvasElement).getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" }) as WebGLRenderingContext | null;
   if (!gl) {
     events.fail("context");
@@ -957,9 +961,10 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
       if (state.standby && (themed || sized)) owed = Math.max(owed, 1);
       if (vis || (state.standby && (themed || sized))) wake();
     },
-    dispose: () => {
+    dispose: (done) => {
       disposed = true;
       cancelAnimationFrame(raf);
+      letGo(gl, () => !!par && Object.values(linking).some((program) => !gl.getProgramParameter(program, par.COMPLETION_STATUS_KHR)), done);
     },
   };
 }

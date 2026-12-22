@@ -2,7 +2,7 @@
   The site's music, every note made here by the Web Audio API: no recordings are loaded. Each page has its own
   quiet theme, in the mood of its scene:
 
-    home        snow over a flower meadow: a music box over a soft winter pad, wind
+    home        a flower meadow at sunrise: a music box over a soft pad, wind
     about       a green meadow under a blue sky: a fingerpicked guitar over a warm pad
     projects    a temple in a valley at sunset: a koto in the old in-scale over a low drone, a far bell
     experience  a red tree above a misty valley: an electric piano, slow and warm, with a soft bass
@@ -460,9 +460,9 @@ const onVisibility = () => {
 
 let building: Promise<void> | null = null;
 
-/** Build the instruments, silent, ahead of the first note. Handing the room's echo over takes a moment by itself,
+/** Build the instruments, silent, before the first note. Handing the room's echo over takes a moment by itself,
  *  so it waits for a pause in what the page is doing, a second or so at most. */
-export function ready(ac: AudioContext) {
+function ready(ac: AudioContext) {
   return (building ??= makeSounds(ac)
     .then((sounds) => new Promise<Sounds>((go) => {
       const done = () => go(sounds);

@@ -578,10 +578,12 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
   const [failed, setFailed] = useState(false);
   const standbyRef = useRef(standby);
   const wakeRef = useRef<(() => void) | null>(null);
+  const wantedRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     standbyRef.current = standby;
     wakeRef.current?.();
+    wantedRef.current?.();
     // a meadow sent back to standby falls silent
     if (standby && soundRef.current?.playing) {
       soundRef.current.stop();
@@ -607,6 +609,7 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
     let stop: (() => void) | undefined;
     let waiting = 0;
     let gone = false;
+    let retire: (() => void) | undefined;
     const begin = () => {
       if (gone) return;
       if (html.hasAttribute("data-still")) {
@@ -631,6 +634,8 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
       }
 
       const queue = glQueue(gl);
+      // only once the canvas is off the page: in development React may set the same one up twice
+      retire = () => setTimeout(() => !canvas.isConnected && queue.retire());
       const linking = [
         link(gl, queue, GRASS_VS, GRASS_FS),
         link(gl, queue, BLOSSOM_VS, BLOSSOM_FS),
@@ -641,7 +646,7 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
       ];
       const linked = () => {
         if (gone) return;
-        if (linking.some((prog) => !queue.ready(prog))) {
+        if (linking.some((prog) => !queue.ready(prog)) || !queue.rested()) {
           waiting = requestAnimationFrame(linked);
           return;
         }
@@ -1253,12 +1258,28 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
       };
     };
     // where a still of it is showing, the meadow waits until the page is open and quiet
-    const cancel = html.hasAttribute("data-poster") ? whenQuiet(begin) : (begin(), undefined);
+    let cancel = () => {};
+    let begun = false;
+    // kept for the other theme, it is built only while nobody is doing anything (as in lib/stage-host.ts)
+    const wanted = () => {
+      if (begun || gone || (standbyRef.current && !html.hasAttribute("data-calm"))) return;
+      begun = true;
+      window.removeEventListener("calm", wanted);
+      wantedRef.current = null;
+      if (html.hasAttribute("data-poster")) cancel = whenQuiet(begin);
+      else begin();
+    };
+    window.addEventListener("calm", wanted);
+    wantedRef.current = wanted;
+    wanted();
     return () => {
       gone = true;
-      cancel?.();
+      window.removeEventListener("calm", wanted);
+      wantedRef.current = null;
+      cancel();
       cancelAnimationFrame(waiting);
       stop?.();
+      retire?.();
     };
   }, []);
 

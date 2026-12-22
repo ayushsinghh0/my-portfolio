@@ -116,8 +116,9 @@ try { if (sessionStorage.getItem("ar-scene-view")) document.documentElement.clas
   in sessionStorage).
   - data-first: until the first paint. A browser prepares its graphics for each kind of thing the first time it
     draws one (a blur, an icon, a gradient, a shadow), a tenth of a second or more each, and shows nothing until all
-    are done. So the words and cards are painted first, plain, and the ornaments with the next frame: half a second
-    sooner in a browser that has not been here before, and not to be seen in one that has (app/globals.css).
+    are done. So the words and cards are painted first, plain (1), then the scenery (2), the bars and the lamp (3),
+    and the icons and shadows with the frame after: half a second sooner in a browser that has not been here
+    before, and not to be seen in one that has (app/globals.css). A phone shows it all in the second frame.
   - data-flower: which flower stands behind the home page, by the hour (lib/scenes/bloom-lights.ts).
   - data-poster: every page opens on a sharp still of its light scene, fetched here at once in the light theme; the
     live scene, where there is one, fades in over it once the page is open and quiet. Building a scene is the
@@ -158,15 +159,20 @@ const machineScript = `
     if (now < 5000) setTimeout(beat, 50);
   };
   setTimeout(beat, 50);
-  root.setAttribute("data-first", "");
-  const rest = () => root.removeAttribute("data-first");
+  root.dataset.first = 1;
+  let step = 1;
+  const rest = () => {
+    if (touch || ++step > 3) return root.removeAttribute("data-first");
+    root.dataset.first = step;
+    requestAnimationFrame(() => requestAnimationFrame(rest));
+  };
   try {
     new PerformanceObserver((list, watch) => {
       if (!list.getEntriesByName("first-contentful-paint").length) return;
       watch.disconnect();
       requestAnimationFrame(rest);
     }).observe({ type: "paint", buffered: true });
-    addEventListener("load", () => setTimeout(rest, 1200));
+    addEventListener("load", () => setTimeout(() => step === 1 && rest(), 1200));
   } catch {
     rest();
   }
@@ -289,7 +295,8 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: hydrationSanitizerScript }} />
+        {/* only the development build compares every attribute with the server's and complains of the extras */}
+        {process.env.NODE_ENV === "development" && <script dangerouslySetInnerHTML={{ __html: hydrationSanitizerScript }} />}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: sceneViewScript }} />
         <script dangerouslySetInnerHTML={{ __html: machineScript }} />

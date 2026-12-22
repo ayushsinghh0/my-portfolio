@@ -1,13 +1,9 @@
 # Third-party notices
 
-## Photograph — `public/scenes/range-1920.webp`, `public/scenes/range-1024.webp`
+## Map tiles — `public/map/`
 
-The range behind the light-mode home scene (`lib/scenes/snow.ts`) is a photograph, modified: its sky cut away
-along the ridge, re-coloured to the scene's cold morning light, its bottom cropped, resized and re-encoded:
-"A view of a snowy mountain range at sunset" (Ingushetia, Russia) by Dmitrii Rogov.
+The small map on the home page is made of standard OpenStreetMap tiles, resized and re-encoded. Map data and
+cartography © OpenStreetMap contributors, credited on the map itself.
 
-Source: https://unsplash.com/photos/a-view-of-a-snowy-mountain-range-at-sunset-u1ZtlECe4Ug
-
-Used under the Unsplash License (https://unsplash.com/license), which allows it to be copied, modified and
-used for free, including commercially, without permission or attribution. It is credited here all the same.
-The stills of the home scene in `public/posters/` (`snow-*.webp`) show it too.
+The data is available under the Open Database License, the cartography under CC BY-SA 2.0:
+https://www.openstreetmap.org/copyright

@@ -6,7 +6,6 @@ const NAMES = ["about", "chat", "contact", "experience", "projects"] as const;
 export function pageOf(pathname: string): PageName {
   const first = pathname.split("/")[1] ?? "";
   if (!first) return "home";
-  if (first === "account") return "about";
   return NAMES.find((name) => name === first) ?? "lost";
 }
 
@@ -29,4 +28,4 @@ export const stillOf = (page: PageName, flower = Number(document.documentElement
   return `/posters/${PAGE_SCENE[page]}${page === "home" && flower ? `-${flower}` : ""}-still-${w * 4 >= h * 7 ? "w" : w * 5 >= h * 4 ? "l" : "p"}.webp`;
 };
 
-export const PAGE_RULE = `((first) => !first ? "home" : first === "account" ? "about" : ${JSON.stringify(NAMES)}.includes(first) ? first : "lost")(location.pathname.split("/")[1])`;
+export const PAGE_RULE = `((first) => !first ? "home" : ${JSON.stringify(NAMES)}.includes(first) ? first : "lost")(location.pathname.split("/")[1])`;

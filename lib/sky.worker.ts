@@ -8,5 +8,7 @@ scope.onmessage = (e) => {
   else if (m.type === "state") handle?.update(m.state);
   else if (m.type === "move") handle?.move(m.x, m.y);
   else if (m.type === "down") handle?.down(m.x, m.y);
-  else handle?.gone();
+  else if (m.type === "gone") handle?.gone();
+  else if (handle) handle.dispose(() => self.close());
+  else self.close();
 };

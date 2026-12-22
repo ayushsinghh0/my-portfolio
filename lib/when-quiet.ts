@@ -26,6 +26,21 @@ const AGAIN = 6000;
 const MODEST = { touch: 450, desk: 900 };
 const SLOW = { touch: 1700, desk: 3200 };
 
+const SIGNS = ["pointermove", "pointerdown", "wheel", "scroll", "keydown", "touchmove"] as const;
+
+/** Run something at the first sign of a reader: a move, a scroll, a key. What only gets ready for a hand (the hover
+ *  rehearsal, the sound for the first click) is not worth a moment of the page's opening. Returns a function that
+ *  calls it off. */
+export function whenSomeoneStirs(run: () => void): () => void {
+  const off = () => SIGNS.forEach((type) => window.removeEventListener(type, first, true));
+  function first() {
+    off();
+    run();
+  }
+  SIGNS.forEach((type) => window.addEventListener(type, first, { capture: true, passive: true }));
+  return off;
+}
+
 let judged = false;
 export function judge() {
   const late = (window as unknown as { __late?: number }).__late ?? 0;
@@ -44,16 +59,15 @@ export function whenQuiet(run: () => void, { light = false } = {}): () => void {
   let timer = 0;
   let raf = 0;
 
-  const STIRS = ["pointermove", "pointerdown", "wheel", "scroll", "keydown", "touchmove"] as const;
   let stirred = 0;
   const onStir = () => {
     stirred = performance.now();
   };
-  const unhook = () => STIRS.forEach((e) => window.removeEventListener(e, onStir, true));
+  const unhook = () => SIGNS.forEach((e) => window.removeEventListener(e, onStir, true));
   const steady = () => {
     if (cancelled) return;
     judge();
-    if (!light) STIRS.forEach((e) => window.addEventListener(e, onStir, { passive: true, capture: true }));
+    if (!light) SIGNS.forEach((e) => window.addEventListener(e, onStir, { passive: true, capture: true }));
     const began = performance.now();
     let last = 0;
     let even = 0;

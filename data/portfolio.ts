@@ -16,7 +16,6 @@ export type Project = {
   websiteUrl?: string;
   githubUrl: string;
   liveUrl: string;
-  videoPath: string;
   logoPath?: string;
   hasShield?: boolean;
   caseStudySections: {
@@ -58,7 +57,6 @@ export const projects: Project[] = [
     websiteUrl: "#",
     githubUrl: "https://github.com/ayushsinghh0/WorkWizard",
     liveUrl: "#",
-    videoPath: "/videos/project1.mp4",
     logoPath: "/projects/ic-workwizard.svg",
     caseStudySections: [
       {
@@ -131,7 +129,6 @@ export const projects: Project[] = [
     websiteUrl: "#",
     githubUrl: "https://github.com/ayushsinghh0/aegisid-auth-server",
     liveUrl: "#",
-    videoPath: "/videos/project1.mp4",
     logoPath: "/projects/ic-aegisid.svg",
     hasShield: true,
     caseStudySections: [
@@ -199,7 +196,6 @@ export const projects: Project[] = [
     websiteUrl: "#",
     githubUrl: "https://github.com/ayushsinghh0/Real-time-Collaborative-Drawing-App",
     liveUrl: "#",
-    videoPath: "/videos/project1.mp4",
     logoPath: "/projects/ic-drawing-app.svg",
     caseStudySections: [
       {

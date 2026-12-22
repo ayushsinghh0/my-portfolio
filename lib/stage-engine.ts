@@ -274,7 +274,8 @@ export type StageHandle = {
   leave: () => void;
   /** something about the page changed */
   update: (next: Partial<StageEnv>) => void;
-  dispose: () => void;
+  /** stop drawing and let the graphics go; `done` once that is finished */
+  dispose: (done?: () => void) => void;
 };
 
 type Surface = HTMLCanvasElement | OffscreenCanvas;
@@ -290,7 +291,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   const gl = (gl2 ?? el.getContext("webgl", opts)) as WebGLRenderingContext | null;
   if (!gl) {
     events.fail("context");
-    return { move: () => {}, down: () => {}, leave: () => {}, update: () => {}, dispose: () => {} };
+    return { move: () => {}, down: () => {}, leave: () => {}, update: () => {}, dispose: (done) => done?.() };
   }
   viewport.width = env.winW;
   viewport.height = env.winH;
@@ -381,8 +382,9 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     if (env.coarse) return cores >= 8 && mem >= 8 ? 0.6 : cores >= 6 && mem >= 4 ? 0.42 : 0.3;
     return cores >= 8 ? 1 : cores >= 4 ? 0.75 : 0.5;
   })();
-  const par = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
-  const queue = glQueue(gl);
+  // nothing is built under a hand that scrolls or types, nor, for the theme not on show, while anything moves at all
+  const hold = () => !!env.busy || (!!env.standby && !env.calm);
+  const queue = glQueue(gl, hold);
   const link = (vert: string, frag: string, attribs: Record<string, number> = {}): Linked => {
     const prog = gl.createProgram()!;
     let shaders: WebGLShader[] = [];
@@ -617,13 +619,15 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
 
   // The backdrop's shader compiles off the thread where the browser allows; it is only asked about once done.
   const build = () => {
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-    gl.bindAttribLocation(program, 0, "p");
-    gl.linkProgram(program);
+    queue.add(program, () => {
+      gl.attachShader(program, vs);
+      gl.attachShader(program, fs);
+      gl.bindAttribLocation(program, 0, "p");
+      gl.linkProgram(program);
+    });
     const ready = () => {
       if (disposed) return;
-      if (par && !gl.getProgramParameter(program, par.COMPLETION_STATUS_KHR)) {
+      if (!queue.ready(program)) {
         raf = requestAnimationFrame(ready);
         return;
       }
@@ -654,6 +658,11 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       ctx.width = canvas.width;
       ctx.height = canvas.height;
       const begin = () => {
+        if (disposed) return;
+        if (!queue.rested()) {
+          raf = requestAnimationFrame(begin);
+          return;
+        }
         built = true;
         if (!env.hidden) raf = requestAnimationFrame(frame);
       };
@@ -662,6 +671,10 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       // a generator builds in slices of about 6 ms a frame
       const slice = () => {
         if (disposed) return;
+        if (hold()) {
+          raf = requestAnimationFrame(slice);
+          return;
+        }
         queue.step();
         const end = performance.now() + 6;
         try {
@@ -702,9 +715,10 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       if (sized && built) resize();
       if (vis || (sized && env.standby)) onVisibility();
     },
-    dispose: () => {
+    dispose: (done) => {
       disposed = true;
       cancelAnimationFrame(raf);
+      queue.retire(done);
     },
   };
 }

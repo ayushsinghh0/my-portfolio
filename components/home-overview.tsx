@@ -897,7 +897,7 @@ export function HomeOverview({ chatMode = false, initialQuestion, contributions 
         <div className="chat mx-auto flex w-full max-w-[40rem] flex-col">
           <header className="chat-head">
             <span className="chat-avatar chat-avatar-lg" aria-hidden>
-              <Image src="/finalincon.png" alt="" width={96} height={96} priority />
+              <Image src="/finalincon.png" alt="" width={96} height={96} loading="eager" />
             </span>
             <h2 className="chat-title">
               <span className="jt-mute">Ask</span> <span className="jt-hand">AyushGPT</span>

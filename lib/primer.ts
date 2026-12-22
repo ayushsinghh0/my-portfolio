@@ -1,4 +1,4 @@
-import { judge, whenQuiet } from "@/lib/when-quiet";
+import { judge, whenQuiet, whenSomeoneStirs } from "@/lib/when-quiet";
 
 /*
   The first time a browser draws a new kind of thing (a glow under a card, a masked logo, the light theme's
@@ -8,6 +8,8 @@ import { judge, whenQuiet } from "@/lib/when-quiet";
   So once the page is up and the reader's hand rests, a copy of it is drawn where nobody can see it: in a frame of
   the same size over the page, without scripts, all but transparent. Its cards are hovered, its light is switched,
   and then it is thrown away. Nothing of the page itself is touched. A hand that moves puts the next step off.
+  It goes one small piece at a time, with frames for the scenery in between: all the cards at once stopped every
+  frame on the screen for most of a second.
 
   Only on a computer with power to spare: a phone has no hovers and prepares far quicker, and a modest machine is
   better left alone. A computer can also be quick as the page opens and busy a second later, so it is judged again
@@ -17,6 +19,8 @@ import { judge, whenQuiet } from "@/lib/when-quiet";
 const QUICK = 30;
 const HOVER = "primed-hover";
 const KEY = "ar-primed";
+// a browser keeps what it has prepared on disk, so once a fortnight is enough
+const KEPT = 14 * 864e5;
 const STIRS = ["pointermove", "pointerdown", "wheel", "scroll", "keydown"] as const;
 
 /** every :hover rule of the page's stylesheets again, with a class in place of :hover */
@@ -79,13 +83,37 @@ async function prime(rested: () => Promise<void>, stopped: () => boolean) {
     const doc = frame.contentDocument;
     if (!doc) return;
     const page = doc.documentElement;
-    const cards = Array.from(doc.querySelectorAll<HTMLElement>("main .home-grid > *, main .tile, main [data-premium], .dock a, .rail a, .bulb-toggle, .gpt-dock"));
-    const hover = (els: HTMLElement[], on: boolean) => {
-      for (const el of els) {
-        el.classList.toggle(HOVER, on);
-        el.querySelectorAll("*").forEach((inner) => inner.classList.toggle(HOVER, on));
-        for (let up = el.parentElement; up; up = up.parentElement) up.classList.toggle(HOVER, on);
-      }
+    const all = (selector: string) => Array.from(doc.querySelectorAll<HTMLElement>(selector));
+    // each card, and one of everything that comes in rows
+    const cards = [...all("main .home-grid > *"), ...[".dock a", ".rail a", ".bulb-toggle", ".gpt-dock", ".flower-pick"].flatMap((one) => all(one).slice(0, 1))];
+    const set = (els: Iterable<Element>, on: boolean) => {
+      for (const el of els) el.classList.toggle(HOVER, on);
+    };
+    const above = (el: Element) => {
+      const out: Element[] = [];
+      for (let up = el.parentElement; up; up = up.parentElement) out.push(up);
+      return out;
+    };
+    const blocks = [...new Set([...cards, ...all(".intro, .side-dock, .rail, .view-dock, .music-dock, .stage")])];
+    const hide = (els: HTMLElement[], on: boolean) => els.forEach((el) => (el.style.visibility = on ? "hidden" : ""));
+    // a card under the pointer with only itself on show, then what is in it, a part at a time; the cards round it
+    // step back last
+    const touch = (card: HTMLElement) => {
+      const parts = Array.from(card.querySelectorAll<HTMLElement>(card.children.length > 1 ? ":scope > *" : ":scope > * > *")).filter((el) => !el.parentElement?.closest("svg"));
+      return [
+        () => {
+          hide(blocks, true);
+          hide(parts, true);
+          card.style.visibility = "visible";
+          set([card, ...above(card), ...card.querySelectorAll("*")], true);
+        },
+        ...parts.map((el) => () => (el.style.visibility = "visible")),
+        () => hide(blocks, false),
+        () => {
+          hide(parts, false);
+          set([card, ...above(card), ...card.querySelectorAll("*")], false);
+        },
+      ];
     };
     const light = () => {
       const dark = !page.classList.contains("dark");
@@ -93,31 +121,35 @@ async function prime(rested: () => Promise<void>, stopped: () => boolean) {
       page.classList.toggle("light", !dark);
       page.style.colorScheme = dark ? "dark" : "light";
     };
-    const steps = [
-      ...[0, 1, 2, 3].map((part) => () => hover(cards.filter((_, i) => i % 4 === part), true)),
-      light,
-      () => hover(cards, false),
+    const steps: (() => void)[] = [
+      ...cards.flatMap(touch),
+      () => {
+        hide(blocks, true);
+        light();
+      },
+      ...blocks.map((el) => () => (el.style.visibility = "")),
     ];
-    await frames(6);
+    await frames(4);
     for (const step of steps) {
       await rested();
       if (stopped()) return;
       step();
-      await frames(6);
+      await frames(1);
     }
     try {
-      sessionStorage.setItem(KEY, "1");
+      localStorage.setItem(KEY, String(Date.now()));
     } catch {}
   } finally {
     frame.remove();
   }
 }
 
-/** Do it once a visit, when the page has settled. Returns a function that calls it off. */
+/** Do it once in a browser, when the page has settled and a mouse has moved on it: until then no hover is coming.
+ *  Returns a function that calls it off. */
 export function primeWhenQuiet() {
   const root = document.documentElement;
   try {
-    if (sessionStorage.getItem(KEY)) return () => {};
+    if (Date.now() - Number(localStorage.getItem(KEY)) < KEPT) return () => {};
   } catch {}
   if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return () => {};
   let off = false;
@@ -136,7 +168,8 @@ export function primeWhenQuiet() {
       look();
     });
   const end = () => STIRS.forEach((type) => window.removeEventListener(type, onStir, true));
-  const cancel = whenQuiet(() => {
+  let settle = () => {};
+  const cancel = whenSomeoneStirs(() => (settle = whenQuiet(() => {
     // the scenery starts at the same moment: let it have its first second
     timer = window.setTimeout(() => {
       void rested()
@@ -147,10 +180,11 @@ export function primeWhenQuiet() {
         .catch(() => {})
         .then(end);
     }, 1600);
-  });
+  })));
   return () => {
     off = true;
     cancel();
+    settle();
     window.clearTimeout(timer);
     end();
   };

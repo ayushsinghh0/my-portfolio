@@ -69,7 +69,7 @@ export function SceneCanvas({ onlyDark = false, standby = false }: { onlyDark?: 
       else if (m.type === "state") handle.update(m.state);
       else if (m.type === "move") handle.move(m.x, m.y);
       else if (m.type === "down") handle.down(m.x, m.y);
-      else handle.gone();
+      else if (m.type === "gone") handle.gone();
     };
     const shown = () => {
       if (disposed) return;
@@ -91,11 +91,12 @@ export function SceneCanvas({ onlyDark = false, standby = false }: { onlyDark?: 
           worker = new Worker(new URL("../lib/sky.worker.ts", import.meta.url));
           const off = canvas.transferControlToOffscreen();
           worker.onmessage = (e: MessageEvent<FromSky>) => {
+            if (disposed) return;
             if (e.data.type === "ready") shown();
             else if (e.data.why === "context") setUseWorker(false);
             else hide();
           };
-          worker.onerror = () => setUseWorker(false);
+          worker.onerror = () => !disposed && setUseWorker(false);
           worker.postMessage({ type: "init", canvas: off, state: read() } satisfies ToSky, [off]);
         } catch {
           worker?.terminate();
@@ -214,7 +215,8 @@ export function SceneCanvas({ onlyDark = false, standby = false }: { onlyDark?: 
       disposed = true;
       cancel();
       cleanups.forEach((c) => c());
-      worker?.terminate();
+      // it closes itself, once nothing of it is half built (lib/gl-queue.ts)
+      send({ type: "stop" });
       handle?.dispose();
     };
   }, [useWorker]);

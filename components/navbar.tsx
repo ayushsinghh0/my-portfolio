@@ -65,14 +65,13 @@ const watchScroll = (changed: () => void) => {
 
 export function Navbar() {
   const pathname = usePathname();
-  const normalizedPath = pathname === "/account" ? "/about" : pathname;
   const [hoveredLink, setHoveredLink] = useState<string | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
   // the menu remembers the page it was opened on, so going anywhere else shuts it without a second thought
   const [openOn, setOpenOn] = useState<string | null>(null);
   const moreOpen = openOn === pathname;
   const closeMore = () => setOpenOn(null);
-  const moreActive = moreLinks.some((link) => link.href === normalizedPath);
+  const moreActive = moreLinks.some((link) => link.href === pathname);
   // the phone bar is bare at the top of a page and takes a surface once the page moves under it
   const scrolled = useSyncExternalStore(
     watchScroll,
@@ -109,7 +108,7 @@ export function Navbar() {
           <span className="dock-rule" aria-hidden />
           <ul className="dock-list">
             {sideLinks.map((link) => {
-              const isActive = normalizedPath === link.href;
+              const isActive = pathname === link.href;
               return (
                 <li
                   key={link.href}
@@ -170,7 +169,7 @@ export function Navbar() {
         <Presence open={moreOpen} enter={scrimIn} leave={scrimOut} className="mnav-scrim" aria-hidden onClick={closeMore} />
         <nav className="mnav-bar" aria-label="Primary">
           {barLinks.map((link) => {
-            const isActive = normalizedPath === link.href;
+            const isActive = pathname === link.href;
 
             return (
               <Link
@@ -204,7 +203,7 @@ export function Navbar() {
 
             <Presence open={moreOpen} enter={menuIn} leave={menuOut} id="mnav-menu" role="menu" aria-label="More pages" className="mnav-menu">
               {moreLinks.map((link) => {
-                const isActive = normalizedPath === link.href;
+                const isActive = pathname === link.href;
 
                 return (
                   <Link

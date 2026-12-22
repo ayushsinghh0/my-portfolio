@@ -105,7 +105,6 @@
   --star: rgba(220, 234, 255, 0.72);
   --cord: #eeeeee8c;
   --rail: #eeeeee4c;
-  --hero-glow: color-mix(in oklab, var(--chart-1) 11%, transparent);
   --surface-shadow: rgba(0, 0, 0, 0.4);
 }
 
@@ -212,13 +211,6 @@ body::after {
     0 0 0 1px rgba(0, 0, 0, 0.03),
     0 2px 4px rgba(0, 0, 0, 0.05),
     0 12px 24px rgba(0, 0, 0, 0.05);
-}
-
-.dark .panel {
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.04),
-    0 -20px 80px -20px rgba(255, 255, 255, 0.12) inset;
 }
 
 .star {
@@ -442,8 +434,8 @@ body::after {
   }
 }
 
-.premium-interactive > :not(.pm-layer),
-[data-premium] > :not(.pm-layer) {
+.premium-interactive > *,
+[data-premium] > * {
   position: relative;
   z-index: 2;
 }
@@ -517,38 +509,6 @@ body::after {
 
 .contact-dot {
   animation: contact-dot-bounce 1.4s ease-in-out infinite;
-}
-
-@keyframes chat-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  45% {
-    transform: translateY(-8px);
-  }
-  70% {
-    transform: translateY(2px);
-  }
-}
-
-@keyframes float-badge {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-2.5px);
-  }
-}
-
-@keyframes shiny-text {
-  from {
-    background-position: 0 0;
-  }
-  to {
-    background-position: 100px 0;
-  }
 }
 
 @keyframes twinkle {
@@ -636,12 +596,10 @@ body::after {
   font-family: var(--font-kalam), cursive;
   font-size: 1.22em;
   line-height: 1;
-  color: var(--foreground);
   transform: rotate(-2deg);
 }
 
 .intro-hand::after {
-  content: "";
   position: absolute;
   left: -2%;
   right: -2%;
@@ -750,11 +708,6 @@ body::after {
       opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
       transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   }
-
-  .focus-group:has(.focus-item:hover) .focus-item:not(:hover) {
-    filter: blur(2px);
-    opacity: 0.3;
-  }
 }
 
 /* ---------- bento ---------- */
@@ -772,8 +725,6 @@ body::after {
 }
 
 .dark .bento-tile {
-  background: color-mix(in srgb, #fff 3%, #080808);
-  border-color: rgba(255, 255, 255, 0.07);
   box-shadow: none;
 }
 
@@ -796,10 +747,6 @@ body::after {
   position: absolute;
   max-width: none;
   user-select: none;
-}
-
-html:not(.dark) .bento-map-tiles {
-  filter: invert(1) hue-rotate(180deg) brightness(1.04) contrast(0.92);
 }
 
 @keyframes bento-fade {
@@ -1143,17 +1090,11 @@ html:not(.dark) .bento-graph-day[data-level="4"] {
 }
 
 .dark .focus-group > .focus-item > a {
-  background: color-mix(in srgb, #fff 3%, #080808);
   border: 1px solid rgba(255, 255, 255, 0.07);
   box-shadow: none;
   transition:
     border-color 0.4s ease,
     transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.dark .focus-group > .focus-item > a:hover,
-.dark .bento-tile:hover {
-  border-color: rgba(255, 255, 255, 0.16);
 }
 
 /* OpenStreetMap tiles, toned to sit quietly in either theme */
@@ -1166,11 +1107,6 @@ html.dark .bento-map-tiles {
 }
 
 /* hero name: CSS-only reveal, so it can never get stuck hidden */
-
-/* cards: gradient masks inside the card follow the card's own surface colour */
-.dark .focus-group > .focus-item > a {
-  --background: color-mix(in srgb, #fff 3%, #080808);
-}
 
 /* ---------- project cards ---------- */
 
@@ -1205,19 +1141,11 @@ html:not(.dark) .bento-map-tiles {
 .signature {
   position: relative;
   display: inline-block;
-  font-family: var(--font-sign), var(--font-kalam), cursive !important;
-  font-weight: 400 !important;
-  font-size: clamp(4.4rem, 8vw, 6.6rem);
-  line-height: 0.82;
-  letter-spacing: 0 !important;
-  padding: 0.12em 0.18em 0.02em;
   white-space: nowrap;
 }
 
 .signature-ink {
   display: inline-block;
-  padding: 0.1em 0.12em 0.16em;
-  margin: -0.1em -0.12em -0.16em;
   animation: sign-write 1.5s cubic-bezier(0.65, 0, 0.35, 1) 0.15s both;
 }
 
@@ -1258,13 +1186,13 @@ html:not(.dark) .bento-map-tiles {
     "graph graph";
 }
 
-.hg-about { grid-area: about; --tint: #a78bfa; --i: 0; }
-.hg-exp { grid-area: exp; --tint: #34d399; --i: 1; }
-.hg-proj { grid-area: proj; --tint: #facc15; --i: 2; }
-.hg-map { grid-area: map; --tint: #fb7185; --i: 3; }
-.hg-leet { grid-area: leet; --tint: #ffa116; --i: 4; }
-.hg-contact { grid-area: contact; --tint: #38bdf8; --i: 5; }
-.hg-graph { grid-area: graph; --tint: #39d353; --i: 6; }
+.hg-about { grid-area: about; --i: 0; }
+.hg-exp { grid-area: exp; --i: 1; }
+.hg-proj { grid-area: proj; --i: 2; }
+.hg-map { grid-area: map; --i: 3; }
+.hg-leet { grid-area: leet; --i: 4; }
+.hg-contact { grid-area: contact; --i: 5; }
+.hg-graph { grid-area: graph; --i: 6; }
 
 .home-grid > * {
   min-height: var(--row);
@@ -1278,12 +1206,6 @@ html:not(.dark) .bento-map-tiles {
 @media (min-width: 1024px) {
   .home-grid {
     --row: clamp(7.5rem, calc((100dvh - 21.5rem) / 3), 10rem);
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-template-rows: repeat(3, var(--row));
-    grid-template-areas:
-      "about exp proj proj"
-      "map leet contact contact"
-      "map graph graph graph";
   }
 
   .home-grid > *,
@@ -1311,7 +1233,6 @@ html:not(.dark) .bento-map-tiles {
 
 .tile {
   position: relative;
-  --tint: var(--primary);
 }
 
 .tile::after {
@@ -1479,16 +1400,6 @@ html:not(.dark) .bento-map-tiles {
 }
 
 /* contribution graph */
-.home-grid .bento-graph {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 0.7rem 1rem 0.6rem;
-}
-
-.home-grid .bento-graph-foot {
-  margin-top: 0.45rem;
-}
 
 .home-grid .bento-map-time {
   font-size: 1.8rem;
@@ -1555,7 +1466,6 @@ html:not(.dark) .bento-map-tiles {
 
   .about-grid .bento-map {
     grid-column: span 1;
-    min-height: 12.5rem;
   }
 
   .about-grid .bento-graph {
@@ -1763,11 +1673,6 @@ html:not(.dark) .bento-map-tiles {
     left: 0.75rem;
     right: auto;
   }
-
-  .home-grid .tile h3 {
-    font-size: 0.95rem;
-    line-height: 1.2;
-  }
 }
 
 .gpt-bar textarea {
@@ -1784,8 +1689,6 @@ html:not(.dark) .bento-map-tiles {
   width: 100%;
   height: 100%;
   pointer-events: none;
-  -webkit-mask-image: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.35) 0%, #000 72%);
-  mask-image: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.35) 0%, #000 72%);
 }
 
 .scene-branches-glow {
@@ -1800,20 +1703,8 @@ html:not(.dark) .scene-branches {
 /* ---------- the name ---------- */
 
 .signature {
-  font-family: var(--font-sign), Georgia, serif !important;
-  font-size: clamp(3.3rem, 6.2vw, 5rem);
-  line-height: 0.95;
-  letter-spacing: -0.035em !important;
-  padding: 0.04em 0.1em 0.06em;
-  font-style: italic;
-  background: linear-gradient(180deg, var(--foreground) 30%, color-mix(in oklab, var(--foreground) 52%, transparent));
   -webkit-background-clip: text;
   background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.signature-ink {
-  font-style: normal;
 }
 
 .signature-ink em {
@@ -1846,11 +1737,6 @@ html:not(.dark) .scene-branches {
 @media (min-width: 1024px) {
   .home-grid {
     --row: clamp(7.5rem, calc((100dvh - 21.8rem) / 3), 10rem);
-    grid-template-columns: repeat(10, minmax(0, 1fr));
-    grid-template-areas:
-      "about about about exp exp exp proj proj proj proj"
-      "map map map map leet leet contact contact contact contact"
-      "map map map map graph graph graph graph graph graph";
   }
 
   .hg-proj > a > div:last-of-type > div,
@@ -1865,14 +1751,6 @@ html:not(.dark) .scene-branches {
   --tint: initial;
 }
 
-.hg-about { --tint: #a78bfa; }
-.hg-exp { --tint: #34d399; }
-.hg-proj { --tint: #facc15; }
-.hg-map { --tint: #fb7185; }
-.hg-leet { --tint: #ffa116; }
-.hg-contact { --tint: #38bdf8; }
-.hg-graph { --tint: #39d353; }
-
 @property --spark {
   syntax: "<angle>";
   inherits: false;
@@ -1882,14 +1760,6 @@ html:not(.dark) .scene-branches {
 /* tinted fill that follows the pointer, plus the outer glow */
 .tile.tile::after {
   border-radius: 0.75rem;
-  background:
-    radial-gradient(13rem circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--tint, var(--primary)) 34%, transparent), transparent 70%),
-    linear-gradient(135deg, color-mix(in srgb, var(--tint, var(--primary)) 14%, transparent), transparent 62%);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--tint, var(--primary)) 55%, transparent),
-    inset 0 0 26px -12px var(--tint, var(--primary)),
-    0 0 18px -4px color-mix(in srgb, var(--tint, var(--primary)) 75%, transparent),
-    0 0 56px -14px var(--tint, var(--primary));
 }
 
 /* a bright current running round the edge */
@@ -1934,7 +1804,6 @@ html:not(.dark) .scene-branches {
   .tile:hover svg,
   .tile:hover .bento-stat-mark {
     color: var(--tint, currentColor);
-    filter: drop-shadow(0 0 8px color-mix(in srgb, var(--tint, transparent) 80%, transparent));
   }
 
   .tile .tile-chip svg,
@@ -1948,23 +1817,6 @@ html:not(.dark) .scene-branches {
   to {
     --spark: 360deg;
   }
-}
-
-html:not(.dark) .tile.tile::after {
-  box-shadow:
-    inset 0 0 0 1.5px color-mix(in srgb, var(--tint, var(--primary)) 80%, transparent),
-    0 14px 40px -14px var(--tint, var(--primary));
-}
-
-/* ---------- LeetCode tile fits its row ---------- */
-
-.home-grid .bento-stat {
-  gap: 0.35rem;
-  padding: 0.7rem 0.9rem;
-}
-
-.home-grid .bento-stat-value {
-  font-size: 1.45rem;
 }
 
 /* ---------- contribution graph: fills its card and answers the pointer ---------- */
@@ -1992,7 +1844,6 @@ html:not(.dark) .tile.tile::after {
   align-items: center;
   gap: 0.25rem;
   margin-left: auto;
-  color: #39d353;
   opacity: 0;
   translate: -6px 0;
   transition:
@@ -2151,14 +2002,6 @@ html:not(.dark) .bento-stat-label {
 
 /* ---------- hover: a quiet wash of colour, no glow, no bright border ---------- */
 
-.hg-about { --tint: #b3a6f2; }
-.hg-exp { --tint: #7fd1ae; }
-.hg-proj { --tint: #e59ac0; }
-.hg-map { --tint: #6fc3cf; }
-.hg-leet { --tint: #ffa116; }
-.hg-contact { --tint: #82b1ee; }
-.hg-graph { --tint: #6fcf8a; }
-
 .tile.tile::before {
   display: none;
 }
@@ -2166,7 +2009,6 @@ html:not(.dark) .bento-stat-label {
 .tile.tile::after,
 html:not(.dark) .tile.tile::after {
   background: radial-gradient(11rem circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--tint, var(--primary)) 15%, transparent), transparent 72%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint, var(--primary)) 26%, transparent);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -2323,7 +2165,6 @@ html:not(.dark) .tile.tile::after {
 /* light theme cards sit on footage: frosted glass instead of flat white */
 html:not(.dark) .bento-tile,
 html:not(.dark) .focus-group > .focus-item > a {
-  background: rgba(255, 255, 255, 0.72);
   --background: rgba(255, 255, 255, 0);
   border: 1px solid rgba(255, 255, 255, 0.6);
   box-shadow: 0 10px 30px -18px rgba(40, 30, 60, 0.45);
@@ -3148,10 +2989,7 @@ li:focus-within > .dock-tip {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  height: 2rem;
-  padding: 0 0.8rem;
   border-radius: 999px;
-  font-size: 0.82rem;
   font-weight: 500;
   letter-spacing: 0.02em;
   text-transform: lowercase;
@@ -3470,51 +3308,27 @@ li:focus-within > .dock-tip {
 /* ---------- phone: everything a size smaller, with more air ---------- */
 
 @media (max-width: 639px) {
-  .signature {
-    font-size: clamp(2.7rem, 13.4vw, 3.3rem);
-  }
 
   .hero-role.hero-role {
-    font-size: 0.8rem;
     font-weight: 500;
     letter-spacing: 0.04em;
   }
 
   .intro .intro-lead {
-    max-width: 19.5rem;
     margin-inline: auto;
-    font-size: 0.88rem;
     line-height: 1.55;
   }
 
   .intro .intro-status {
     gap: 0.45rem;
-    height: 1.75rem;
     padding: 0 0.7rem;
-    font-size: 0.72rem;
-  }
-
-  .home-grid {
-    --row: 5.5rem;
-    gap: 0.55rem;
-    margin-top: 0.9rem;
-  }
-
-  .home-grid .hg-proj {
-    min-height: 7.6rem;
-  }
-
-  .home-grid .hg-map {
-    min-height: 9.5rem;
   }
 
   .home-grid .tile h3 {
-    font-size: 0.86rem;
     line-height: 1.25;
   }
 
   .home-grid .tile p {
-    font-size: 0.72rem;
     line-height: 1.4;
   }
 
@@ -3618,7 +3432,6 @@ html[data-page="about"]:not(.dark) body main {
   right: 1rem;
   bottom: calc(1rem + env(safe-area-inset-bottom));
   z-index: 45;
-  display: inline-flex;
   align-items: center;
   gap: 0.5rem;
   min-height: 2.75rem;
@@ -3761,25 +3574,9 @@ html[data-page="about"]:not(.dark) body main {
 }
 
 .music-toggle {
-  display: grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 999px;
   color: color-mix(in oklab, var(--foreground) 62%, transparent);
   background: color-mix(in oklab, var(--background) 55%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
-  -webkit-backdrop-filter: var(--glass-off, blur(10px));
-  backdrop-filter: var(--glass-off, blur(10px));
-  cursor: pointer;
-  transition:
-    color 0.25s ease,
-    border-color 0.25s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-
-html:not(.dark) .music-toggle {
-  background: rgba(255, 252, 250, 0.55);
 }
 
 .music-toggle:hover {
@@ -3789,28 +3586,17 @@ html:not(.dark) .music-toggle {
 
 .music-toggle:focus-visible {
   outline: 2px solid color-mix(in oklab, var(--foreground) 45%, transparent);
-  outline-offset: 2px;
 }
 
 .music-bars {
   display: flex;
   align-items: flex-end;
-  gap: 2px;
-  height: 0.85rem;
 }
 
 .music-bars i {
-  width: 2px;
   height: 100%;
-  border-radius: 1px;
   background: currentColor;
   transform-origin: 50% 100%;
-  transform: scaleY(0.22);
-  transition: transform 0.45s ease;
-}
-
-.music-toggle[aria-pressed="true"] .music-bars i {
-  transform: scaleY(0.42);
 }
 
 /* small, slow and quiet: it moves even where motion is reduced, so it never looks broken */
@@ -3897,14 +3683,6 @@ html:not(.dark) .music-toggle {
   .home-grid .tile:hover {
     translate: none;
     z-index: auto;
-  }
-
-  .dark .tile.tile:hover {
-    background-color: rgba(14, 14, 15, 0.78);
-  }
-
-  .dark .home-grid .focus-item.tile:not(.bento-tile):hover {
-    background-color: transparent;
   }
 
   .bento-stat:hover .bento-stat-mark {
@@ -4357,7 +4135,7 @@ html.scene-only {
   transition: opacity 0.7s ease;
 }
 
-html.scene-only :is(.stage-veil, .scene-veil, .meadow-veil, .lake-veil) {
+html.scene-only :is(.stage-veil, .scene-veil, .meadow-veil) {
   opacity: 0;
 }
 
@@ -5594,11 +5372,6 @@ html:not(.dark) .mnav-light .lt-rays {
 
   .dark .music-dock .music-toggle {
     background: rgba(20, 20, 22, 0.78);
-  }
-
-  /* Home: once the AyushGPT bar has come up, the switch stands just above it */
-  html[data-dock-up] .music-dock {
-    bottom: calc(4.1rem + env(safe-area-inset-bottom));
   }
 
   /* the last line of every page keeps clear of it */
@@ -7449,7 +7222,6 @@ html:not(.dark) .ct-icon {
 }
 
 html:not(.dark) .page-sub {
-  font-weight: 400;
   color: color-mix(in oklab, var(--foreground) 80%, transparent);
 }
 
@@ -7762,43 +7534,10 @@ html[data-poster] .meadow-stage[data-ready] .meadow-canvas {
    A capable machine keeps every loop running: there, calm only draws the scene a little less often, and a page
    that stops moving while it is read looks stuck. */
 html[data-lite][data-calm]
-  :is(
-    .star,
-    .aot-scene,
-    .aot-atmosphere,
-    .aot-clouds,
-    .aot-sunray-a,
-    .aot-sunray-b,
-    .aot-wall-back,
-    .aot-wall-mid,
-    .aot-wall-front,
-    .aot-trees,
-    .aot-hills,
-    .aot-dust,
-    .aot-leaf,
-    .aot-butterfly,
-    .aot-butterfly-core,
-    .aot-bfly-wing,
-    .marquee-track,
-    .marquee-track-vertical,
-    .animate-marquee,
-    .animate-marquee-vertical,
-    .project-marquee-track,
-    .project-strip-track,
-    .contact-message-track,
-    .contact-dot,
-    .chat-float,
-    .float-badge,
-    .shiny-text,
-    .shiny-overlay-text,
-    .bfly-wing,
-    .bulb-swing,
-    .bulb-halo,
-    .intro-spark
-  ),
-html[data-lite][data-calm] :is(.project-sheen, .intro-dot, .bento-map-pin, .exp-dot)::before,
-html[data-lite][data-calm] :is(.project-sheen, .intro-dot, .bento-map-pin, .exp-dot)::after,
-html[data-lite][data-calm] .home-grid .tile a > div:nth-child(2) svg {
+  :is(.star, .aot-leaf, .project-strip-track, .contact-message-track, .contact-dot, .bulb-swing, .bulb-halo, .intro-spark),
+    html[data-lite][data-calm] :is(.intro-dot, .bento-map-pin, .exp-dot)::before,
+    html[data-lite][data-calm] :is(.intro-dot, .bento-map-pin, .exp-dot)::after,
+    html[data-lite][data-calm] .home-grid .tile a > div:nth-child(2) svg {
   animation-play-state: paused !important;
 }
 
@@ -7821,7 +7560,7 @@ html[data-lite] .mnav[data-solid="true"] .mnav-bar {
   background: color-mix(in oklab, var(--background) 94%, transparent);
 }
 
-html[data-lite] :is(.view-toggle, .music-toggle, .rail-link, .ambient-sound, .view-hint, .nf-btn) {
+html[data-lite] :is(.view-toggle, .music-toggle, .rail-link, .ambient-sound, .nf-btn) {
   background: color-mix(in oklab, var(--background) 88%, transparent);
 }
 
@@ -7963,7 +7702,7 @@ html:not(.dark) .chat-bubble.chat-bubble {
 }
 /* dark: tiles and fields are solid, the page's own black lifted a shade, so the roots pass behind them
    instead of running through the words and the typing */
-.dark :is(.ct-mail, .ct-field input, .ct-field textarea, .ct-icon, .ct-avail, .cv-tile, .exp-status) {
+.dark :is(.ct-mail, .ct-icon, .ct-avail, .cv-tile, .exp-status) {
   background-color: color-mix(in oklab, var(--foreground) 3.5%, var(--background));
 }
 
@@ -8637,8 +8376,8 @@ html:not(.dark) .pc-sign-pad {
 
 /* the first paint is the words and the cards, plain; what needs the graphics chip prepared comes with the next frame
    (data-first in app/layout.tsx) */
-html[data-first]
-  :is(.side-dock, .rail, .bulb-toggle, .music-dock, .view-dock, .flower-picker, .gpt-dock, .mnav, .starfield, .stage),
+html[data-first="1"] :is(.starfield, .stage),
+html:is([data-first="1"], [data-first="2"]) :is(.side-dock, .rail, .bulb-toggle, .music-dock, .view-dock, .flower-picker, .gpt-dock, .mnav),
 html[data-first][data-page="home"] main :is(svg, img:not([fetchpriority])) {
   visibility: hidden !important;
 }

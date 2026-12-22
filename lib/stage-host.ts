@@ -82,7 +82,14 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     else if (m.type === "env") handle.update(m.env);
     else if (m.type === "move") handle.move(m.x, m.y);
     else if (m.type === "down") handle.down(m.x, m.y);
-    else handle.leave();
+    else if (m.type === "leave") handle.leave();
+  };
+  // a scene is never cut off mid-build: it closes itself once that is safe (lib/gl-queue.ts)
+  const letGo = () => {
+    send({ type: "stop" });
+    worker = null;
+    handle?.dispose();
+    handle = null;
   };
   const shown = () => {
     if (disposed) return;
@@ -101,10 +108,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
   // a modest phone that cannot keep up at all: the sharp still comes back, here and on the pages after this one
   const weak = () => {
     lowerTier("low");
-    worker?.terminate();
-    worker = null;
-    handle?.dispose();
-    handle = null;
+    letGo();
     canvas.style.opacity = "0";
     canvas.parentElement?.removeAttribute("data-ready");
     canvas.parentElement?.setAttribute("data-failed", "");
@@ -127,6 +131,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
         worker = source.worker();
         const off = canvas.transferControlToOffscreen();
         worker.onmessage = (e: MessageEvent<FromStage>) => {
+          if (disposed) return;
           if (e.data.type === "ready") shown();
           else if (e.data.type === "slow") slow();
           else if (e.data.type === "weak") weak();
@@ -134,6 +139,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
           else hide();
         };
         worker.onerror = (e) => {
+          if (disposed) return;
           if (process.env.NODE_ENV !== "production") console.warn("[stage] worker failed:", e.message, e.filename, e.lineno);
           options.onWorkerFailed();
         };
@@ -250,16 +256,30 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     });
   };
 
-  const cancel = whenQuiet(start);
+  // One kept for the other theme is built only while nobody is doing anything, whichever page that is on; if the
+  // theme is switched before that, at once.
+  let cancel = () => {};
+  let begun = false;
+  const wanted = () => {
+    if (begun || disposed || (options.standby?.current && !root.hasAttribute("data-calm"))) return;
+    begun = true;
+    window.removeEventListener("calm", wanted);
+    cancel = whenQuiet(start);
+  };
+  window.addEventListener("calm", wanted);
+  wanted();
 
   return {
     stop: () => {
       disposed = true;
+      window.removeEventListener("calm", wanted);
       cancel();
       cleanups.forEach((c) => c());
-      worker?.terminate();
-      handle?.dispose();
+      letGo();
     },
-    sync: () => send({ type: "env", env: readEnv() }),
+    sync: () => {
+      send({ type: "env", env: readEnv() });
+      wanted();
+    },
   };
 }
