@@ -21,7 +21,11 @@ export const PAGE_SCENE: Record<PageName, "snow" | "meadow" | "peak" | "road" | 
   lost: "road",
 };
 
-/** a sharp still of a scene, upright or sideways as the window is (the stylesheet shows the same file) */
-export const stillOf = (page: PageName) => `/posters/${PAGE_SCENE[page]}-still-${window.innerWidth * 5 >= window.innerHeight * 4 ? "l" : "p"}.webp`;
+/** a sharp still of a scene, in the shape nearest the window's (the stylesheet shows the same file, and the
+    script in app/layout.tsx asks for it early): w for a laptop or desktop window, l sideways, p upright */
+export const stillOf = (page: PageName) => {
+  const { innerWidth: w, innerHeight: h } = window;
+  return `/posters/${PAGE_SCENE[page]}-still-${w * 4 >= h * 7 ? "w" : w * 5 >= h * 4 ? "l" : "p"}.webp`;
+};
 
 export const PAGE_RULE = `((first) => !first ? "home" : first === "account" ? "about" : ${JSON.stringify(NAMES)}.includes(first) ? first : "lost")(location.pathname.split("/")[1])`;

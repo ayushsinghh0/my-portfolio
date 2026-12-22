@@ -1732,8 +1732,8 @@ export function snowStage(): StageConfig {
   // the photograph: decoded and waiting to go on the chip, then on it
   let bmp: ImageBitmap | null = null;
   let photo: Photo | null = null;
-  // how far it has faded in (by the time that passes, not the scene clock, which a test may hold still)
-  let shown = 0;
+  // it could not be had: the scene stands without it
+  let missing = false;
   const fit = new Float32Array(4);
   return {
     name: "snow",
@@ -1744,9 +1744,10 @@ export function snowStage(): StageConfig {
     maxScale: 1.25,
     onInit: function* (ctx) {
       // the photograph comes in while the field is planted (a page under 1100 pixels across, or a modest
-      // machine, takes the smaller copy) and fades in over the sky meanwhile
+      // machine, takes the smaller copy)
       fetchPhoto(ctx.width >= 1100 && ctx.density >= 0.75 ? PHOTO.urls.big : PHOTO.urls.small).then((b) => {
         bmp = b;
+        missing = !b;
       });
       if (ctx.gl2) snow = yield* makeSnow(ctx.gl2, ctx);
       snow?.setHaze(new Float32Array(HAZE_RGB));
@@ -1755,18 +1756,20 @@ export function snowStage(): StageConfig {
       fitPhoto(ctx.width / Math.max(1, ctx.height), fit);
       ctx.gl.uniform1i(ctx.u("uPhoto"), 2);
       ctx.gl.uniform4fv(ctx.u("uFit"), fit);
-      if (photo) shown = Math.min(1, shown + ctx.dt / 1.2);
-      ctx.gl.uniform1f(ctx.u("uShown"), shown);
+      ctx.gl.uniform1f(ctx.u("uShown"), photo ? 1 : 0);
       snow?.frame(ctx);
     },
     onDraw: (ctx) => {
       snow?.draw(ctx);
       if (bmp && !photo) {
         photo = upload(ctx.gl, bmp);
+        missing = !photo;
         bmp.close();
         bmp = null;
       }
     },
+    // the page keeps the still picture until the mountains are in
+    whole: () => !!photo || missing,
     onDown: (x, y) => snow?.press(x, y),
   };
 }

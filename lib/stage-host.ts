@@ -72,6 +72,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     // behind the loading screen frames stall while the browser builds what the page needs: the scene must not
     // take that for a slow machine
     busy: typing || scrolling || root.hasAttribute("data-loading"),
+    loading: root.hasAttribute("data-loading"),
     calm: root.hasAttribute("data-calm"),
     lite: root.hasAttribute("data-lite"),
     standby: !!options.standby?.current,

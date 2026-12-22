@@ -3,17 +3,19 @@
 import { useEffect } from "react";
 import { pageOf, stillOf } from "@/components/page-name";
 import type { SceneReady } from "@/lib/stage-host";
-import { lowerTier } from "@/lib/tier";
+import { lowerTier, markRoom } from "@/lib/tier";
 
 /*
   What the loading screen is for. On a first visit a browser has to prepare its drawing for every kind of thing
   a page shows (a gradient, a blur, a masked logo, a glow under a card), and the screen freezes for a moment each
   time it meets a new one: that is why a page can feel slow for its first minutes and fine afterwards. So
   behind the loading screen (components/loader.tsx, counted by the head script in app/layout.tsx) the page is
-  shown to the browser piece by piece, its scenery is started, both themes and every hover state are drawn once,
-  and the other theme's scenery is built and set waiting. Once the count reaches a hundred all of that is done
-  and the page simply works. A step that is still going when the time is up is undone and left: the screen never
-  stays longer than its few seconds.
+  shown to the browser piece by piece. That comes first and alone: on a computer that is already busy it takes all
+  the time there is, and the browser draws every tab through the same process, so asking for more at once would
+  hold up the whole browser. Only a computer that is done early goes on to the rest: the live scenery is started,
+  and the other theme and every hover state are drawn once. A step that is still going when the time is up is
+  undone and left. The screen lifts once frames come evenly again, so what lies beneath is really drawn, and
+  never stays longer than its few seconds.
 
   A touch screen needs none of that: it has no hovers, and its browser prepares its drawing far quicker. There the
   steps are only the ones a reader would notice: the letters have come, the page has been drawn and answers, the
@@ -34,11 +36,13 @@ type Warm = {
 
 // the steps stop starting a little before the screen's limit (app/layout.tsx), so the last of them has drawn
 // before it lifts; the ones that make switching theme instant may start a little later than the rest
-const STOP_BY = 3000;
-const THEMES_BY = 3300;
+const STOP_BY = 2700;
+const THEMES_BY = 3000;
 // the page is back in its own theme by then, whatever the other theme's step has reached, so it is drawn once
-// more before the screen lifts (at 3.75 s at the latest) rather than changing colour as the screen goes
-const BACK_BY = 3450;
+// more before the screen lifts (before four seconds) rather than changing colour as the screen goes
+const BACK_BY = 3150;
+// a computer that has drawn the page by now has the time (and the power) for more than the page itself
+const ROOM_BY = 2400;
 
 // how far behind a phone may run behind the screen before it is taken for a modest one, and for a slow one. (A
 // good phone scores under 250, one four times slower about 700, six times about 1300, ten times over 2300.)
@@ -50,8 +54,9 @@ function judge(warm: Warm) {
   else if (warm.lost > MODEST) lowerTier("mid");
 }
 
-/** a few frames in a row drawn on time: the browser has caught up with what it was just shown */
-function settle(warm: Warm, longest = 1000) {
+/** a few frames in a row drawn on time: the browser has caught up with what it was just shown. (The first two or
+ *  three can come on time with everything still to be drawn, waiting in line; ten cannot.) */
+function settle(warm: Warm, longest = 1000, enough = 3) {
   return new Promise<void>((resolve) => {
     const began = performance.now();
     let last = 0;
@@ -61,30 +66,29 @@ function settle(warm: Warm, longest = 1000) {
       seen++;
       if (last) even = now - last < 40 ? even + 1 : 0;
       last = now;
-      if ((seen > 2 && even >= 3) || now - began > longest || warm.done) resolve();
+      if ((seen > 2 && even >= enough) || now - began > longest || warm.done) resolve();
       else requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
 }
 
-/** which scenery has drawn its first frames: the one on show, and the one kept ready for the other theme */
-const drawn = { shown: false, standby: false };
+/** has the scenery on show drawn its first frames? */
+let shown = false;
 const onSceneReady = (e: Event) => {
-  if ((e as SceneReady).detail?.standby) drawn.standby = true;
-  else drawn.shown = true;
+  if (!(e as SceneReady).detail?.standby) shown = true;
 };
 
-function sceneDrawn(standby: boolean, longest: number) {
+function sceneDrawn(longest: number) {
   return new Promise<void>((resolve) => {
-    if (standby ? drawn.standby : drawn.shown) return resolve();
+    if (shown) return resolve();
     const done = () => {
       window.removeEventListener("scene-ready", onReady);
       window.clearTimeout(timer);
       resolve();
     };
     const onReady = (e: Event) => {
-      if (!!(e as SceneReady).detail?.standby === standby) done();
+      if (!(e as SceneReady).detail?.standby) done();
     };
     const timer = window.setTimeout(done, longest);
     window.addEventListener("scene-ready", onReady);
@@ -123,7 +127,7 @@ function hoverSheet() {
   return style;
 }
 
-/** pointer events the page's own scripts answer (the fire along the branches, the light following a card).
+/** pointer events the page's own scripts answer (the light following a card).
  *  Never a pointerup: the music waits for the reader's first real one to start (components/ambient-music.tsx). */
 function pointer(type: "pointermove" | "pointerdown", target: Element, x: number, y: number) {
   try {
@@ -137,6 +141,20 @@ function onScreen(selector: string) {
     const box = el.getBoundingClientRect();
     return box.width > 8 && box.height > 8 && box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
   });
+}
+
+/** the page in a dozen parts at most: the largest is divided into what it holds, until there are enough */
+function parts() {
+  const main = document.querySelector<HTMLElement>(".site-main");
+  let blocks = main ? [main] : [];
+  const size = (el: HTMLElement) => el.offsetWidth * el.offsetHeight;
+  const inside = (el: HTMLElement) => Array.from(el.children).filter((c): c is HTMLElement => c instanceof HTMLElement && size(c) > 0);
+  for (let i = 0; i < 24 && blocks.length < 10; i++) {
+    const next = blocks.filter((el) => inside(el).length > 0 && size(el) > 30000).sort((a, b) => size(b) - size(a))[0];
+    if (!next) break;
+    blocks = blocks.flatMap((el) => (el === next ? inside(el) : [el]));
+  }
+  return blocks;
 }
 
 /** a pointer arriving on a card (or leaving it), for the scripts that tilt and light the cards */
@@ -178,29 +196,31 @@ export function Warmup() {
     let cancelled = false;
     const time = (by = STOP_BY) => !cancelled && !warm.done && performance.now() < by;
 
-    // a phone or tablet: see the note at the top
-    const runTouch = async () => {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const startScenes = () => {
       warm.scenes = true;
       window.dispatchEvent(new Event("warm-scenes"));
+    };
+    // the still picture the light theme opens on
+    const pictured = async () => {
+      if (root.classList.contains("dark")) return;
+      const still = new Image();
+      still.src = stillOf(pageOf(window.location.pathname));
+      await Promise.race([still.decode().catch(() => {}), wait(900)]);
+    };
+
+    // a phone or tablet: see the note at the top
+    const runTouch = async () => {
+      startScenes();
       warm.at(45, 75, "Setting the type");
-      const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
       await Promise.race([document.fonts?.ready, wait(1200)]);
       warm.at(75, 96, "Drawing the page");
-      const picture = root.classList.contains("dark") ? "" : stillOf(pageOf(window.location.pathname));
-      if (picture) {
-        const still = new Image();
-        still.src = picture;
-        await Promise.race([still.decode().catch(() => {}), wait(900)]);
-      }
+      await pictured();
       await settle(warm, 700);
       judge(warm);
     };
 
     const run = async () => {
-      // the scenery starts building at once, in its workers: by the time the page has been drawn it is ready
-      warm.scenes = true;
-      window.dispatchEvent(new Event("warm-scenes"));
-
       // the other theme, by its class alone (the screen keeps its own colours, data-tone); put back however the
       // steps end
       let other = false;
@@ -263,10 +283,6 @@ export function Warmup() {
         if (tilt) enter(tilt, on);
       };
       undo.push(() => lean(false));
-      // the fire the pointer lights along the branches of the dark scenery, and the pointer gone again
-      const fire = () => {
-        if (root.classList.contains("dark")) pointer("pointermove", document.body, innerWidth * 0.1, innerHeight * 0.25);
-      };
       const away = () => pointer("pointermove", document.body, -9999, -9999);
       undo.push(away);
 
@@ -274,16 +290,31 @@ export function Warmup() {
       // words are only ever drawn in their own letters
       warm.at(8, 22, "Setting the type");
       root.setAttribute("data-warm", "frame");
-      await Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1000))]);
+      await Promise.race([Promise.all([document.fonts?.ready, pictured()]), wait(1000)]);
       await settle(warm);
-      if (!time(THEMES_BY)) return;
 
-      // 2. the page itself, with the pointer on the lamp (and lighting the branches on its way there) and on the
-      // cards: the first card a reader touches is in this theme, and its hover then draws nothing new
+      // 2. the page itself, and nothing else, a few parts at a time: each asks the browser for a few new kinds of
+      // drawing, and between them it can see to its other tabs and to the count on this screen
       warm.at(22, 42, "Drawing the page");
+      const held = parts();
+      for (const el of held) el.classList.add("warm-hold");
+      const show = (n: number) => {
+        for (const el of held.splice(0, n)) el.classList.remove("warm-hold");
+      };
+      undo.push(() => show(held.length));
       root.setAttribute("data-warm", "frame page");
+      while (held.length && time()) {
+        show(2);
+        await settle(warm, 450);
+      }
+      show(held.length);
+      await settle(warm, 2600, 6);
+      if (!time(ROOM_BY)) return;
+      startScenes();
+
+      // then the pointer on the lamp and on the cards: the first card a reader touches is in this theme, and its
+      // hover then draws nothing new
       hover(lamp, true);
-      fire();
       hover(card, true);
       lean(true);
       await settle(warm, 1400);
@@ -298,7 +329,6 @@ export function Warmup() {
       hover(card, false);
       lean(false);
       settleTransitions();
-      fire();
       const left = () => Math.max(150, BACK_BY - performance.now());
       await settle(warm, left());
       if (!time(BACK_BY)) return home();
@@ -320,16 +350,13 @@ export function Warmup() {
       if (!time()) return;
 
       // 4. back in this theme, every hover state at once: the glows, the cards that pop out, the dock's labels,
-      // the cards tilting under the pointer, the fire in the branches behind them (the dark scenery answers
-      // clicks)
+      // the cards tilting under the pointer
       warm.at(56, 70, "Lighting the cards");
       const all = Array.from(document.body.querySelectorAll<HTMLElement>("*"));
       hover(all, true);
       const cards = onScreen("main .tile, main [data-premium], .dock a").slice(0, 8);
       for (const card of cards) enter(card, true);
       undo.push(() => cards.forEach((card) => enter(card, false)));
-      if (root.classList.contains("dark")) pointer("pointerdown", document.body, 24, innerHeight * 0.4);
-      undo.push(() => pointer("pointermove", document.body, -9999, -9999));
       await settle(warm);
       hover(all, false);
       cards.forEach((card) => enter(card, false));
@@ -374,23 +401,21 @@ export function Warmup() {
       toOther(false);
       if (!time()) return;
 
-      // 7. the scenery: the one on show, then the other theme's, kept waiting (components/scene-backdrop.tsx),
-      // with what time is left
+      // everything done with time to spare: this machine may also keep the other theme's scenery ready, once the
+      // reader pauses (components/scene-backdrop.tsx)
+      if (!root.hasAttribute("data-lite")) markRoom();
+
+      // 7. the night sky, with what time is left (a light scene has its still, and starts after the screen)
       warm.at(95, 99, "Painting the scenery");
-      if (!root.hasAttribute("data-still")) {
-        await sceneDrawn(false, Math.max(0, STOP_BY - performance.now()));
-        if (!time()) return;
-        const both = !root.hasAttribute("data-lite") && !window.matchMedia("(pointer: coarse)").matches;
-        if (both && document.querySelector(".starfield[data-only-dark], .stage, .meadow-stage")) {
-          await sceneDrawn(true, Math.max(0, STOP_BY - performance.now()));
-        }
-      }
+      if (root.classList.contains("dark")) await sceneDrawn(Math.max(0, STOP_BY - performance.now()));
     };
 
     (warm.touch ? runTouch() : run())
       .catch(() => {})
-      .finally(() => {
+      .then(async () => {
         restore();
+        // the screen lifts on a page that is drawn, not on one still waiting in line to be
+        if (!warm.touch && !cancelled) await settle(warm, 3000, 8);
         if (!cancelled) warm.finish();
       });
     return () => {

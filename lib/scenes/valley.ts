@@ -8,10 +8,10 @@ import { type StageConfig, viewport, makeBirds, BIRDS_GLSL, TRAIL, type FrameCon
   Almost none of it moves, so almost none of it is drawn more than once. The mountains, trees, temple and
   ground are painted one time into a texture the size of the canvas (again only when the canvas changes
   size), the clouds into another that is slid along as they drift (and painted again about twice a minute),
-  and the shape of the water into a third. Each is painted by its own small shader, so they compile quickly
-  and side by side. What runs every frame is a light shader that lays those pictures together and adds what
-  does move: the water's ripples, glints and the rings the pointer leaves, the swans, the birds, the sun's
-  glow. It is ready first, and shows the sky at once; the rest fades in as it is painted.
+  and the shape of the water into a third. Each is painted by its own small shader, one part a frame. What
+  runs every frame is a light shader that lays those pictures together and adds what does move: the water's
+  ripples, glints and the rings the pointer leaves, the swans, the birds, the sun's glow. The page shows a
+  still picture of the scene until every part is made.
 
   Over the backdrop stands a real meadow: thousands of instanced grass blades in perspective, lined up with
   the painted horizon, swaying in rolling gusts and parting where the pointer passes. Scrolling carries the
@@ -706,7 +706,7 @@ uniform vec4 uTrail[${TRAIL}];    // the rings the pointer leaves on water: x, y
 uniform sampler2D uLand;          // mountains, trees, temple, ground: painted once
 uniform sampler2D uData;          // water, how much of it stream, how near its edge; the temple's window light
 uniform sampler2D uCloud;         // the clouds' light and cover, and the evening's bands
-uniform vec4 uBake;               // how far the land has faded in; the clouds; how far the clouds have drifted since painted; 1 once the water is known
+uniform vec4 uBake;               // 1 once the land is painted; the clouds; how far the clouds have drifted since painted; 1 once the water is known
 uniform vec2 uCloudMap;           // the cloud picture's left edge in the scene, and its width
 ${SKY_GLSL}
 vec2 sceneCoord(){ return vec2((gl_FragCoord.x - 0.5 * uRes.x) / uRes.y + uView, gl_FragCoord.y / uRes.y); }
@@ -1013,7 +1013,6 @@ in float vCover;
 uniform vec3 uMul;
 uniform vec3 uAdd;
 uniform vec2 uRes;
-uniform float uFade;
 out vec4 outColor;
 // the painted ground far off, which the farthest blades melt into
 vec3 sheet(float sx, float d){
@@ -1054,7 +1053,7 @@ void main(){
   vec2 uv = gl_FragCoord.xy / uRes;
   c *= 1.0 - 0.15 * pow(clamp(length((uv - 0.5) * vec2(1.0, 0.85)) * 1.3, 0.0, 1.0), 2.4);
   // soft edges, so thin blades shimmer rather than stair-step
-  float a = clamp((1.0 - abs(vSide)) * vWpx * 0.5 + 0.5, 0.0, 1.0) * vCover * uFade;
+  float a = clamp((1.0 - abs(vSide)) * vWpx * 0.5 + 0.5, 0.0, 1.0) * vCover;
   outColor = vec4(c * a, a);
 }`;
 
@@ -1266,7 +1265,7 @@ function makeMeadow(ctx: FrameContext, gl: WebGL2RenderingContext) {
     const loc = (n: string) => gl.getUniformLocation(prog, n);
     const U = {
       cam: loc("uCam"), px: loc("uPx"), noise: loc("uNoise"), trailP: loc("uTrailP"), trailV: loc("uTrailV"),
-      mul: loc("uMul"), add: loc("uAdd"), res: loc("uRes"), fade: loc("uFade"),
+      mul: loc("uMul"), add: loc("uAdd"), res: loc("uRes"),
     };
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
@@ -1318,7 +1317,6 @@ function makeMeadow(ctx: FrameContext, gl: WebGL2RenderingContext) {
     const trailV = new Float32Array(GT * 4);
     let next = 1;
     let rest = 0;
-    let grown = 0;
     const last = { x: 0, z: 0, t: 0, ok: false };
     const put = (a: Float32Array, i: number, x: number, y: number, z: number, w: number) => {
       a[i * 4] = x;
@@ -1331,7 +1329,6 @@ function makeMeadow(ctx: FrameContext, gl: WebGL2RenderingContext) {
       const aspect = ctx.width / Math.max(1, ctx.height);
       rebuild(aspect, ctx.view);
       if (count === 0) return;
-      grown = Math.min(1, grown + ctx.dt / 0.7);
 
       for (let i = 1; i < GT; i++) {
         trailP[i * 4 + 3] += ctx.dt;
@@ -1367,7 +1364,7 @@ function makeMeadow(ctx: FrameContext, gl: WebGL2RenderingContext) {
 
       gl.useProgram(prog);
       gl.bindVertexArray(vao);
-      gl.uniform4f(U.cam, aspect, ctx.view, grown * grown * (3 - 2 * grown), ctx.time);
+      gl.uniform4f(U.cam, aspect, ctx.view, 1, ctx.time);
       gl.uniform1f(U.px, 1 / Math.max(1, ctx.height));
       gl.uniform1i(U.noise, 0);
       gl.uniform4fv(U.trailP, trailP);
@@ -1375,7 +1372,6 @@ function makeMeadow(ctx: FrameContext, gl: WebGL2RenderingContext) {
       gl.uniform3fv(U.mul, ctx.grade.mul);
       gl.uniform3fv(U.add, ctx.grade.add);
       gl.uniform2f(U.res, ctx.width, ctx.height);
-      gl.uniform1f(U.fade, grown);
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1582,7 +1578,7 @@ function makeFireflies(ctx: FrameContext, gl: WebGL2RenderingContext) {
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
   };
-  return { draw, down, count: steady };
+  return { draw, down, count: steady, settled: () => failed || fireP.ready() };
 }
 
 // ---------------------------------------------------------------- swans, moved
@@ -1667,7 +1663,7 @@ function makeSwans() {
 // ---------------------------------------------------------------- the scene, put together
 
 type Target = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number };
-type Scene = { covering: () => boolean; draw: (ctx: FrameContext) => void; down: (x: number, y: number) => void };
+type Scene = { covering: () => boolean; whole: () => boolean; draw: (ctx: FrameContext) => void; down: (x: number, y: number) => void };
 
 // the mountains, back to front: which, then its ridges (seed, how many, how strongly they turn the light)
 const RANGES: [number, number, number, number][] = [
@@ -1694,7 +1690,7 @@ function makeScene(ctx: FrameContext, stepBirds: (ctx: FrameContext) => void): S
   if (!gl) return null;
   const dev = process.env.NODE_ENV !== "production";
 
-  // every program is asked for at once: each is small, and the browser compiles them side by side
+  // every program is asked for here; the engine has them built side by side or in turn (lib/gl-queue.ts)
   const ranges = RANGES.map((r) => ctx.link(BAKE_VS, rangeFS(r[0]), { p: 0 }));
   const P = {
     ground: ctx.link(BAKE_VS, GROUND_FS, { p: 0 }),
@@ -1760,13 +1756,14 @@ function makeScene(ctx: FrameContext, stepBirds: (ctx: FrameContext) => void): S
     gl.uniform1i(at(l, "uNoise"), 0);
   };
   const paint = () => gl.drawArrays(gl.TRIANGLES, 0, 3);
-  const onto = (t: Target) => {
+  const onto = (t: Target, wipe = true) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
     gl.viewport(0, 0, t.w, t.h);
     gl.colorMask(true, true, true, true);
+    gl.bindVertexArray(tri);
+    if (!wipe) return;
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.bindVertexArray(tri);
   };
   // back to drawing on the canvas
   const done = (ctx: FrameContext) => {
@@ -1779,8 +1776,9 @@ function makeScene(ctx: FrameContext, stepBirds: (ctx: FrameContext) => void): S
   };
 
   const baked = { w: 0, h: 0, view: 0 };
-  /** the land, once: mountains back to front, the ground, then trees and the temple; and the water's map */
-  const bakeLand = (ctx: FrameContext) => {
+  /** the land, once: mountains back to front, the ground, then trees and the temple; and the water's map.
+      It stops after each part, so the first painting can be spread over as many frames */
+  const paintLand = function* (ctx: FrameContext): Generator<void, void, unknown> {
     const w = ctx.width;
     const h = ctx.height;
     const asp = w / Math.max(1, h);
@@ -1788,27 +1786,35 @@ function makeScene(ctx: FrameContext, stepBirds: (ctx: FrameContext) => void): S
     sized(land, w, h);
     sized(data, w, h);
     onto(land);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    RANGES.forEach(([, seed, n, turn], i) => {
-      begin(ranges[i], w, h, x, 0, asp, 1);
+    const next = (l: Linked) => {
+      onto(land, false);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      begin(l, w, h, x, 0, asp, 1);
+    };
+    for (const [i, [, seed, n, turn]] of RANGES.entries()) {
+      next(ranges[i]);
       gl.uniform3f(at(ranges[i], "uFace"), seed, n, turn);
       paint();
-    });
-    begin(P.ground, w, h, x, 0, asp, 1);
+      yield;
+    }
+    next(P.ground);
     gl.uniform1f(at(P.ground, "uMode"), 0);
     paint();
-    GROVES.forEach((g, i) => {
+    yield;
+    for (const [i, g] of GROVES.entries()) {
       if (i === 2) {
-        begin(P.temple, w, h, x, 0, asp, 1);
+        next(P.temple);
         gl.uniform1f(at(P.temple, "uMode"), 0);
         paint();
+        yield;
       }
-      if (i === 0 || i === 2) begin(P.grove, w, h, x, 0, asp, 1);
+      next(P.grove);
       gl.uniform4f(at(P.grove, "uRow"), g[0], g[1], g[2], g[3]);
       gl.uniform3f(at(P.grove, "uKind"), g[4], g[5], g[6]);
       paint();
-    });
+      yield;
+    }
     onto(data);
     gl.disable(gl.BLEND);
     gl.colorMask(true, true, true, false);
@@ -1822,6 +1828,11 @@ function makeScene(ctx: FrameContext, stepBirds: (ctx: FrameContext) => void): S
     baked.w = w;
     baked.h = h;
     baked.view = ctx.view;
+  };
+  /** all of it now, for a new size */
+  const bakeLand = (ctx: FrameContext) => {
+    const work = paintLand(ctx);
+    while (!work.next().done);
   };
   const sky = { x: 0, span: 1, since: 0, w: 0, h: 0, view: 0 };
   /** the clouds as they stand now, with room on the right for them to drift in from */
@@ -1848,8 +1859,7 @@ function makeScene(ctx: FrameContext, stepBirds: (ctx: FrameContext) => void): S
 
   let landOn = false;
   let cloudOn = false;
-  let landFade = 0;
-  let cloudFade = 0;
+  let painting: Generator<void, void, unknown> | null = null;
   let broken = false;
   let cloudBad = false;
   const fine = (name: string, l: Linked) => {
@@ -1917,9 +1927,7 @@ function makeScene(ctx: FrameContext, stepBirds: (ctx: FrameContext) => void): S
       }
       done(ctx);
     }
-    if (landOn) landFade = Math.min(1, landFade + ctx.dt / 0.7);
-    if (cloudOn) cloudFade = Math.min(1, cloudFade + ctx.dt / 0.9);
-    const lf = landFade * landFade * (3 - 2 * landFade);
+    const lf = landOn ? 1 : 0;
 
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, land.tex);
@@ -1933,7 +1941,7 @@ function makeScene(ctx: FrameContext, stepBirds: (ctx: FrameContext) => void): S
     gl.uniform1i(at(frameP, "uLand"), 1);
     gl.uniform1i(at(frameP, "uData"), 2);
     gl.uniform1i(at(frameP, "uCloud"), 3);
-    gl.uniform4f(at(frameP, "uBake"), lf, cloudFade * cloudFade * (3 - 2 * cloudFade), shift, landOn ? 1 : 0);
+    gl.uniform4f(at(frameP, "uBake"), lf, cloudOn ? 1 : 0, shift, lf);
     gl.uniform2f(at(frameP, "uCloudMap"), sky.x, sky.span);
     trail.fill(0);
     ctx.rings.forEach((r, i) => {
@@ -1962,16 +1970,23 @@ function makeScene(ctx: FrameContext, stepBirds: (ctx: FrameContext) => void): S
     gl.bindVertexArray(null);
   };
 
-  const draw = (ctx: FrameContext) => {
-    // paint each picture as soon as its shaders are ready (they compile off this thread, side by side)
-    if (!broken && !landOn && ranges.every((r) => r.ready()) && P.ground.ready() && P.grove.ready() && P.temple.ready()) {
-      if (ranges.every((r) => fine("mountains", r)) && fine("ground", P.ground) && fine("trees", P.grove) && fine("temple", P.temple)) {
-        bakeLand(ctx);
-        done(ctx);
+  // everything is made: until then the page keeps the scene's still picture in front (see whole in the engine)
+  const whole = () =>
+    (landOn || broken) && (cloudOn || cloudBad) && frameOn !== 0 && swansOn !== 0 && meadow !== undefined && fire.settled();
+
+  /** one more piece of the scene, if its shaders are ready: at most one picture a frame */
+  const build = (ctx: FrameContext) => {
+    if (painting) {
+      if (painting.next().done) {
+        painting = null;
         landOn = true;
       }
-    }
-    if (!cloudOn && !cloudBad && P.cloud.ready()) {
+      done(ctx);
+    } else if (!broken && !landOn && ranges.every((r) => r.ready()) && P.ground.ready() && P.grove.ready() && P.temple.ready()) {
+      if (ranges.every((r) => fine("mountains", r)) && fine("ground", P.ground) && fine("trees", P.grove) && fine("temple", P.temple)) {
+        painting = paintLand(ctx);
+      }
+    } else if (!cloudOn && !cloudBad && P.cloud.ready()) {
       if (P.cloud.ok()) {
         bakeCloud(ctx);
         done(ctx);
@@ -1983,13 +1998,20 @@ function makeScene(ctx: FrameContext, stepBirds: (ctx: FrameContext) => void): S
     }
     frameOn = settle("frame", frameP, frameOn);
     swansOn = settle("swans", swanP, swansOn);
-    if (frameOn > 0) backdrop(ctx);
     if (meadow === undefined) meadow = stepMeadow();
+  };
+
+  const draw = (ctx: FrameContext) => {
+    if (!whole()) {
+      build(ctx);
+      if (!whole()) return;
+    }
+    if (frameOn > 0) backdrop(ctx);
     meadow?.draw(ctx);
     fire.draw(ctx);
   };
 
-  return { covering: () => frameOn > 0, draw, down: fire.down };
+  return { covering: () => frameOn > 0, whole, draw, down: fire.down };
 }
 
 /** the scene's recipe, for the engine */
@@ -2004,11 +2026,12 @@ export function valleyStage(): StageConfig {
     parallax: 0,
     maxScale: 1.2,
     viewShift: (asp) => -0.12 * Math.min(1, Math.max(0, (1.5 - asp) / 1.0)),
-    // nothing waits here: the sky shows at once, and the rest is built while it is on the screen
+    // nothing waits here: the pieces are made a frame at a time, behind the scene's still picture
     onInit: (ctx) => {
       scene = makeScene(ctx, stepBirds);
     },
     onFrame: (ctx) => ctx.gl.uniform1f(ctx.u("uCovered"), scene?.covering() ? 1 : 0),
+    whole: () => !scene || scene.whole(),
     onDraw: (ctx) => scene?.draw(ctx),
     onDown: (x, y) => scene?.down(x, y),
   };

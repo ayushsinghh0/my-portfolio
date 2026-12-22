@@ -27,11 +27,13 @@ import {
   FiUser,
 } from "react-icons/fi";
 
+// two of these are small pictures made from the .svg files beside them: drawn from the files, their masks, blurs
+// and 129-step gradients took a busy computer a second to prepare, for an icon a thumbnail high
 const projectLogos = [
   { alt: "Scraaatch", src: "/projects/ic-scraaatch.svg" },
-  { alt: "AnAss", src: "/projects/ic-anass.svg" },
+  { alt: "AnAss", src: "/projects/ic-anass.webp" },
   { alt: "Daily Story", src: "/projects/ic-daily-story.svg" },
-  { alt: "Zod & JSON Schema Builder", src: "/projects/ic-zod-json.svg" },
+  { alt: "Zod & JSON Schema Builder", src: "/projects/ic-zod-json.webp" },
 ];
 
 // the three featured projects, as small cards that fan out of the Projects tile on hover
@@ -265,7 +267,7 @@ const LOGO_STRIP = {
   __html: [...projectLogos, ...projectLogos, ...projectLogos, ...projectLogos]
     .map(
       (logo) =>
-        `<div class="self-start flex-shrink-0 size-12 scale-95 transition-transform duration-300 ease-in-out sm:size-16 md:size-20"><img src="${logo.src}" alt="" width="112" height="112" loading="lazy" fetchpriority="low" decoding="async" class="-my-1 block size-20 sm:-my-2 sm:size-28 md:size-[7.5rem]"></div>`,
+        `<div class="self-start flex-shrink-0 size-12 scale-95 transition-transform duration-300 ease-in-out sm:size-16 md:size-20"><img src="${logo.src}" alt="" width="112" height="112" loading="lazy" fetchpriority="low" decoding="async" class="-my-1 block size-20 object-contain sm:-my-2 sm:size-28 md:size-[7.5rem]"></div>`,
     )
     .join(""),
 };

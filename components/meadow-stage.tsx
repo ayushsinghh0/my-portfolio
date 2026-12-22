@@ -5,6 +5,7 @@ import { useTheme } from "next-themes";
 import { Starfield } from "@/components/starfield";
 import { useMounted } from "@/components/ui/use-mounted";
 import { AmbientSound } from "@/lib/ambient-sound";
+import { glQueue, type GlQueue } from "@/lib/gl-queue";
 import { sceneReady } from "@/lib/stage-host";
 import { lowerTier } from "@/lib/tier";
 import { whenQuiet } from "@/lib/when-quiet";
@@ -492,7 +493,7 @@ function makeNoise(size: number) {
 }
 
 // a program is only asked for here; asking how it went before the browser is done would hold the page up
-function link(gl: WebGL2RenderingContext, vs: string, fs: string) {
+function link(gl: WebGL2RenderingContext, queue: GlQueue, vs: string, fs: string) {
   const make = (type: number, src: string) => {
     const sh = gl.createShader(type)!;
     gl.shaderSource(sh, src);
@@ -500,9 +501,11 @@ function link(gl: WebGL2RenderingContext, vs: string, fs: string) {
     return sh;
   };
   const prog = gl.createProgram()!;
-  gl.attachShader(prog, make(gl.VERTEX_SHADER, vs));
-  gl.attachShader(prog, make(gl.FRAGMENT_SHADER, fs));
-  gl.linkProgram(prog);
+  queue.add(prog, () => {
+    gl.attachShader(prog, make(gl.VERTEX_SHADER, vs));
+    gl.attachShader(prog, make(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(prog);
+  });
   return prog;
 }
 
@@ -518,26 +521,35 @@ function finish(gl: WebGL2RenderingContext, prog: WebGLProgram) {
 
 type Program = ReturnType<typeof finish>;
 
-// one mesh, many copies: the shape in attribute 0, each copy's data in attributes 1 and 2
-function instanced(gl: WebGL2RenderingContext, shape: Float32Array, data: Float32Array, dynamic = false) {
+// one mesh, many copies: the shape in attribute 0, each copy's data in attributes 1 and 2. from() says which copy
+// it starts at, so several meshes can share one buffer of copies
+function mesh(gl: WebGL2RenderingContext, shape: Float32Array, dataBuf: WebGLBuffer) {
   const vao = gl.createVertexArray()!;
   gl.bindVertexArray(vao);
-  const shapeBuf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, shapeBuf);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, shape, gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribDivisor(1, 1);
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribDivisor(2, 1);
+  const from = (copy: number) => {
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, dataBuf);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, copy * 32);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, copy * 32 + 16);
+    gl.bindVertexArray(null);
+  };
+  from(0);
+  return { vao, dataBuf, from, verts: shape.length / 2 };
+}
+
+function instanced(gl: WebGL2RenderingContext, shape: Float32Array, data: Float32Array, dynamic = false) {
   const dataBuf = gl.createBuffer()!;
   gl.bindBuffer(gl.ARRAY_BUFFER, dataBuf);
   gl.bufferData(gl.ARRAY_BUFFER, data, dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(1);
-  gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
-  gl.vertexAttribDivisor(1, 1);
-  gl.enableVertexAttribArray(2);
-  gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
-  gl.vertexAttribDivisor(2, 1);
-  gl.bindVertexArray(null);
-  return { vao, dataBuf, verts: shape.length / 2 };
+  return mesh(gl, shape, dataBuf);
 }
 
 // ---------------------------------------------------------------- the stage
@@ -553,6 +565,9 @@ const WIND_DIR = (() => {
   const l = Math.hypot(x, z);
   return [x / l, z / l];
 })();
+
+// a computer found too slow for sixty meadows a second draws an even thirty from then on, on every visit to the page
+let halved = false;
 
 /** standby: kept ready for the light theme while the dark one is on show; it draws its first frames, then
  *  waits (the stylesheet hides it) until the theme is switched to it */
@@ -599,8 +614,12 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
         return;
       }
       const dpr = Math.min(window.devicePixelRatio || 1, touch ? 1 : 1.5);
+      // Thin blades need their edges smoothed, on all but the densest screens. A phone's chip does that for next to
+      // nothing, so there the browser may do it. On a laptop's it was two thirds of the cost of a frame: there the
+      // meadow does it itself, with half the samples (see soft).
+      const smooth = dpr < 1.4;
       const gl = canvas.getContext("webgl2", {
-        antialias: dpr < 1.4,
+        antialias: smooth && touch,
         alpha: false,
         depth: true,
         powerPreference: "high-performance",
@@ -611,26 +630,26 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
         return;
       }
 
+      const queue = glQueue(gl, () => document.documentElement.hasAttribute("data-loading"));
       const linking = [
-        link(gl, GRASS_VS, GRASS_FS),
-        link(gl, BLOSSOM_VS, BLOSSOM_FS),
-        link(gl, PLUME_VS, PLUME_FS),
-        link(gl, PETAL_VS, PETAL_FS),
-        link(gl, SCREEN_VS, SKY_FS),
-        link(gl, SCREEN_VS, MIST_FS),
+        link(gl, queue, GRASS_VS, GRASS_FS),
+        link(gl, queue, BLOSSOM_VS, BLOSSOM_FS),
+        link(gl, queue, PLUME_VS, PLUME_FS),
+        link(gl, queue, PETAL_VS, PETAL_FS),
+        link(gl, queue, SCREEN_VS, SKY_FS),
+        link(gl, queue, SCREEN_VS, MIST_FS),
       ];
-      const par = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
       const linked = () => {
         if (gone) return;
-        if (par && linking.some((prog) => !gl.getProgramParameter(prog, par.COMPLETION_STATUS_KHR))) {
+        if (linking.some((prog) => !queue.ready(prog))) {
           waiting = requestAnimationFrame(linked);
           return;
         }
-        stop = build(gl, linking, dpr);
+        stop = build(gl, linking, dpr, smooth && !touch);
       };
       linked();
     };
-    const build = (gl: WebGL2RenderingContext, linking: WebGLProgram[], dpr: number) => {
+    const build = (gl: WebGL2RenderingContext, linking: WebGLProgram[], dpr: number, smooth: boolean) => {
       let grassP: Program, bloomP: Program, plumeP: Program, petalP: Program, skyP: Program, mistP: Program;
       try {
         [grassP, bloomP, plumeP, petalP, skyP, mistP] = linking.map((prog) => finish(gl, prog));
@@ -666,9 +685,13 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
       const BLADES = Math.round((small ? 22000 : 52000) * Math.min(1.35, Math.max(0.75, area / (1280 * 720))));
       const PLUMES = small ? 55 : 115;
       const bladeData = new Float32Array((BLADES + PLUMES) * 8);
+      const ROWS = 2048;
+      const rowOf = new Uint16Array(BLADES);
       const zAt = (u: number) => NEAR_Z * Math.pow(FAR_Z / NEAR_Z, u);
       for (let i = 0; i < BLADES; i++) {
-        const z = zAt(rand());
+        const u = rand();
+        rowOf[i] = Math.floor(u * ROWS);
+        const z = zAt(u);
         const half = z * tanXMax + 0.8;
         const x = (rand() * 2 - 1) * half;
         const o = i * 8;
@@ -694,10 +717,39 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
         bladeData.set([x, -z, h, 0.0065, yaw, stiff, shade, 1], o);
         plumeData.set([x, -z, h, 0.05 + rand() * 0.035, yaw, stiff, shade, 0], i * 8);
       }
-      // blade: two strands of vertices meeting at the tip, as a triangle list
-      // blade: one strip, two strands of vertices narrowing to the tip
-      const bladeShape = [0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, 0];
-      const grass = instanced(gl, new Float32Array(bladeShape), bladeData);
+      // blade: one strip, two strands of vertices narrowing to the tip. Beyond ten metres a blade is a few dozen
+      // pixels tall and its bow shows as well with half the points
+      const grass = instanced(gl, new Float32Array([0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, 0]), bladeData);
+      const farGrass = mesh(gl, new Float32Array([0, -1, 0, 1, 0.5, -1, 0.5, 1, 1, 0]), grass.dataBuf);
+      const stalks = mesh(gl, new Float32Array([0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, 0]), grass.dataBuf);
+      stalks.from(BLADES);
+      const farRow = Math.floor((ROWS * Math.log(10 / NEAR_Z)) / Math.log(FAR_Z / NEAR_Z));
+      // The field is laid out for the widest window there is, in no order, so that any share of it is an even
+      // thinning. What is drawn is planted from it: only the blades this window can see (and those just outside,
+      // which lean in), the nearest first, so that the grass hidden behind them is never coloured in.
+      const planted = { near: 0, far: 0, aspect: 0 };
+      const plant = (share: number) => {
+        const aspect = aspectNow();
+        const edge = Math.min(tanXMax, Math.tan(Math.atan(tanY * aspect) + 0.06));
+        const many = Math.round(BLADES * share);
+        const seen = (i: number) => Math.abs(bladeData[i * 8]) <= -bladeData[i * 8 + 1] * edge + 0.8;
+        const starts = new Uint32Array(ROWS + 1);
+        for (let i = 0; i < many; i++) if (seen(i)) starts[rowOf[i] + 1]++;
+        for (let row = 0; row < ROWS; row++) starts[row + 1] += starts[row];
+        planted.near = starts[farRow];
+        planted.far = starts[ROWS] - starts[farRow];
+        planted.aspect = aspect;
+        const sown = new Float32Array(starts[ROWS] * 8);
+        for (let i = 0; i < many; i++) {
+          if (!seen(i)) continue;
+          const to = starts[rowOf[i]]++ * 8;
+          for (let k = 0; k < 8; k++) sown[to + k] = bladeData[i * 8 + k];
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, grass.dataBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, sown);
+        farGrass.from(planted.near);
+      };
+      plant(1);
 
       const BLOOMS = small ? 1200 : 2400;
       const bloomData = new Float32Array(BLOOMS * 8);
@@ -884,8 +936,24 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
         canvas.width = Math.max(1, Math.round(w * scale));
         canvas.height = Math.max(1, Math.round(h * scale));
         gl.viewport(0, 0, canvas.width, canvas.height);
+        if (soft) {
+          for (const [buffer, format] of [[soft.color, gl.RGB8], [soft.depth, gl.DEPTH_COMPONENT24]] as const) {
+            gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+            gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 2, format, canvas.width, canvas.height);
+          }
+        }
+        if (aspectNow() > planted.aspect || aspectNow() < planted.aspect * 0.8) plant(drawShare);
       };
+      // drawn here first, two samples to a pixel, then onto the canvas
+      let soft = smooth ? { frame: gl.createFramebuffer(), color: gl.createRenderbuffer(), depth: gl.createRenderbuffer() } : null;
       resize();
+      if (soft) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, soft.frame);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, soft.color);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, soft.depth);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) soft = null;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
 
       // ---- frame
       let raf = 0;
@@ -895,8 +963,6 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
       let s = 0;
       let gust = 0;
       let lastMood = -1;
-      // where a sharp still stands in until the meadow is live, it comes up grown, over its own picture
-      let intro = html.hasAttribute("data-poster") ? 1 : 0;
       const setPalette = (prog: Program, pal: Palette) => {
         const v3 = (name: string, v: number[]) => gl.uniform3f(prog.u(name), v[0], v[1], v[2]);
         v3("uZen", pal.zen); v3("uHor", pal.hor); v3("uMist", pal.mist); v3("uSunCol", pal.sun);
@@ -941,7 +1007,7 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
         }
         raf = requestAnimationFrame(frame);
         // phones and modest machines (see machineScript in app/layout.tsx) draw about 30 times a second
-        const capped = touch || html.hasAttribute("data-lite");
+        const capped = touch || halved || html.hasAttribute("data-lite");
         if (capped && now - last < 29) return;
         // a modest phone rests it while the page moves under a finger
         if (touch && drawn > 2 && now - scrolled < 200 && html.hasAttribute("data-lite")) {
@@ -961,6 +1027,7 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
           if (drawShare > 0.6) {
             drawShare = 0.6;
             quality = 0.75;
+            plant(drawShare);
             resize();
           } else {
             cancelAnimationFrame(raf);
@@ -970,16 +1037,21 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
             canvas.parentElement?.removeAttribute("data-ready");
             return;
           }
+        } else if (slow > 12 && !capped) {
+          // the page waits for its meadow: at every other frame it has room to move smoothly, and no blade is lost
+          slow = 0;
+          halved = true;
         } else if (slow > 40) {
           slow = 0;
-          if (drawShare > 0.55) drawShare -= 0.2;
-          else if (quality > 0.6) {
+          if (drawShare > 0.55) {
+            drawShare -= 0.2;
+            plant(drawShare);
+          } else if (quality > 0.6) {
             quality -= 0.15;
             resize();
           }
         }
         const time = (now - start) / 1000;
-        intro = Math.min(1, intro + dt / 1.4);
 
         // scroll turns the light
         const span = Math.max(1, document.documentElement.scrollHeight - tall());
@@ -989,7 +1061,7 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
         // the camera leans gently toward the pointer
         const k = 1 - Math.exp(-dt * 2);
         cam.yaw += ((pointer.in ? pointer.nx * 0.035 : 0) + Math.sin(time * 0.05) * 0.01 - cam.yaw) * k;
-        cam.pitch += (PITCH + (pointer.in ? pointer.ny * 0.012 : 0) - (1 - intro) * (1 - intro) * 0.05 - cam.pitch) * k;
+        cam.pitch += (PITCH + (pointer.in ? pointer.ny * 0.012 : 0) - cam.pitch) * k;
         const aspect = aspectNow();
         updateCamera(aspect);
 
@@ -1057,7 +1129,7 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
             if (p.y < 0.03 || Math.abs(p.x) > half || p.z > -0.9 || p.z < -18) spawnPetal(p, false);
           }
           const fade = p.burst ? Math.min(1, p.life * 4) : Math.min(1, (p.y - 0.03) * 6);
-          petalData.set([p.x, p.y, p.z, p.size, p.a, p.f, p.tint, Math.max(0, fade) * intro], n * 8);
+          petalData.set([p.x, p.y, p.z, p.size, p.a, p.f, p.tint, Math.max(0, fade)], n * 8);
           n++;
         }
 
@@ -1073,6 +1145,7 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
         }
 
         // ---- draw
+        if (soft) gl.bindFramebuffer(gl.FRAMEBUFFER, soft.frame);
         gl.clearColor(pal.mist[0], pal.mist[1], pal.mist[2], 1);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.activeTexture(gl.TEXTURE0);
@@ -1088,17 +1161,11 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
         gl.depthMask(true);
         shared(grassP, time, pal);
         gl.bindVertexArray(grass.vao);
-        const bladeCount = Math.round(BLADES * drawShare * (0.35 + 0.65 * intro));
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, grass.verts, bladeCount);
-        if (PLUMES) {
-          // draw stalks by offsetting into the buffer
-          gl.bindBuffer(gl.ARRAY_BUFFER, grass.dataBuf);
-          gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, BLADES * 32);
-          gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, BLADES * 32 + 16);
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, grass.verts, PLUMES);
-          gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
-          gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
-        }
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, grass.verts, planted.near);
+        gl.bindVertexArray(farGrass.vao);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, farGrass.verts, planted.far);
+        gl.bindVertexArray(stalks.vao);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, stalks.verts, PLUMES);
 
         shared(bloomP, time, pal);
         gl.bindVertexArray(blooms.vao);
@@ -1123,6 +1190,19 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.depthMask(true);
         gl.bindVertexArray(null);
+        if (soft) {
+          const { width: w, height: h } = canvas;
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, soft.frame);
+          gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+          gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+          gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          // a browser that will not copy it over gets the meadow drawn straight onto the canvas
+          if (!drawn && gl.getError() !== gl.NO_ERROR) {
+            soft = null;
+            return;
+          }
+        }
         if (standbyRef.current) owed--;
         if (++drawn === 2) {
           canvas.parentElement?.setAttribute("data-ready", "");

@@ -104,8 +104,10 @@ const themeInitScript = `
   warm-up has reached (components/warmup.tsx); at LONGEST it finishes whatever is left. Then the screen lifts.
   A phone's is short: it has no hovers to prepare, so its page is drawn beneath the screen from the first moment,
   as it arrives, and the screen lifts as soon as that page is whole and answers a finger.
-  lost: how late a phone's timers have run so far, added up: its own speed, as the tier's second opinion. Timers,
+  lost: how late timers have run so far, added up: the machine's own speed, as the tier's second opinion. Timers,
   and not frames, as frames also wait for the stylesheet, and a quick phone on a slow line is not a slow phone.
+  A computer's screen lifts when the page beneath is truly drawn (LONGEST at the latest), as a busy one takes a
+  second or two longer over that than its scripts can tell.
   tone: the screen keeps the colours it started in while the warm-up switches the theme beneath it.
 */
 const loaderScript = `
@@ -115,7 +117,7 @@ const loaderScript = `
   root.setAttribute("data-loading", "");
   root.setAttribute("data-tone", root.classList.contains("dark") ? "dark" : "light");
   const touch = matchMedia("(pointer: coarse)").matches;
-  const SHORTEST = touch ? 900 : 1500, LONGEST = 3500;
+  const SHORTEST = touch ? 900 : 1500, LONGEST = touch ? 3500 : 3950;
   const W = (window.__warm = { goal: 0, soft: touch ? 40 : 14, since: 0, ready: false, done: false, scenes: false, touch, lost: 0 });
   if (touch) root.setAttribute("data-warm", "frame page");
   let el = null, step = null;
@@ -190,16 +192,14 @@ const loaderScript = `
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
-  if (touch) {
-    let due = performance.now() + 50;
-    const beat = () => {
-      const now = performance.now();
-      if (now - due > 40) W.lost += now - due;
-      due = now + 50;
-      if (!W.done) setTimeout(beat, 50);
-    };
-    setTimeout(beat, 50);
-  }
+  let due = performance.now() + 50;
+  const beat = () => {
+    const now = performance.now();
+    if (now - due > 40) W.lost += now - due;
+    due = now + 50;
+    if (!W.done) setTimeout(beat, 50);
+  };
+  setTimeout(beat, 50);
   // a tab opened in the background draws no frames: its screen still lifts on time, and so does one whose
   // frames come slowly, so the screen and its 0.8 s curtain are gone by five seconds whatever happens
   const check = () => {
@@ -227,8 +227,9 @@ try { if (sessionStorage.getItem("ar-scene-view")) document.documentElement.clas
   What a machine says is therefore only the first guess. Behind the loading screen a phone's own speed is
   measured (components/warmup.tsx), a scene that cannot keep its pace says so (lib/stage-host.ts), and either can
   lower the tier for the rest of the visit (lib/tier.ts, kept in sessionStorage).
-  - data-poster: phones, tablets and modest machines open on a sharp still of the scene, fetched here at once in
-    the light theme; the live scene, where there is one, fades in over it once the page is open and quiet.
+  - data-poster: every page opens on a sharp still of its light scene, fetched here at once in the light theme; the
+    live scene, where there is one, fades in over it once the page is open and quiet. Building a scene is the
+    heaviest thing the site asks for, and a computer with other work to do should not be asked for it first.
   - data-page: which page is open, for the stylesheet (components/shell.tsx keeps it in step).
   - calm: set while nothing on the page has moved (pointer, key, wheel, scroll, touch) for a few seconds. On a
     phone or a lite machine the scenes then draw less often, and on a lite one the endless decorative loops rest
@@ -253,15 +254,13 @@ const machineScript = `
   if (mid) root.setAttribute("data-lite", "");
   if (low) root.setAttribute("data-still", "");
   const page = (root.dataset.page = ${PAGE_RULE});
-  if (mid || touch) {
-    root.setAttribute("data-poster", "");
-    if (!root.classList.contains("dark")) {
-      const early = document.createElement("link");
-      early.rel = "preload";
-      early.as = "image";
-      early.href = "/posters/" + ${JSON.stringify(PAGE_SCENE)}[page] + "-still-" + (innerWidth * 5 >= innerHeight * 4 ? "l" : "p") + ".webp";
-      document.head.appendChild(early);
-    }
+  root.setAttribute("data-poster", "");
+  if (!root.classList.contains("dark")) {
+    const early = document.createElement("link");
+    early.rel = "preload";
+    early.as = "image";
+    early.href = "/posters/" + ${JSON.stringify(PAGE_SCENE)}[page] + "-still-" + (innerWidth * 4 >= innerHeight * 7 ? "w" : innerWidth * 5 >= innerHeight * 4 ? "l" : "p") + ".webp";
+    document.head.appendChild(early);
   }
   const QUIET = 6000;
   let last = Date.now();

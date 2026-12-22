@@ -30,6 +30,11 @@ export function HomeIntro() {
                 <stop offset="0.52" className="ink-b" />
                 <stop offset="1" className="ink-c" />
               </linearGradient>
+              <linearGradient id="ship-ink-light" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="120" y2="0">
+                <stop offset="0" className="ink-a" stopOpacity={0.6} />
+                <stop offset="0.52" className="ink-b" stopOpacity={0.6} />
+                <stop offset="1" className="ink-c" stopOpacity={0.6} />
+              </linearGradient>
             </defs>
             <path d="M2.5 8.6C21 5.4 43.5 3.6 66 3.5c17.6-.1 35 .9 51.5 2.2" pathLength={1} />
             <path d="M40 11.8c16.6-1.8 36.6-2.4 60.5-1.5" pathLength={1} />

@@ -12,6 +12,8 @@
   heights, shifted by the scene's own view offset so narrow screens still frame the subject.
 */
 
+import { glQueue } from "@/lib/gl-queue";
+
 export const TRAIL = 16;
 
 export const STAGE_HEADER = /* glsl */ `
@@ -212,6 +214,9 @@ export type StageConfig = {
       Yield inside long loops (every few hundred items); `yield "frame"` ends the slice at once. The scene's
       onDraw is not called until it has finished. */
   onInit?: (ctx: FrameContext) => void | Generator<unknown, void, unknown>;
+  /** whether everything the scene draws is made. The page keeps the scene's still picture up until it is, so a
+      scene that finishes building while it draws is never seen half made */
+  whole?: () => boolean;
   /** every frame, after the backdrop is drawn: draw the scene's own geometry over it. Any GL state may be
       changed; the engine sets its own again before the next frame. Use a vertex array object. */
   onDraw?: (ctx: FrameContext) => void;
@@ -238,6 +243,8 @@ export type StageEnv = {
   coarse: boolean;
   /** the reader is typing or scrolling: the scene steps back so the page stays quick under the finger */
   busy?: boolean;
+  /** the loading screen is up: the scene may build everything at once (lib/gl-queue.ts) */
+  loading?: boolean;
   /** nothing has moved on the page for a few seconds: the scene draws less often until something does */
   calm?: boolean;
   /** a modest machine (little memory or few cores), or one this scene found struggling: less of everything */
@@ -373,17 +380,19 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     return cores >= 8 ? 1 : cores >= 4 ? 0.75 : 0.5;
   })();
   const par = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
+  const queue = glQueue(gl, () => !!env.loading);
   const link = (vert: string, frag: string, attribs: Record<string, number> = {}): Linked => {
     const prog = gl.createProgram()!;
-    const v = compile(gl.VERTEX_SHADER, vert);
-    const f = compile(gl.FRAGMENT_SHADER, frag);
-    gl.attachShader(prog, v);
-    gl.attachShader(prog, f);
-    for (const [name, at] of Object.entries(attribs)) gl.bindAttribLocation(prog, at, name);
-    gl.linkProgram(prog);
-    const ready = () => !par || !!gl.getProgramParameter(prog, par.COMPLETION_STATUS_KHR);
+    let shaders: WebGLShader[] = [];
+    queue.add(prog, () => {
+      shaders = [compile(gl.VERTEX_SHADER, vert), compile(gl.FRAGMENT_SHADER, frag)];
+      for (const s of shaders) gl.attachShader(prog, s);
+      for (const [name, at] of Object.entries(attribs)) gl.bindAttribLocation(prog, at, name);
+      gl.linkProgram(prog);
+    });
+    const ready = () => queue.ready(prog);
     const ok = () => !!gl.getProgramParameter(prog, gl.LINK_STATUS);
-    const log = () => gl.getShaderInfoLog(v) || gl.getShaderInfoLog(f) || gl.getProgramInfoLog(prog) || "";
+    const log = () => shaders.map((s) => gl.getShaderInfoLog(s)).find(Boolean) || gl.getProgramInfoLog(prog) || "";
     return { program: prog, ready, ok, log, wait: function* () { while (!ready()) yield "frame"; } };
   };
   const ctx: FrameContext = {
@@ -453,6 +462,10 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
 
   let last = 0;
   let frames = 0;
+  // the scene has been handed to the page: whole, and drawn twice
+  let shown = false;
+  let shownAt = 0;
+  let complete = 0;
   let slow = 0;
   let judged = 0;
   // how often the browser offers a frame, and how often it would on a free machine (the quickest it has managed)
@@ -482,9 +495,10 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     // glass, and a scene drawn on every other of those frames measured dearer, not cheaper.
     // A modest phone rests the scene altogether while the page moves under a finger: its graphics chip then has
     // nothing but the page to draw, and nobody watches the grass while scrolling past it.
-    if (env.busy && env.coarse && env.lite && frames > 2) return;
+    if (env.busy && env.coarse && env.lite && frames > 2 && (shown || !env.loading)) return;
     const want = env.busy && env.coarse ? 15 : env.calm && (env.coarse || env.lite) ? Math.min(fps, 24) : fps;
     if (last && now - last < 1000 / want - 4) return;
+    queue.step();
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
     last = now;
     time += dt;
@@ -531,14 +545,18 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     config.onDraw?.(ctx);
 
     frames++;
-    if (env.standby) owed--;
-    if (frames === 2) events.ready();
+    if (!shown && (!config.whole || config.whole()) && ++complete === 2) {
+      shown = true;
+      shownAt = frames;
+      events.ready();
+    }
+    if (env.standby && shown) owed--;
     // a machine that struggles gets a softer picture rather than a slow page. This is judged from the time
     // between frames, never by waiting on the GPU, so nothing is ever held up.
     // It keeps judging for as long as the scene runs: a frame counts as slow when the browser is offering
     // frames well behind its own best pace, or behind the cap. First the picture softens, step by step; if that
     // is not enough the scene draws less often.
-    if (frames > 20 && !env.busy) {
+    if (shown && frames > shownAt + 18 && !env.busy) {
       judged++;
       if (pace > Math.max(quickest * 1.6, 21)) slow++;
       if (judged >= 45) {
@@ -641,6 +659,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       // a generator builds in slices of about 6 ms a frame
       const slice = () => {
         if (disposed) return;
+        queue.step();
         const end = performance.now() + 6;
         try {
           for (;;) {

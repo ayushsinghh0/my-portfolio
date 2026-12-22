@@ -58,22 +58,23 @@ export function AmbientMusic() {
   useEffect(() => {
     setTheme(themeFor(pathname));
   }, [pathname]);
-  // The sound is made ready ahead of the first click, behind the loading screen on a first visit. Opening it holds
-  // the page up for a moment, a good part of a second on a slow phone. A phone's screen waits for nothing it does
-  // not need, so there it is done while the screen slides away: that movement does not run on the page's thread,
-  // and nothing beneath can be touched yet.
+  // The sound is made ready ahead of the first click. Opening it holds the page up for a third of a second, longer
+  // on a slow phone, so on a first visit it is done where nobody can see it: behind the loading screen once that
+  // gets as far as the scenery, or, on a phone or a computer too busy to get there, while the screen slides away.
+  // That movement does not run on the page's thread, and nothing beneath can be touched yet.
   useEffect(() => {
-    const root = document.documentElement;
-    if (!root.hasAttribute("data-loading") || !window.matchMedia("(pointer: coarse)").matches) return whenQuiet(prepareAudio);
+    if (!document.documentElement.hasAttribute("data-loading")) return whenQuiet(prepareAudio);
+    const events = window.matchMedia("(pointer: coarse)").matches ? ["warm-done"] : ["warm-scenes", "warm-done"];
     let frame = 0;
-    const onLift = () => {
+    const open = () => {
+      events.forEach((e) => window.removeEventListener(e, open));
       frame = requestAnimationFrame(() => {
         frame = requestAnimationFrame(prepareAudio);
       });
     };
-    window.addEventListener("warm-done", onLift, { once: true });
+    events.forEach((e) => window.addEventListener(e, open));
     return () => {
-      window.removeEventListener("warm-done", onLift);
+      events.forEach((e) => window.removeEventListener(e, open));
       cancelAnimationFrame(frame);
     };
   }, []);

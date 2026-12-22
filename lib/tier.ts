@@ -8,6 +8,21 @@ export type Tier = "high" | "mid" | "low";
 
 const ORDER: Tier[] = ["low", "mid", "high"];
 
+/** a machine that did everything behind the loading screen with time to spare; remembered for the visit */
+export function markRoom() {
+  try {
+    sessionStorage.setItem("ar-room", "1");
+  } catch {}
+}
+
+export function hasRoom() {
+  try {
+    return sessionStorage.getItem("ar-room") === "1" && !document.documentElement.hasAttribute("data-lite");
+  } catch {
+    return false;
+  }
+}
+
 export function lowerTier(to: Exclude<Tier, "high">) {
   const root = document.documentElement;
   const at = (root.dataset.tier as Tier | undefined) ?? "high";
