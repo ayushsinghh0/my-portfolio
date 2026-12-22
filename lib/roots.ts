@@ -33,8 +33,6 @@ export type RootsState = {
   lamp: { x: number; y: number; r: number };
   /** the card under the pointer, in screen pixels: fire keeps catching behind it */
   card: { l: number; t: number; r: number; b: number } | null;
-  /** may grow now (the loading screen is lifting, or gone) */
-  go: boolean;
 };
 
 export type ToRoots =
@@ -106,7 +104,7 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
   if (!bctx || !gctx) return null;
 
   const state: RootsState = { ...first };
-  const MAX = state.coarse ? 34000 : 84000;
+  const MAX = state.coarse ? 66000 : 240000;
   const CELL = 80;
 
   // every twig, and how they join: a twig has a parent and any number of children (its first, and each child's
@@ -134,6 +132,8 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
   let fineness = 1;
   // the hair is shared out before anything grows, so the last root to arrive ends in a tuft like the first
   const share = [1, 1, 1];
+  const PER_END = 215;
+  const PER_NODE = 6.2;
 
   let hot: number[] = [];
   let sparks: Spark[] = [];
@@ -149,7 +149,6 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
   let hairDebt = 0;
   let stepDebt = 0;
   let drawn = false;
-  let warmed = 0;
 
   const size = () => (state.coarse ? String(state.w) : state.w + "x" + state.h);
   const nearLamp = (x: number, y: number, more = 0) => {
@@ -220,8 +219,8 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
     const p = nodes[n.parent];
     const width = Math.round(girth(n) * 4) / 4;
     const deep = Math.round(inner(n.x, n.y) * 4) / 4;
-    const body = Math.round(mix(54, 38, deep) + Math.min(4, width) * mix(13, 9, deep));
-    const path = pathFor(`rgb(${body},${body},${body + 1})`, Math.max(0.6, width));
+    const body = Math.round(mix(70, 66, deep) + Math.min(4, width) * mix(13, 10, deep));
+    const path = pathFor(`rgb(${body},${body},${body + 1})`, Math.max(0.85, width));
     path.moveTo(p.x, p.y);
     path.lineTo(n.x, n.y);
     if (width >= 1.25) {
@@ -239,9 +238,9 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
     return Math.min(most, (state.coarse ? 0.46 : 0.52) * Math.pow(n.load, 0.5) * swell);
   };
 
-  // hair-thin lines: the stems a little firmer than the tufts they end in, all of it fainter behind the words
-  const STEM = { width: 0.62, edge: "rgba(255,255,255,0.2)", middle: "rgba(255,255,255,0.13)" };
-  const FINE = { width: 0.45, edge: "rgba(255,255,255,0.17)", middle: "rgba(255,255,255,0.11)" };
+  // hair-thin lines: the stems a little firmer than the tufts they end in, all of it a shade fainter behind the words
+  const STEM = { width: 0.62, edge: "rgba(255,255,255,0.2)", middle: "rgba(255,255,255,0.19)" };
+  const FINE = { width: 0.45, edge: "rgba(255,255,255,0.17)", middle: "rgba(255,255,255,0.16)" };
 
   // ------------------------------------------------------------------ the great roots
 
@@ -268,6 +267,9 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
         { x: w + 6, y: h * r(0.94, 1), a: Math.PI + r(0.2, 0.6), wait: 30 },
         { x: w * r(0.32, 0.4), y: h + 6, a: up(), wait: 44 },
         { x: w * r(0.62, 0.72), y: h + 6, a: up(), wait: 44 },
+        // the corner by the lamp
+        { x: w * r(0.74, 0.82), y: -6, a: down(), wait: 6 },
+        { x: w + 6, y: h * r(0.1, 0.2), a: left(), wait: 8 },
       ];
     }
     // a phone: down both sides, staggered, and along the top and the bottom
@@ -296,10 +298,10 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
   const lay = () => {
     nodes = [];
     const feet = plan();
-    // how far apart the roots run: closer together at the edges, wide apart behind the words
-    const near = state.coarse ? 42 : 48;
-    const wide = state.coarse ? 52 : 66;
-    const reach = wide * 2.3;
+    // how far apart the roots run: as close behind the words as at the edges
+    const near = state.coarse ? 28 : 30;
+    const wide = state.coarse ? 28 : 30;
+    const reach = wide * 4.2;
     type Goal = { x: number; y: number; at: number; d: number; stuck: number };
     let goals: Goal[] = [];
     for (let y = -near * 0.3; y < h + near * 0.3; y += near) {
@@ -336,7 +338,7 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
           }
         }
       }
-      goals = goals.filter((g) => g.d > reached && g.stuck < 14);
+      goals = goals.filter((g) => g.d > reached && g.stuck < 26);
       fresh = [];
       const pull = new Map<number, { x: number; y: number }>();
       for (const g of goals) {
@@ -374,6 +376,54 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
     }
   };
 
+  /** No pocket is left empty, least of all in the middle, where the roots come last: into the middle of each, the
+   *  widest first, a branch grows from the nearest root that has room for one. */
+  const fill = () => {
+    const least = state.coarse ? 27 : 33;
+    const every = 14;
+    type Spot = { x: number; y: number; d: number; at: number };
+    const spots: Spot[] = [];
+    for (let y = every; y < h; y += every) for (let x = every; x < w; x += every) if (!nearLamp(x, y, 26)) spots.push({ x, y, d: Infinity, at: -1 });
+    const look = (from: number) => {
+      for (const s of spots) {
+        for (let i = from; i < nodes.length; i++) {
+          const n = nodes[i];
+          const d = Math.hypot(n.x - s.x, n.y - s.y);
+          if (d < s.d) {
+            s.d = d;
+            s.at = i;
+          }
+        }
+      }
+    };
+    look(0);
+    for (let k = 0; k < 400; k++) {
+      let to: Spot | null = null;
+      for (const s of spots) if (s.d > least && (!to || s.d > to.d)) to = s;
+      if (!to) break;
+      // back along the nearest root to a place that has not forked
+      let id = to.at;
+      while (id >= 0 && (nodes[id].kids.length !== 1 || nodes[id].parent < 0)) id = nodes[id].parent;
+      const known = nodes.length;
+      if (id >= 0) {
+        let n = nodes[id];
+        const side = wrap(Math.atan2(to.y - n.y, to.x - n.x) - n.a);
+        let a = n.a + (side < 0 ? -1 : 1) * clamp(Math.abs(side), 0.42, 1.1);
+        const most = (Math.hypot(to.x - n.x, to.y - n.y) * 1.5) / STRIDE;
+        for (let step = 0; step < most && Math.hypot(to.x - n.x, to.y - n.y) > STRIDE; step++) {
+          a += clamp(wrap(Math.atan2(to.y - n.y, to.x - n.x) - a) * 0.22, -0.2, 0.2) + (Math.random() - 0.5) * 0.12;
+          const x = n.x + Math.cos(a) * STRIDE;
+          const y = n.y + Math.sin(a) * STRIDE;
+          if (nearLamp(x, y)) break;
+          id = put(x, y, a, id, n.born + 1, n.system, 0, step + 1);
+          n = nodes[id];
+        }
+      }
+      to.d = 0;
+      look(known);
+    }
+  };
+
   /** Fuse the systems into one: tips that are close to another system's root, and roughly heading for it, bend over
    *  and join it. First whatever it takes to connect everything, then a few more, so the network has loops. */
   const fuse = () => {
@@ -402,7 +452,7 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
       if (best) pairs.push(best);
     }
     pairs.sort((p, q) => p.cost - q.cost);
-    let spare = Math.round(ends.length * 0.22);
+    let spare = Math.round(ends.length * 0.3);
     const bent = new Set<number>();
     const landed: Node[] = [];
     const bend = ({ a, b }: Pair) => {
@@ -431,7 +481,7 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
       nodes[from].joins = b;
       landed.push(n);
     };
-    const crowded = (n: Node) => landed.some((l) => Math.hypot(l.x - n.x, l.y - n.y) < 100);
+    const crowded = (n: Node) => landed.some((l) => Math.hypot(l.x - n.x, l.y - n.y) < 70);
     for (const p of pairs) {
       const apart = find(nodes[p.a].system) !== find(nodes[p.b].system);
       if (apart) bend(p);
@@ -485,6 +535,7 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
     hairDebt = 0;
 
     lay();
+    fill();
     fuse();
     // what hangs from each point, from the tips back (a point always comes after its parent)
     for (let i = nodes.length - 1; i >= 0; i--) {
@@ -499,13 +550,15 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
     // how many twigs of hair this screen may have: by its area, less on a touch device, less again on a weak one
     const area = (w * h) / 1296000;
     const within = (v: number, lo: number, hi: number) => Math.round(clamp(v, lo, hi) * state.power);
-    room[EDGE] = state.coarse ? within(20000 * area, 7000, 15000) : within(28000 * area, 17000, 40000);
-    room[END] = state.coarse ? within(9000 * area, 3600, 7000) : within(21000 * area, 12000, 26000);
-    room[SHOOT] = state.coarse ? within(5000 * area, 2000, 4000) : within(8000 * area, 5000, 11000);
+    room[EDGE] = state.coarse ? within(22000 * area, 8000, 17000) : within(32000 * area, 19000, 46000);
+    room[END] = state.coarse ? within(60000 * area, 20000, 30000) : within(98000 * area, 56000, 124000);
+    room[SHOOT] = state.coarse ? within(30000 * area, 10000, 15000) : within(48000 * area, 27000, 60000);
     fineness = Math.max(0.7, Math.min(1, w / 560)) * Math.max(1, Math.min(1.15, w / 1650));
+    // Shared out so that the last to grow, in the middle of the screen, get as much as the first at its edges: a
+    // clump stops at its size (grow, above its cap), and one of the size asked for comes to about this many
     const ends = nodes.filter((n) => !n.kids.length && n.joins < 0).length;
-    share[END] = Math.min(1.25, room[END] / (ends * 185 + 1));
-    share[SHOOT] = Math.min(1.25, room[SHOOT] / (nodes.length * 0.2 * 26 + 1));
+    share[END] = Math.min(1.25, room[END] / (ends * PER_END + 1));
+    share[SHOOT] = Math.min(1.25, room[SHOOT] / (nodes.length * PER_NODE + 1));
     grownFor = size();
   };
 
@@ -525,7 +578,7 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
     const nx = x + len * Math.cos(tip.a);
     const ny = y + len * Math.sin(tip.a);
     const sort = tuft.kind;
-    if (count < MAX && used[sort] < room[sort] && !nearLamp(nx, ny)) {
+    if (count < MAX && used[sort] < room[sort] && !nearLamp(nx, ny, Math.random() * 34)) {
       tuft.n++;
       used[sort]++;
       const middle = inner(nx, ny) > 0.35;
@@ -540,12 +593,12 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
         const rate =
           sort === SHOOT ?
             tuft.n <= 5 ? 0.62
-            : tuft.n > tuft.cap ? 0.06
+            : tuft.n > tuft.cap ? 0
             : age > tuft.fine + 14 ? 0.18
             : fine ? 0.55
             : 0.47
+          : tuft.n > tuft.cap ? (sort === END ? 0 : 0.3)
           : tuft.n <= 30 ? 0.8
-          : tuft.n > tuft.cap ? (sort === END ? 0.08 : 0.3)
           : age > tuft.fine + 18 ? 0.2
           : fine ? 0.56
           : sort === END ? 0.52
@@ -594,9 +647,9 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
       }
       if (!n.kids.length) {
         // where it ends, a tuft
-        const cap = mix(190, 130, deep) * (0.6 + Math.random() * 0.7) * share[END];
+        const cap = mix(190, 170, deep) * (0.6 + Math.random() * 0.7) * share[END];
         sprout(END, n.x, n.y, n.a, n.twig, 4 + Math.random() * mix(20, 12, deep), cap, 26);
-      } else if (n.since > 2 && Math.random() < mix(0.21, 0.19, deep)) {
+      } else if (n.since > 2 && Math.random() < mix(0.25, 0.27, deep)) {
         // and along it, small shoots to either side
         const side = Math.random() < 0.5 ? 1 : -1;
         sprout(SHOOT, n.x, n.y, n.a + side * (0.5 + Math.random() * 0.6), n.twig, 5 + Math.random() * mix(13, 17, deep), mix(96, 84, deep) * (0.2 + Math.random() * 0.8) * share[SHOOT], 6);
@@ -843,7 +896,7 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
 
   // The loop runs only while there is something to draw; the rest of the time it is stopped, and whatever starts a
   // fire (or a new size, or the theme) wakes it.
-  const able = () => state.dark && !state.hidden && state.go;
+  const able = () => state.dark && !state.hidden;
   const alive = () => able() && (grownFor !== size() || growing() || drawn || sparks.length > 0 || hot.length > 0 || embers.length > 0 || !!state.card);
   const wake = () => {
     if (raf || !able()) return;
@@ -861,41 +914,15 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
     if (alive()) raf = requestAnimationFrame(frame);
   };
 
-  // Behind the loading screen, before anything may grow: one speck of each kind of line on both canvases, so the
-  // browser has its ways of drawing them ready and the first moments of growth do not stumble. Gone a frame later.
-  const rehearse = () => {
-    if (warmed || state.go || !state.dark || state.hidden) return;
-    warmed = requestAnimationFrame(() => {
-      if (state.go) return;
-      for (const pen of [bctx, gctx]) {
-        pen.lineCap = "round";
-        pen.globalCompositeOperation = pen === gctx ? "lighter" : "source-over";
-        for (const [style, width] of [["rgba(255,255,255,0.02)", 0.6], ["rgb(4,4,4)", 3]] as const) {
-          const path = new Path2D();
-          for (let k = 0; k < 40; k++) {
-            path.moveTo(20 + k * 3, 20);
-            path.lineTo(22 + k * 3, 25);
-          }
-          pen.strokeStyle = style;
-          pen.lineWidth = width;
-          pen.stroke(path);
-        }
-        pen.globalCompositeOperation = "source-over";
-      }
-    });
-  };
-
   let lastX = -1e4;
   let lastY = -1e4;
   let lastStrike = 0;
   let lastScroll = 0;
-  rehearse();
   wake();
 
   return {
     update: (next) => {
       Object.assign(state, next);
-      rehearse();
       wake();
     },
     move: (x, y) => {
@@ -936,7 +963,6 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
     },
     dispose: () => {
       cancelAnimationFrame(raf);
-      cancelAnimationFrame(warmed);
       state.dark = false;
     },
     stats: () => {

@@ -6,6 +6,7 @@ import { Navbar } from "@/components/navbar";
 import { SceneBackdrop } from "@/components/scene-backdrop";
 import { PremiumMotionController } from "@/components/ui/premium-motion-controller";
 import { PAGE_SCENE, pageOf, stillOf } from "@/components/page-name";
+import { primeWhenQuiet } from "@/lib/primer";
 
 /*
   What every page shares: the navigation and the scenery behind the words. It sits in the layout, once, so going
@@ -60,14 +61,11 @@ function useFetchAhead(pathname: string) {
         next();
       }, 1600);
     };
-    const loading = document.documentElement.hasAttribute("data-loading");
-    if (loading) window.addEventListener("warm-done", begin, { once: true });
-    else if (document.readyState === "complete") begin();
+    if (document.readyState === "complete") begin();
     else window.addEventListener("load", begin, { once: true });
     return () => {
       waiting.length = 0;
       window.clearTimeout(timer);
-      window.removeEventListener("warm-done", begin);
       window.removeEventListener("load", begin);
       window.removeEventListener("pointerdown", onPoint);
       window.removeEventListener("pointerover", onPoint);
@@ -84,6 +82,7 @@ export function Shell() {
     document.documentElement.dataset.page = page;
   }, [page]);
   useFetchAhead(pathname);
+  useEffect(() => primeWhenQuiet(), []);
 
   return (
     <>

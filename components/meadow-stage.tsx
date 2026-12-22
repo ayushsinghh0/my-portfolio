@@ -630,7 +630,7 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
         return;
       }
 
-      const queue = glQueue(gl, () => document.documentElement.hasAttribute("data-loading"));
+      const queue = glQueue(gl);
       const linking = [
         link(gl, queue, GRASS_VS, GRASS_FS),
         link(gl, queue, BLOSSOM_VS, BLOSSOM_FS),
@@ -1015,9 +1015,7 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
           return;
         }
         const dt = Math.min((now - last) / 1000, 0.05);
-        // frames stall behind the loading screen while the browser builds what the page needs: that is not a slow
-        // machine
-        if (html.hasAttribute("data-loading") || standbyRef.current) slow = 0;
+        if (standbyRef.current) slow = 0;
         else if (now - last > (capped ? 50 : 30)) slow += 1;
         else slow = Math.max(0, slow - 0.2);
         last = now;
@@ -1255,7 +1253,7 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
       };
     };
     // where a still of it is showing, the meadow waits until the page is open and quiet
-    const cancel = html.hasAttribute("data-poster") ? whenQuiet(begin, { modest: true }) : (begin(), undefined);
+    const cancel = html.hasAttribute("data-poster") ? whenQuiet(begin) : (begin(), undefined);
     return () => {
       gone = true;
       cancel?.();

@@ -78,7 +78,10 @@ export function prepareAudio() {
   void loadEngine().then((m) => ac && m.ready(ac));
 }
 
-/** start the music if it is wanted; call it from a user gesture */
+/** whether the sound is open already, so starting costs nothing */
+export const audioReady = () => !!audio;
+
+/** start the music if it is wanted; call it from (or, but for Apple's browsers, after) a user gesture */
 export function startIfWanted() {
   if (!state.on || state.playing) return;
   const ac = unlock();

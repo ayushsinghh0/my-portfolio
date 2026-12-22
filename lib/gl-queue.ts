@@ -3,8 +3,7 @@
   to a second, and a scene has six to twelve. Asked for all at once they take every thread the computer has, and
   on a busy laptop the page (and every other tab, which share the browser's graphics process) stands still until
   the last is done. So once the page is open they are built one after another: the live scene arrives a little
-  later, over its own still picture, and the page stays free. Behind the loading screen, where nobody is waiting
-  on a frame, they go together.
+  later, over its own still picture, and the page stays free.
 
   A program is only asked about once the browser says it is finished; asking sooner would wait for it.
 */
@@ -19,7 +18,7 @@ export type GlQueue = {
   step: () => void;
 };
 
-export function glQueue(gl: Gl, together: () => boolean): GlQueue {
+export function glQueue(gl: Gl): GlQueue {
   const par = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
   const waiting: { program: WebGLProgram; build: () => void }[] = [];
   let current: WebGLProgram | null = null;
@@ -28,7 +27,7 @@ export function glQueue(gl: Gl, together: () => boolean): GlQueue {
   const step = () => {
     if (!waiting.length) return;
     if (current && finished(current)) current = null;
-    while (waiting.length && (!current || !par || together())) {
+    while (waiting.length && (!current || !par)) {
       const next = waiting.shift()!;
       next.build();
       current = next.program;

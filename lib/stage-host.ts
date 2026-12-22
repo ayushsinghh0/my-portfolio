@@ -69,13 +69,11 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     scroll: scrollNow(),
     hidden: document.hidden,
     coarse: touch,
-    // behind the loading screen frames stall while the browser builds what the page needs: the scene must not
-    // take that for a slow machine
-    busy: typing || scrolling || root.hasAttribute("data-loading"),
-    loading: root.hasAttribute("data-loading"),
+    busy: typing || scrolling,
     calm: root.hasAttribute("data-calm"),
     lite: root.hasAttribute("data-lite"),
     standby: !!options.standby?.current,
+    pick: Number(root.dataset.flower) || 0,
   });
 
   const send = (m: ToStage) => {
@@ -120,7 +118,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
 
   const start = () => {
     if (disposed) return;
-    // found too modest since the page began (components/warmup.tsx): its still stays
+    // found too modest since the page began (lib/when-quiet.ts): its still stays
     if (root.hasAttribute("data-still")) return hide();
     const env = readEnv();
     const canWork = options.useWorker && typeof Worker === "function" && typeof canvas.transferControlToOffscreen === "function";
@@ -215,8 +213,6 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     // a hidden tab runs no frames, so this one is sent at once; so is the page going calm or waking
     const onVisibility = () => send({ type: "env", env: { hidden: document.hidden } });
     const onCalm = () => send({ type: "env", env: { calm: root.hasAttribute("data-calm") } });
-    // the loading screen has gone: the scene may judge the machine again
-    const onWarmDone = () => send({ type: "env", env: readEnv() });
 
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("pointerdown", onDown, { passive: true });
@@ -229,7 +225,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     document.addEventListener("focusout", onFocusOut);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("calm", onCalm);
-    window.addEventListener("warm-done", onWarmDone);
+    window.addEventListener("flower", onEnv);
     // a scrollbar appearing or leaving changes the canvas width, and a page growing changes how far "the
     // bottom" is, without any window resize
     const sizeWatch = typeof ResizeObserver === "function" ? new ResizeObserver(onEnv) : null;
@@ -250,11 +246,11 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
       document.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("calm", onCalm);
-      window.removeEventListener("warm-done", onWarmDone);
+      window.removeEventListener("flower", onEnv);
     });
   };
 
-  const cancel = whenQuiet(start, { modest: root.hasAttribute("data-poster") });
+  const cancel = whenQuiet(start);
 
   return {
     stop: () => {

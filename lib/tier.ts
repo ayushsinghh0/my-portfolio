@@ -8,7 +8,7 @@ export type Tier = "high" | "mid" | "low";
 
 const ORDER: Tier[] = ["low", "mid", "high"];
 
-/** a machine that did everything behind the loading screen with time to spare; remembered for the visit */
+/** a computer that opened the page with time to spare (lib/when-quiet.ts); remembered for the visit */
 export function markRoom() {
   try {
     sessionStorage.setItem("ar-room", "1");

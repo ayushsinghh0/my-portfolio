@@ -2,8 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { loadEngine, music, prepareAudio, readPreference, setTheme, startIfWanted, themeFor, toggleMusic } from "@/lib/music-store";
-import { whenQuiet } from "@/lib/when-quiet";
+import { audioReady, loadEngine, music, prepareAudio, readPreference, setTheme, startIfWanted, themeFor, toggleMusic } from "@/lib/music-store";
 
 /*
   The music follows the page: each page has its own theme and moving between pages crossfades. It is on
@@ -47,6 +46,22 @@ export function MusicToggle({ className = "", tip = false }: { className?: strin
 }
 
 const GESTURES = ["pointerup", "keydown", "touchend"] as const;
+const STIRS = ["pointermove", "pointerdown", "wheel", "scroll", "keydown", "touchmove"] as const;
+
+/** once the reader's hand has rested for a moment */
+function whenRested(run: () => void) {
+  let last = performance.now();
+  const onStir = () => {
+    last = performance.now();
+  };
+  STIRS.forEach((type) => window.addEventListener(type, onStir, { capture: true, passive: true }));
+  const timer = window.setInterval(() => {
+    if (performance.now() - last < 1200) return;
+    window.clearInterval(timer);
+    STIRS.forEach((type) => window.removeEventListener(type, onStir, true));
+    run();
+  }, 300);
+}
 
 export function AmbientMusic() {
   const pathname = usePathname();
@@ -59,24 +74,16 @@ export function AmbientMusic() {
     setTheme(themeFor(pathname));
   }, [pathname]);
   // The sound is made ready ahead of the first click. Opening it holds the page up for a third of a second, longer
-  // on a slow phone, so on a first visit it is done where nobody can see it: behind the loading screen once that
-  // gets as far as the scenery, or, on a phone or a computer too busy to get there, while the screen slides away.
-  // That movement does not run on the page's thread, and nothing beneath can be touched yet.
+  // on a slow machine, so it is done while nobody is there to see it: once nothing has been touched for a few seconds.
   useEffect(() => {
-    if (!document.documentElement.hasAttribute("data-loading")) return whenQuiet(prepareAudio);
-    const events = window.matchMedia("(pointer: coarse)").matches ? ["warm-done"] : ["warm-scenes", "warm-done"];
-    let frame = 0;
-    const open = () => {
-      events.forEach((e) => window.removeEventListener(e, open));
-      frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(prepareAudio);
-      });
+    const root = document.documentElement;
+    const onCalm = () => {
+      if (!root.hasAttribute("data-calm") || root.hasAttribute("data-lite")) return;
+      window.removeEventListener("calm", onCalm);
+      prepareAudio();
     };
-    events.forEach((e) => window.addEventListener(e, open));
-    return () => {
-      events.forEach((e) => window.removeEventListener(e, open));
-      cancelAnimationFrame(frame);
-    };
+    window.addEventListener("calm", onCalm);
+    return () => window.removeEventListener("calm", onCalm);
   }, []);
 
   useEffect(() => {
@@ -85,7 +92,10 @@ export function AmbientMusic() {
       remove();
       // the button starts or stops the music itself
       if ((event.target as Element | null)?.closest?.(".music-toggle")) return;
-      startIfWanted();
+      // Opened within the click it would hold up what was clicked, so if it is not open yet it waits for the hand to
+      // rest. Apple's browsers allow sound only within the tap itself.
+      if (audioReady() || /apple/i.test(navigator.vendor)) startIfWanted();
+      else whenRested(startIfWanted);
     }
     GESTURES.forEach((type) => window.addEventListener(type, first, { capture: true, passive: true }));
     if (process.env.NODE_ENV !== "production") (window as unknown as { __music?: unknown }).__music = loadEngine;

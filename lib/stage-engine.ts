@@ -184,6 +184,8 @@ export type FrameContext = {
   /** the window in CSS pixels (a scene may run in a worker, where there is no window to ask) */
   viewWidth: number;
   viewHeight: number;
+  /** which of a scene's looks the reader chose, where it has several (home's flowers) */
+  pick: number;
 };
 
 export type Linked = {
@@ -243,8 +245,6 @@ export type StageEnv = {
   coarse: boolean;
   /** the reader is typing or scrolling: the scene steps back so the page stays quick under the finger */
   busy?: boolean;
-  /** the loading screen is up: the scene may build everything at once (lib/gl-queue.ts) */
-  loading?: boolean;
   /** nothing has moved on the page for a few seconds: the scene draws less often until something does */
   calm?: boolean;
   /** a modest machine (little memory or few cores), or one this scene found struggling: less of everything */
@@ -252,6 +252,8 @@ export type StageEnv = {
   /** kept ready for the other theme: it draws its first frames (so everything it uses is built) and then
       waits, out of sight, until the theme is switched to it */
   standby?: boolean;
+  /** which of the scene's looks the reader chose, where it has several (components/flower-picker.tsx) */
+  pick?: number;
 };
 
 export type StageEvents = {
@@ -380,7 +382,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     return cores >= 8 ? 1 : cores >= 4 ? 0.75 : 0.5;
   })();
   const par = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
-  const queue = glQueue(gl, () => !!env.loading);
+  const queue = glQueue(gl);
   const link = (vert: string, frag: string, attribs: Record<string, number> = {}): Linked => {
     const prog = gl.createProgram()!;
     let shaders: WebGLShader[] = [];
@@ -397,7 +399,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   };
   const ctx: FrameContext = {
     gl, gl2, u, time: 0, dt: 0, pointer, scroll: 0, scrollSpeed: 0, look, width: 0, height: 0, view: 0, grade, addRing, rings, density, link,
-    viewWidth: env.winW, viewHeight: env.winH,
+    viewWidth: env.winW, viewHeight: env.winH, pick: env.pick ?? 0,
   };
 
   const move = (cx: number, cy: number) => {
@@ -495,7 +497,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     // glass, and a scene drawn on every other of those frames measured dearer, not cheaper.
     // A modest phone rests the scene altogether while the page moves under a finger: its graphics chip then has
     // nothing but the page to draw, and nobody watches the grass while scrolling past it.
-    if (env.busy && env.coarse && env.lite && frames > 2 && (shown || !env.loading)) return;
+    if (env.busy && env.coarse && env.lite && frames > 2) return;
     const want = env.busy && env.coarse ? 15 : env.calm && (env.coarse || env.lite) ? Math.min(fps, 24) : fps;
     if (last && now - last < 1000 / want - 4) return;
     queue.step();
@@ -528,6 +530,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     ctx.view = viewShift();
     ctx.viewWidth = env.winW;
     ctx.viewHeight = env.winH;
+    ctx.pick = env.pick ?? 0;
 
     own();
     config.onFrame?.(ctx);

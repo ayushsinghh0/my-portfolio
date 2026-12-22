@@ -2387,6 +2387,32 @@ html:not(.dark) .focus-group > .focus-item > a {
   color: var(--foreground);
 }
 
+/* home, light: the phone's menu stands on a coloured sky, so its words are a little darker than elsewhere */
+html[data-page="home"]:not(.dark) .mnav-link:not([data-active="true"]) {
+  color: color-mix(in oklab, var(--foreground) 74%, transparent);
+}
+
+/* night: the roots run behind the words as everywhere else, only dimmer right beneath them */
+html.dark .intro {
+  position: relative;
+  isolation: isolate;
+}
+
+html.dark .intro::before {
+  content: "";
+  position: absolute;
+  inset: -0.4rem 0 -1rem;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(5 5 5 / 0.72), rgb(5 5 5 / 0.55) 58%, transparent);
+  pointer-events: none;
+}
+
+html.dark .mnav {
+  text-shadow:
+    0 0 3px #050505,
+    0 0 8px #050505;
+}
+
 html:not(.dark) .signature {
   text-shadow: 0 1px 18px rgba(255, 255, 255, 0.55);
 }
@@ -3707,8 +3733,8 @@ html[data-page="about"]:not(.dark) body main {
   background: radial-gradient(ellipse 46% 70% at 50% 46%, rgba(255, 247, 238, 0.42), rgba(255, 247, 238, 0.18) 55%, transparent 85%);
 }
 
-.stage[data-stage="snow"] {
-  background: linear-gradient(to bottom, #a3bdeb, #c6d6f1 30%, #e6ebf3 50%, #b4c6ea);
+.stage[data-stage="bloom"] {
+  background: linear-gradient(to bottom, #f0d3de, #f8e9ee 34%, #f4e1e1 50%, #cf7f72 62%, #c9766c);
 }
 
 .stage[data-stage="peak"] {
@@ -7544,8 +7570,8 @@ html:not(.dark) .page-sub {
   opacity: 0;
 }
 
-.stage[data-stage="snow"] {
-  --poster: url(/posters/snow-p.webp);
+.stage[data-stage="bloom"] {
+  --poster: url(/posters/bloom-p.webp);
 }
 .stage[data-stage="hill"] {
   --poster: url(/posters/hill-p.webp);
@@ -7561,8 +7587,8 @@ html:not(.dark) .page-sub {
 }
 
 @media (min-aspect-ratio: 4/5) {
-  .stage[data-stage="snow"] {
-    --poster: url(/posters/snow-l.webp);
+  .stage[data-stage="bloom"] {
+    --poster: url(/posters/bloom-l.webp);
   }
   .stage[data-stage="hill"] {
     --poster: url(/posters/hill-l.webp);
@@ -7581,8 +7607,8 @@ html:not(.dark) .page-sub {
 /* Phones, tablets and modest machines (data-poster, from machineScript in app/layout.tsx) get a sharp still of
    each scene: the page opens on the finished picture, and the live scene fades in over it once the page is quiet.
    On a machine with very little memory (data-still) the still is all there is; nothing is started. */
-html[data-poster] .stage[data-stage="snow"] {
-  --poster: url(/posters/snow-still-p.webp);
+html[data-poster] .stage[data-stage="bloom"] {
+  --poster: url(/posters/bloom-still-p.webp);
 }
 html[data-poster] .stage[data-stage="hill"] {
   --poster: url(/posters/hill-still-p.webp);
@@ -7598,8 +7624,8 @@ html[data-poster] .stage[data-stage="peak"] {
 }
 
 @media (min-aspect-ratio: 4/5) {
-  html[data-poster] .stage[data-stage="snow"] {
-    --poster: url(/posters/snow-still-l.webp);
+  html[data-poster] .stage[data-stage="bloom"] {
+    --poster: url(/posters/bloom-still-l.webp);
   }
   html[data-poster] .stage[data-stage="hill"] {
     --poster: url(/posters/hill-still-l.webp);
@@ -7618,8 +7644,8 @@ html[data-poster] .stage[data-stage="peak"] {
 /* a laptop or desktop window, nearly always about twice as wide as it is tall: the scenes are laid out by the
    window's height, so a still this wide, cut only at its sides, is the same picture the live scene draws */
 @media (min-aspect-ratio: 7/4) {
-  html[data-poster] .stage[data-stage="snow"] {
-    --poster: url(/posters/snow-still-w.webp);
+  html[data-poster] .stage[data-stage="bloom"] {
+    --poster: url(/posters/bloom-still-w.webp);
   }
   html[data-poster] .stage[data-stage="hill"] {
     --poster: url(/posters/hill-still-w.webp);
@@ -7632,6 +7658,50 @@ html[data-poster] .stage[data-stage="peak"] {
   }
   html[data-poster] .stage[data-stage="peak"] {
     --poster: url(/posters/peak-still-w.webp);
+  }
+}
+
+/* home's other four flowers, once one of them is chosen (components/flower-picker.tsx) */
+html[data-flower="1"] .stage[data-stage="bloom"] {
+  --poster: url(/posters/bloom-1-still-p.webp);
+}
+html[data-flower="2"] .stage[data-stage="bloom"] {
+  --poster: url(/posters/bloom-2-still-p.webp);
+}
+html[data-flower="3"] .stage[data-stage="bloom"] {
+  --poster: url(/posters/bloom-3-still-p.webp);
+}
+html[data-flower="4"] .stage[data-stage="bloom"] {
+  --poster: url(/posters/bloom-4-still-p.webp);
+}
+
+@media (min-aspect-ratio: 4/5) {
+  html[data-flower="1"] .stage[data-stage="bloom"] {
+    --poster: url(/posters/bloom-1-still-l.webp);
+  }
+  html[data-flower="2"] .stage[data-stage="bloom"] {
+    --poster: url(/posters/bloom-2-still-l.webp);
+  }
+  html[data-flower="3"] .stage[data-stage="bloom"] {
+    --poster: url(/posters/bloom-3-still-l.webp);
+  }
+  html[data-flower="4"] .stage[data-stage="bloom"] {
+    --poster: url(/posters/bloom-4-still-l.webp);
+  }
+}
+
+@media (min-aspect-ratio: 7/4) {
+  html[data-flower="1"] .stage[data-stage="bloom"] {
+    --poster: url(/posters/bloom-1-still-w.webp);
+  }
+  html[data-flower="2"] .stage[data-stage="bloom"] {
+    --poster: url(/posters/bloom-2-still-w.webp);
+  }
+  html[data-flower="3"] .stage[data-stage="bloom"] {
+    --poster: url(/posters/bloom-3-still-w.webp);
+  }
+  html[data-flower="4"] .stage[data-stage="bloom"] {
+    --poster: url(/posters/bloom-4-still-w.webp);
   }
 }
 
@@ -8565,333 +8635,18 @@ html:not(.dark) .pc-sign-pad {
   border-radius: 0;
 }
 
-/* ================= the loading screen, once a visit (components/loader.tsx, components/warmup.tsx) =================
-   Beneath it the page is shown to the browser a piece at a time (data-warm: first the frame, then the page), so
-   everything it draws is prepared before the screen lifts. Its background is all but opaque, never opaque: the
-   browser would otherwise skip drawing what it covers. It keeps the colours it started in (data-tone) while the
-   warm-up switches the theme beneath it, and so does the strip a scrollbar keeps free at the side. */
-.loader {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: none;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: clamp(1.4rem, 4vw, 3rem);
-  background: rgba(8, 8, 8, 0.996);
-  color: #ededed;
-  transition: translate 0.8s cubic-bezier(0.76, 0, 0.24, 1);
+/* the first paint is the words and the cards, plain; what needs the graphics chip prepared comes with the next frame
+   (data-first in app/layout.tsx) */
+html[data-first]
+  :is(.side-dock, .rail, .bulb-toggle, .music-dock, .view-dock, .flower-picker, .gpt-dock, .mnav, .starfield, .stage),
+html[data-first][data-page="home"] main :is(svg, img:not([fetchpriority])) {
+  visibility: hidden !important;
 }
 
-@media (pointer: coarse) {
-  /* a phone flashes its scroll bar as the page is drawn beneath, and the screen all but lets it through */
-  html[data-loading] {
-    scrollbar-width: none;
-  }
-
-  .loader {
-    transition-duration: 0.6s;
-  }
-
-  .loader .loader-line {
-    transition: scale 0.12s linear;
-  }
-}
-
-html[data-loading] .loader,
-.loader[data-leave]:not([data-gone]) {
-  display: flex;
-}
-
-html[data-tone="light"] .loader {
-  background: linear-gradient(170deg, rgba(244, 247, 252, 0.996), rgba(232, 238, 247, 0.996) 55%, rgba(222, 231, 243, 0.996));
-  color: #1c2735;
-}
-
-html[data-loading] {
-  overflow: hidden;
-  background: #080808;
-}
-
-html[data-loading][data-tone="light"] {
-  background: #e8eef7;
-}
-
-.loader[data-leave] {
-  translate: 0 -100%;
-  pointer-events: none;
-}
-
-html[data-loading]:not([data-warm~="frame"]) body > :not(#loader),
-html[data-loading]:not([data-warm~="page"]) .site-main,
-html[data-loading]:not([data-warm~="page"]) .site-foot,
-html[data-loading] .warm-hold {
-  visibility: hidden;
-}
-
-.loader-top,
-.loader-foot {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.loader-top {
-  align-items: center;
-}
-
-.loader-center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.9rem;
-}
-
-.loader .loader-mark {
-  width: clamp(4.75rem, 10vw, 6.5rem);
-  height: clamp(4.75rem, 10vw, 6.5rem);
-  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.45));
-}
-
-html[data-tone="light"] .loader .loader-mark {
-  filter: drop-shadow(0 14px 24px rgba(40, 60, 90, 0.2));
-}
-
-/* the screen's mark keeps its tone too while the theme is switched beneath it */
-html[data-tone="dark"] .loader .bm-tile {
-  fill: #151517;
-  stroke: rgba(255, 255, 255, 0.14);
-}
-
-html[data-tone="dark"] .loader .bm-ink {
-  fill: #efe9df;
-}
-
-html[data-tone="dark"] .loader .bm-seal-box {
-  fill: #d8432f;
-}
-
-html[data-tone="dark"] .loader .bm-seal-cut {
-  stroke: #151517;
-}
-
-html[data-tone="light"] .loader .bm-tile {
-  fill: #f7f2e8;
-  stroke: rgba(20, 16, 10, 0.16);
-}
-
-html[data-tone="light"] .loader .bm-ink {
-  fill: #141316;
-}
-
-html[data-tone="light"] .loader .bm-seal-box {
-  fill: #c8372b;
-}
-
-html[data-tone="light"] .loader .bm-seal-cut {
-  stroke: #f7f2e8;
-}
-
-.loader-meaning {
-  font-family: var(--font-kalam), cursive;
-  font-size: 0.95rem;
-  line-height: 1;
-  opacity: 0;
-  animation: loader-meaning 0.6s ease 1.25s both;
-}
-
-.loader-meaning b {
-  margin-right: 0.2rem;
-  font-family: var(--font-dm-sans), system-ui, sans-serif;
-  font-weight: 500;
-}
-
-@keyframes loader-meaning {
-  from {
-    opacity: 0;
-    translate: 0 0.35rem;
-  }
-  to {
-    opacity: 0.7;
-    translate: 0 0;
-  }
-}
-
-@media (pointer: coarse) {
-  /* the page's own letters, which are on their way anyway: the code font is a large file for one small line */
-  .loader .loader-note {
-    font-family: var(--font-dm-sans), system-ui, sans-serif;
-  }
-}
-
-/* on a phone the count always sits under the name, however long the line beside it is just then */
-@media (max-width: 479px) {
-  .loader-foot > div:first-child {
-    flex-basis: 100%;
-  }
-}
-
-.loader-note {
-  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
-  font-size: 0.72rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  opacity: 0.6;
-}
-
-.loader-name {
-  font-family: var(--font-script), cursive;
-  font-size: clamp(1.8rem, 3.4vw, 2.6rem);
-  line-height: 1;
-  white-space: nowrap;
-  opacity: 0.9;
-}
-
-.loader-step {
-  margin-top: 0.55rem;
-}
-
-/* the count: three rolling digit wheels, turned by the head script (app/layout.tsx) */
-.loader-foot {
-  flex-wrap: wrap;
-}
-
-.loader-count {
-  display: flex;
-  align-items: flex-start;
-  margin-left: auto;
-  font-family: var(--font-dm-sans), system-ui, sans-serif;
-  font-weight: 200;
-  font-size: clamp(5rem, 17vw, 13rem);
-  line-height: 1;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-  transition:
-    translate 0.7s cubic-bezier(0.76, 0, 0.24, 1),
-    opacity 0.5s ease;
-}
-
-.loader[data-leave] .loader-count {
-  translate: 0 -30%;
-  opacity: 0;
-}
-
-.loader-wheel {
-  display: block;
-  height: 1.16em;
-  overflow: hidden;
-  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
-}
-
-.loader-wheel > span {
-  display: flex;
-  flex-direction: column;
-  transition: translate 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* the ones wheel turns quickly enough to stay legible, the tens a little slower */
-.loader-wheel:nth-child(2) > span {
-  transition-duration: 0.3s;
-}
-
-.loader-wheel:nth-child(3) > span {
-  transition-duration: 0.1s;
-}
-
-.loader-wheel > span > span {
-  display: block;
-  height: 1.16em;
-  line-height: 1.16em;
-}
-
-.loader-pct {
-  margin: 0.18em 0 0 0.08em;
-  font-size: 0.26em;
-  opacity: 0.55;
-}
-
-.loader-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  transform-origin: left;
-  scale: 0 1;
-  background: currentColor;
-  opacity: 0.35;
-}
-
-/* the dock's mark brushes itself in under the screen (so what it needs is prepared), and again as it lifts */
-html[data-shown] .dock-mark .bm-draw {
-  animation-name: bm-brush-again;
-}
-
-html[data-shown] .dock-mark .bm-seal {
-  animation-name: bm-stamp-again;
-}
-
-html[data-lifting] .dock-mark .bm-draw,
-html[data-lifting] .dock-mark .bm-seal {
-  --wait: 0.35s;
-}
-
-@keyframes bm-brush-again {
-  0% {
-    stroke-dashoffset: 1;
-    opacity: 0;
-  }
-  0.1% {
-    opacity: 1;
-  }
-  100% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-}
-
-@keyframes bm-stamp-again {
-  0% {
-    opacity: 0;
-    scale: 1.8;
-  }
-  50% {
-    opacity: 1;
-    scale: 0.9;
-  }
-  100% {
-    opacity: 1;
-    scale: 1;
-  }
-}
-
-/* the first screen's words rise in beneath the screen once the page is shown to the browser (so what they need
-   is prepared), and again as the screen lifts, for the reader */
-html[data-loading]:not([data-warm~="page"]) .rise {
-  animation: none;
-}
-
-html[data-shown] .rise {
-  animation-name: rise-in-again;
-}
-
-html[data-lifting] .rise {
-  animation-delay: calc(var(--rise-delay, 0s) + 0.3s);
-}
-
-@keyframes rise-in-again {
-  from {
-    opacity: 0.01;
-    translate: 0 var(--rise, 18px);
-  }
-}
-
-/* the theme's circle, run once beneath the screen as the page comes back from the other theme: short, as it is
-   not seen */
-html[data-warm-vt]::view-transition-new(root) {
-  animation-duration: 0.25s;
+html[data-first] :is(.home-grid > *, .home-grid > * > .group, .home-grid .bento-tile) {
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* scenery kept ready for the other theme (components/scene-backdrop.tsx) shows only in its own theme, swapped
@@ -8941,4 +8696,289 @@ html.dark .scene-wash {
   syntax: "<number>";
   inherits: true;
   initial-value: 0;
+}
+
+/* ---------------------------------------------------------------- home, light: the flowers to choose from
+   (components/flower-picker.tsx), growing up a stem at the middle of the right edge, where the other pages (and the
+   night) have the links out. Each rests half closed; the one that stands in the meadow is open. */
+.flower-picker {
+  --stem: #5f7f3c;
+  position: fixed;
+  z-index: 40;
+  right: calc(0.35rem + env(safe-area-inset-right));
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  width: 4.75rem;
+  filter: drop-shadow(0 5px 7px rgba(60, 24, 50, 0.2));
+}
+
+html.dark .flower-picker,
+html[data-page="home"]:not(.dark) .rail {
+  display: none;
+}
+
+.flower-stem {
+  position: absolute;
+  left: 0;
+  top: -2.4rem;
+  width: 100%;
+  height: calc(100% + 5.4rem);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.flower-stem path {
+  fill: none;
+  stroke: var(--stem);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  animation: stem-grow 1.8s cubic-bezier(0.4, 0, 0.2, 1) 0.2s both;
+}
+
+.flower-stem .stem-leaf {
+  fill: var(--stem);
+  stroke: none;
+  transform-box: fill-box;
+  transform-origin: var(--foot, 0% 100%);
+  animation: leaf-out 0.9s cubic-bezier(0.34, 1.4, 0.64, 1) var(--at) both;
+}
+
+@keyframes stem-grow {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes leaf-out {
+  from {
+    transform: scale(0);
+  }
+}
+
+.flower-pick {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4.75rem;
+  height: 4.1rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  animation: flower-out 0.8s cubic-bezier(0.34, 1.4, 0.64, 1) calc(0.5s + var(--n) * 0.13s) both;
+}
+
+/* they stand a little to either side of the stem, by turns */
+.flower-pick:nth-child(even) {
+  translate: -0.3rem 0;
+}
+
+.flower-pick:nth-child(odd) {
+  translate: 0.3rem 0;
+}
+
+@keyframes flower-out {
+  from {
+    opacity: 0;
+    scale: 0.2;
+  }
+}
+
+.flower-sway {
+  display: grid;
+  transform-origin: 50% 85%;
+  animation: flower-sway calc(4.6s + var(--n) * 0.7s) ease-in-out calc(var(--n) * -1.3s) infinite alternate;
+}
+
+@keyframes flower-sway {
+  from {
+    transform: rotate(-7deg) translateX(-1px);
+  }
+  to {
+    transform: rotate(7deg) translateX(1.5px);
+  }
+}
+
+.flower-sway svg {
+  width: 3.5rem;
+  height: 3.5rem;
+  overflow: visible;
+  transform: scale(0.86);
+  transition: transform 0.7s cubic-bezier(0.34, 1.5, 0.64, 1);
+}
+
+/* a petal: turned to its place, drawn in while the flower is half closed */
+.flower-sway .petal {
+  transform: rotate(var(--a)) scale(0.72, 0.8);
+  transition: transform 0.75s cubic-bezier(0.34, 1.35, 0.64, 1) var(--late, 0s);
+}
+
+.flower-pick[aria-pressed="true"] .petal {
+  transform: rotate(var(--a)) scale(1);
+}
+
+.flower-pick[aria-pressed="true"] svg {
+  transform: scale(1.18) rotate(var(--spin));
+}
+
+.flower-pick:active svg {
+  transform: scale(0.64);
+  transition-duration: 0.12s;
+}
+
+/* the petals it lets go as it is chosen */
+.flower-fall {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+}
+
+.flower-fall i {
+  position: absolute;
+  width: 0.5rem;
+  height: 0.72rem;
+  margin: -0.36rem 0 0 -0.25rem;
+  border-radius: 80% 10% 80% 30%;
+  background: var(--petal);
+  opacity: 0;
+  animation: petal-fall 1.5s cubic-bezier(0.2, 0.7, 0.3, 1) var(--late) both;
+}
+
+@keyframes petal-fall {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-0.4rem) scale(0.4);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(var(--down)) rotate(var(--a)) translateY(-3rem) rotate(200deg) scale(0.9);
+  }
+}
+
+.flower-tip {
+  position: absolute;
+  right: calc(100% - 0.35rem);
+  top: 50%;
+  translate: 0.4rem -50%;
+  padding: 0.3rem 0.75rem 0.35rem;
+  border-radius: 0.7rem;
+  background: rgba(255, 255, 255, 0.94);
+  color: #2b2430;
+  font-size: 0.82rem;
+  line-height: 1.2;
+  text-align: right;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.25s ease,
+    translate 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flower-tip small {
+  display: block;
+  font-size: 0.7rem;
+  color: #6d6374;
+}
+
+.flower-pick:focus-visible {
+  outline: 2px solid var(--petal);
+  outline-offset: -4px;
+  border-radius: 1.4rem;
+}
+
+.flower-pick:focus-visible .flower-tip {
+  opacity: 1;
+  translate: 0 -50%;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .flower-pick:hover .petal {
+    transform: rotate(var(--a)) scale(1);
+  }
+
+  .flower-pick:hover svg {
+    transform: scale(1.08) rotate(var(--spin));
+  }
+
+  .flower-pick[aria-pressed="true"]:hover svg {
+    transform: scale(1.26) rotate(calc(var(--spin) * 1.6));
+  }
+
+  .flower-pick:hover .flower-tip {
+    opacity: 1;
+    translate: 0 -50%;
+  }
+}
+
+/* a modest machine at rest: nothing moves that nobody is watching */
+html[data-lite][data-calm] .flower-sway {
+  animation-play-state: paused;
+}
+
+@media (max-height: 560px) {
+  .flower-picker {
+    zoom: 0.78;
+  }
+}
+
+/* narrower than the page's own margins: only the strip beside the cards is free */
+@media (max-width: 1279px) {
+  .flower-picker {
+    width: 3.5rem;
+    right: env(safe-area-inset-right);
+  }
+
+  .flower-pick {
+    width: 3.5rem;
+    height: 3.3rem;
+  }
+
+  .flower-sway svg {
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .flower-picker {
+    width: 1.95rem;
+    filter: none;
+  }
+
+  .flower-pick {
+    width: 1.95rem;
+    height: 2.75rem;
+  }
+
+  .flower-pick:nth-child(n) {
+    translate: none;
+  }
+
+  .flower-sway svg {
+    width: 1.8rem;
+    height: 1.8rem;
+    transform: scale(0.86);
+  }
+
+  .flower-stem {
+    top: -1.4rem;
+    height: calc(100% + 3.4rem);
+  }
+
+  .flower-stem path {
+    stroke-width: 1.6;
+  }
+
+  .flower-tip {
+    display: none;
+  }
 }

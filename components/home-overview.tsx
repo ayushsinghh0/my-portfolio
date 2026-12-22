@@ -381,6 +381,7 @@ const HomeTiles = memo(function HomeTiles({ contributions }: { contributions: Co
               <div className="flex flex-row items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
                 <FiUser className="size-5 origin-left transform-gpu text-neutral-700 transition-all duration-300 ease-in-out group-hover:text-[var(--primary)] dark:text-neutral-300 lg:size-9 lg:group-hover:scale-90" />
                 <h3
+                  aria-level={2}
                   data-premium-text
                   className="font-serif text-base font-semibold text-neutral-700 dark:text-neutral-300 sm:text-lg lg:text-xl"
                 >
@@ -440,6 +441,7 @@ const HomeTiles = memo(function HomeTiles({ contributions }: { contributions: Co
               <div className="flex flex-row items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
                 <FiBriefcase className="size-5 origin-left transform-gpu text-neutral-700 transition-all duration-300 ease-in-out group-hover:text-[var(--primary)] dark:text-neutral-300 lg:size-9 lg:group-hover:scale-90" />
                 <h3
+                  aria-level={2}
                   data-premium-text
                   className="font-serif text-base font-semibold text-neutral-700 dark:text-neutral-300 sm:text-lg lg:text-xl"
                 >
@@ -488,6 +490,7 @@ const HomeTiles = memo(function HomeTiles({ contributions }: { contributions: Co
               <div className="flex flex-row items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
                 <FiFolder className="size-5 origin-left transform-gpu text-neutral-700 transition-all duration-300 ease-in-out group-hover:text-[var(--primary)] dark:text-neutral-300 lg:size-9 lg:group-hover:scale-90" />
                 <h3
+                  aria-level={2}
                   data-premium-text
                   className="font-serif text-base font-semibold text-neutral-700 dark:text-neutral-300 sm:text-lg lg:text-xl"
                 >
@@ -551,6 +554,7 @@ const HomeTiles = memo(function HomeTiles({ contributions }: { contributions: Co
               <div className="flex flex-row items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
                 <FiSend className="size-5 origin-left transform-gpu text-neutral-700 transition-all duration-300 ease-in-out group-hover:text-[var(--primary)] dark:text-neutral-300 lg:size-9 lg:group-hover:scale-90" />
                 <h3
+                  aria-level={2}
                   data-premium-text
                   className="font-serif text-base font-semibold text-neutral-700 dark:text-neutral-300 sm:text-lg lg:text-xl"
                 >

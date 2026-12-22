@@ -7,7 +7,7 @@ import type { RootsHandle, RootsState, ToRoots } from "@/lib/roots";
 /**
  * The page's side of the dark theme's roots (lib/roots.ts). They are grown and drawn in a worker, so the words and
  * cards never wait for them; this passes on what the worker cannot see: the pointer, the card it rests on, the
- * window's size, the theme, and when the loading screen lifts, which is when they start to grow.
+ * window's size and the theme.
  */
 export function Roots() {
   const baseRef = useRef<HTMLCanvasElement>(null);
@@ -33,7 +33,7 @@ export function Roots() {
       const box = cardEl?.isConnected ? cardEl.getBoundingClientRect() : null;
       return box ? { l: box.left, t: box.top, r: box.right, b: box.bottom } : null;
     };
-    const page = () => ({ dark: root.classList.contains("dark"), lite: coarse || root.hasAttribute("data-lite"), hidden: document.hidden, go: !root.hasAttribute("data-loading") });
+    const page = () => ({ dark: root.classList.contains("dark"), lite: coarse || root.hasAttribute("data-lite"), hidden: document.hidden });
     // On a touch screen the address bar slides away as the page scrolls, and the window's height changes each
     // time: there the roots are laid out for the canvas's own height (as tall as the screen gets, 100lvh) and grow
     // again only when the width changes.
@@ -43,7 +43,7 @@ export function Roots() {
         w: window.innerWidth,
         h: coarse ? Math.max(base.clientHeight, window.innerHeight) : window.innerHeight,
         dpr: Math.min(window.devicePixelRatio || 1, coarse && (memory < 6 || cores < 6) ? 1.5 : 2),
-        lamp: lamp?.width ? { x: lamp.left + lamp.width / 2, y: lamp.top + lamp.height / 2, r: Math.max(lamp.width, lamp.height) / 2 + 95 } : { x: -1e4, y: -1e4, r: 0 },
+        lamp: lamp?.width ? { x: lamp.left + lamp.width / 2, y: lamp.top + lamp.height / 2, r: Math.max(lamp.width, lamp.height) / 2 + 14 } : { x: -1e4, y: -1e4, r: 0 },
       };
     };
     const send = (m: Exclude<ToRoots, { type: "init" }>) => {
@@ -114,7 +114,7 @@ export function Roots() {
       const onPage = () => send({ type: "state", state: page() });
       const onResize = () => send({ type: "state", state: { ...page(), ...place() } });
       const watch = new MutationObserver(onPage);
-      watch.observe(root, { attributes: true, attributeFilter: ["class", "data-lite", "data-loading"] });
+      watch.observe(root, { attributes: true, attributeFilter: ["class", "data-lite"] });
       window.addEventListener("pointermove", onMove, { passive: true });
       window.addEventListener("pointerdown", onDown, { passive: true });
       window.addEventListener("scroll", onScroll, { passive: true });

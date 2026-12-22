@@ -631,9 +631,6 @@ export type SkyState = {
   /** kept ready for the dark theme while the light one shows its own scene: it draws its first frame, then
       waits until the theme is switched to it */
   standby?: boolean;
-  /** behind the loading screen: frames stall while the browser builds what the page needs, which says nothing
-      about the machine */
-  warming?: boolean;
 };
 
 export type SkyEvents = { ready: () => void; fail: (why: "context" | "shader") => void };
@@ -910,7 +907,7 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
 
     // A struggling machine gets a softer picture instead of a slow page: checked twice, a second apart.
     // It is judged from the time between frames, never by waiting on the graphics chip.
-    if (!state.dark && !state.warming && frames < 85) {
+    if (!state.dark && frames < 85) {
       frames++;
       if (frames > 5) {
         if (gap > 1 / 21) cost++;
@@ -951,9 +948,8 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
       const themed = next.dark !== undefined && next.dark !== state.dark;
       const sized = (next.winW !== undefined && next.winW !== state.winW) || (next.winH !== undefined && next.winH !== state.winH) || (next.dpr !== undefined && next.dpr !== state.dpr);
       const vis = (next.hidden !== undefined && next.hidden !== state.hidden) || (next.standby !== undefined && next.standby !== state.standby) || (!!(next.still ?? state.still) && next.calm !== undefined && next.calm !== state.calm);
-      const warmed = next.warming === false && state.warming;
       Object.assign(state, next);
-      if (themed || warmed) {
+      if (themed) {
         frames = 0;
         cost = 0;
       }

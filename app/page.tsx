@@ -1,3 +1,4 @@
+import { FlowerPicker } from "@/components/flower-picker";
 import { HomeIntro } from "@/components/home-intro";
 import { getContributions } from "@/lib/github";
 import { profile } from "@/data/portfolio";
@@ -13,10 +14,13 @@ export default async function Home() {
   const contributions = await getContributions(profile.githubUser);
 
   return (
-    <SiteShell hideFooter maxWidthClass="max-w-[88rem]">
-      <HeroSection />
-      <HomeIntro />
-      <HomeOverview contributions={contributions} />
-    </SiteShell>
+    <>
+      <SiteShell hideFooter maxWidthClass="max-w-[88rem]">
+        <HeroSection />
+        <HomeIntro />
+        <HomeOverview contributions={contributions} />
+      </SiteShell>
+      <FlowerPicker />
+    </>
   );
 }

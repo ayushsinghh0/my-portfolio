@@ -6,10 +6,9 @@ import { FaviconSync } from "@/components/brand-mark";
 import { TouchHold } from "@/components/touch-hold";
 import { SceneView } from "@/components/scene-view";
 import { ThemeProvider } from "@/components/providers/theme-provider";
-import { Loader } from "@/components/loader";
-import { Warmup } from "@/components/warmup";
 import { Shell } from "@/components/shell";
 import { PAGE_RULE, PAGE_SCENE } from "@/components/page-name";
+import { FLOWER_RULE } from "@/lib/scenes/bloom-lights";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -97,120 +96,6 @@ const themeInitScript = `
 `;
 
 // scene view (the page hidden, only the scenery) is remembered for the visit: set before the first paint
-/*
-  The loading screen (components/loader.tsx), once a visit: marked before the first paint so it covers the page
-  from the first frame, and counted here, from the start, so the count moves before any of the page's scripts
-  have arrived. The count climbs evenly (a hundred in no less than SHORTEST ms) but never past the step the
-  warm-up has reached (components/warmup.tsx); at LONGEST it finishes whatever is left. Then the screen lifts.
-  A phone's is short: it has no hovers to prepare, so its page is drawn beneath the screen from the first moment,
-  as it arrives, and the screen lifts as soon as that page is whole and answers a finger.
-  lost: how late timers have run so far, added up: the machine's own speed, as the tier's second opinion. Timers,
-  and not frames, as frames also wait for the stylesheet, and a quick phone on a slow line is not a slow phone.
-  A computer's screen lifts when the page beneath is truly drawn (LONGEST at the latest), as a busy one takes a
-  second or two longer over that than its scripts can tell.
-  tone: the screen keeps the colours it started in while the warm-up switches the theme beneath it.
-*/
-const loaderScript = `
-(() => {
-  const root = document.documentElement;
-  try { if (sessionStorage.getItem("ar-warm")) return; } catch (e) { return; }
-  root.setAttribute("data-loading", "");
-  root.setAttribute("data-tone", root.classList.contains("dark") ? "dark" : "light");
-  const touch = matchMedia("(pointer: coarse)").matches;
-  const SHORTEST = touch ? 900 : 1500, LONGEST = touch ? 3500 : 3950;
-  const W = (window.__warm = { goal: 0, soft: touch ? 40 : 14, since: 0, ready: false, done: false, scenes: false, touch, lost: 0 });
-  if (touch) root.setAttribute("data-warm", "frame page");
-  let el = null, step = null;
-  W.at = (goal, soft, label) => {
-    W.goal = Math.max(W.goal, goal);
-    W.soft = Math.max(W.soft, soft);
-    W.since = performance.now();
-    step = step || document.querySelector("#loader .loader-step");
-    if (label && step) step.textContent = label;
-  };
-  W.finish = () => { W.ready = true; };
-  // only the wheels that turn are touched; a phone turns them a dozen times a second at most, as every turn is
-  // time taken from the page starting up beneath
-  let wheels = null, line = null, drawn = -1, drawnAt = 0;
-  const at = [0, 0, 0];
-  const show = (v, now) => {
-    if (!line) {
-      el = el || document.getElementById("loader");
-      line = el && el.querySelector(".loader-line");
-      if (!line) return;
-      wheels = el.querySelectorAll(".loader-wheel > span");
-    }
-    if (v < 100 && (v === drawn || (touch && now - drawnAt < 85))) return;
-    drawn = v;
-    drawnAt = now;
-    const n = Math.floor(v);
-    [n >= 100 ? 1 : 0, Math.floor(n / 10) % 10, n % 10].forEach((d, i) => {
-      if (at[i] === d) return;
-      at[i] = d;
-      wheels[i].style.translate = "0 " + d * -1.16 + "em";
-    });
-    line.style.scale = (v / 100).toFixed(3) + " 1";
-  };
-  const lift = () => {
-    if (W.done) return;
-    W.done = true;
-    show(100);
-    el = el || document.getElementById("loader");
-    if (el) el.setAttribute("data-leave", "");
-    root.removeAttribute("data-loading");
-    root.removeAttribute("data-warm");
-    root.setAttribute("data-shown", "");
-    root.setAttribute("data-lifting", "");
-    try { sessionStorage.setItem("ar-warm", "1"); } catch (e) {}
-    dispatchEvent(new Event("warm-done"));
-    setTimeout(() => {
-      if (el) el.setAttribute("data-gone", "");
-      root.removeAttribute("data-lifting");
-    }, 1000);
-  };
-  // a phone still fetching the page's code waits a little longer for it: lifted without it, the page would not
-  // answer a finger
-  const last100 = () => (touch && !W.goal ? 4200 : LONGEST);
-  let shown = 0, last = 0, full = 0;
-  const tick = (now) => {
-    if (W.done) return;
-    const real = last ? (now - last) / 1000 : 0.016;
-    const dt = Math.min(0.1, real);
-    last = now;
-    if (now >= last100()) W.ready = true;
-    const even = (100 * now) / SHORTEST;
-    const creep = W.goal + (W.soft - W.goal) * (1 - Math.exp(-(now - W.since) / 800));
-    const target = Math.min(even, W.ready ? 100 : Math.min(99, creep));
-    // once everything is done it runs out the rest in a moment, however slowly frames come
-    if (W.ready && even >= 100) shown = Math.min(100, shown + Math.max((100 - shown) * Math.min(1, real * 9), real * 180));
-    else if (target > shown) shown = Math.min(target, shown + Math.max((target - shown) * Math.min(1, dt * 5), dt * 8));
-    show(shown, now);
-    if (shown >= 100) {
-      full = full || now;
-      if (now - full > 70) return lift();
-    }
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-  let due = performance.now() + 50;
-  const beat = () => {
-    const now = performance.now();
-    if (now - due > 40) W.lost += now - due;
-    due = now + 50;
-    if (!W.done) setTimeout(beat, 50);
-  };
-  setTimeout(beat, 50);
-  // a tab opened in the background draws no frames: its screen still lifts on time, and so does one whose
-  // frames come slowly, so the screen and its 0.8 s curtain are gone by five seconds whatever happens
-  const check = () => {
-    if (W.done) return;
-    if (performance.now() >= last100() + (document.hidden ? 0 : 250)) lift();
-    else setTimeout(check, 100);
-  };
-  setTimeout(check, LONGEST);
-})();
-`;
-
 const sceneViewScript = `
 try { if (sessionStorage.getItem("ar-scene-view")) document.documentElement.classList.add("scene-only"); } catch {}
 `;
@@ -224,9 +109,16 @@ try { if (sessionStorage.getItem("ar-scene-view")) document.documentElement.clas
     line). Each light scene is a sharp still of itself: nothing is drawn live but the quiet night sky.
   The memory a browser reports is rounded (a 6 GB phone says 4, a 3 GB one 2 or 4), and Safari and Firefox do not
   say at all; Safari also gives every iPhone 2 cores, so on a phone the cores count only beside a known memory.
-  What a machine says is therefore only the first guess. Behind the loading screen a phone's own speed is
-  measured (components/warmup.tsx), a scene that cannot keep its pace says so (lib/stage-host.ts), and either can
-  lower the tier for the rest of the visit (lib/tier.ts, kept in sessionStorage).
+  What a machine says is therefore only the first guess. How late its timers run while the page opens (__late, in
+  ms: Timers and not frames, as frames also wait for the stylesheet) says how fast it really is today, with
+  whatever else it is doing; lib/when-quiet.ts reads it before any scene is started. A scene that cannot keep its
+  pace says so too (lib/stage-host.ts), and either can lower the tier for the rest of the visit (lib/tier.ts, kept
+  in sessionStorage).
+  - data-first: until the first paint. A browser prepares its graphics for each kind of thing the first time it
+    draws one (a blur, an icon, a gradient, a shadow), a tenth of a second or more each, and shows nothing until all
+    are done. So the words and cards are painted first, plain, and the ornaments with the next frame: half a second
+    sooner in a browser that has not been here before, and not to be seen in one that has (app/globals.css).
+  - data-flower: which flower stands behind the home page, by the hour (lib/scenes/bloom-lights.ts).
   - data-poster: every page opens on a sharp still of its light scene, fetched here at once in the light theme; the
     live scene, where there is one, fades in over it once the page is open and quiet. Building a scene is the
     heaviest thing the site asks for, and a computer with other work to do should not be asked for it first.
@@ -255,11 +147,34 @@ const machineScript = `
   if (low) root.setAttribute("data-still", "");
   const page = (root.dataset.page = ${PAGE_RULE});
   root.setAttribute("data-poster", "");
+  const flower = ${FLOWER_RULE};
+  root.dataset.flower = flower;
+  window.__late = 0;
+  let due = performance.now() + 50;
+  const beat = () => {
+    const now = performance.now();
+    if (now - due > 40) window.__late += now - due;
+    due = now + 50;
+    if (now < 5000) setTimeout(beat, 50);
+  };
+  setTimeout(beat, 50);
+  root.setAttribute("data-first", "");
+  const rest = () => root.removeAttribute("data-first");
+  try {
+    new PerformanceObserver((list, watch) => {
+      if (!list.getEntriesByName("first-contentful-paint").length) return;
+      watch.disconnect();
+      requestAnimationFrame(rest);
+    }).observe({ type: "paint", buffered: true });
+    addEventListener("load", () => setTimeout(rest, 1200));
+  } catch {
+    rest();
+  }
   if (!root.classList.contains("dark")) {
     const early = document.createElement("link");
     early.rel = "preload";
     early.as = "image";
-    early.href = "/posters/" + ${JSON.stringify(PAGE_SCENE)}[page] + "-still-" + (innerWidth * 4 >= innerHeight * 7 ? "w" : innerWidth * 5 >= innerHeight * 4 ? "l" : "p") + ".webp";
+    early.href = "/posters/" + ${JSON.stringify(PAGE_SCENE)}[page] + (page === "home" && flower ? "-" + flower : "") + "-still-" + (innerWidth * 4 >= innerHeight * 7 ? "w" : innerWidth * 5 >= innerHeight * 4 ? "l" : "p") + ".webp";
     document.head.appendChild(early);
   }
   const QUIET = 6000;
@@ -378,13 +293,11 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: sceneViewScript }} />
         <script dangerouslySetInnerHTML={{ __html: machineScript }} />
-        <script dangerouslySetInnerHTML={{ __html: loaderScript }} />
       </head>
       <body
         suppressHydrationWarning
         className={`${dmSans.variable} ${kalam.variable} ${signature.variable} ${script.variable} ${jetBrainsMono.variable} bg-background font-sans text-foreground antialiased`}
       >
-        <Loader />
         <ThemeProvider
           attribute="class"
           defaultTheme="system"
@@ -392,7 +305,6 @@ export default function RootLayout({
           enableColorScheme
           storageKey="theme"
         >
-          <Warmup />
           <FaviconSync />
           <TouchHold />
           <HangingThemeToggle />

@@ -62,7 +62,6 @@ export function SceneCanvas({ onlyDark = false, standby = false }: { onlyDark?: 
       lite: root.hasAttribute("data-lite"),
       still: root.hasAttribute("data-still"),
       standby: standbyRef.current,
-      warming: root.hasAttribute("data-loading"),
     });
     const send = (m: ToSky) => {
       if (worker) worker.postMessage(m);
@@ -193,12 +192,10 @@ export function SceneCanvas({ onlyDark = false, standby = false }: { onlyDark?: 
       window.addEventListener("scroll", onScroll, { passive: true });
       document.addEventListener("visibilitychange", onVisibility);
       window.addEventListener("calm", onCalm);
-      window.addEventListener("warm-done", onState);
       cleanups.push(() => {
         cancelAnimationFrame(tick);
         syncRef.current = null;
         window.removeEventListener("calm", onCalm);
-        window.removeEventListener("warm-done", onState);
         themeObserver.disconnect();
         window.removeEventListener("pointermove", onPointer);
         window.removeEventListener("pointerdown", onDown);
@@ -212,7 +209,7 @@ export function SceneCanvas({ onlyDark = false, standby = false }: { onlyDark?: 
       });
     };
 
-    const cancel = whenQuiet(start, { modest: root.hasAttribute("data-still") });
+    const cancel = whenQuiet(start);
     return () => {
       disposed = true;
       cancel();

@@ -12,7 +12,7 @@ import { mountStage, sceneReady, type StageMount, type StageSource } from "@/lib
   the stylesheet, so the light theme comes up with its scene already there.
 */
 
-export type StageKind = "valley" | "hill" | "road" | "peak" | "snow";
+export type StageKind = "valley" | "hill" | "road" | "peak" | "bloom";
 
 const SCENES: Record<StageKind, StageSource> = {
   valley: {
@@ -31,9 +31,9 @@ const SCENES: Record<StageKind, StageSource> = {
     worker: () => new Worker(new URL("../lib/scenes/peak.worker.ts", import.meta.url)),
     local: () => import("@/lib/scenes/peak").then((m) => m.peakStage),
   },
-  snow: {
-    worker: () => new Worker(new URL("../lib/scenes/snow.worker.ts", import.meta.url)),
-    local: () => import("@/lib/scenes/snow").then((m) => m.snowStage),
+  bloom: {
+    worker: () => new Worker(new URL("../lib/scenes/bloom.worker.ts", import.meta.url)),
+    local: () => import("@/lib/scenes/bloom").then((m) => m.bloomStage),
   },
 };
 
