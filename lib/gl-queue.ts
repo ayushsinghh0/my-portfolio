@@ -5,6 +5,8 @@
   the last is done. So once the page is open they are built one after another: the live scene arrives a little
   later, over its own still picture, and the page stays free. `hold` puts the next one off (while the reader scrolls).
 
+  A computer with power to spare (hasRoom in lib/tier.ts) gets two lanes: two programs at a time.
+
   A program is only asked about once the browser says it is finished; asking sooner would wait for it.
 */
 type Gl = WebGLRenderingContext | WebGL2RenderingContext;
@@ -42,22 +44,21 @@ export function letGo(gl: Gl, busy: () => boolean, done?: () => void) {
 // a second when a browser that has been here before takes all of them from its cache at once.
 const REST = 1200;
 
-export function glQueue(gl: Gl, hold: () => boolean = () => false): GlQueue {
+export function glQueue(gl: Gl, hold: () => boolean = () => false, lanes = 1): GlQueue {
   const par = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
   const waiting: { program: WebGLProgram; build: () => void }[] = [];
-  let current: WebGLProgram | null = null;
+  let current: WebGLProgram[] = [];
   let changed = performance.now();
   // a browser that cannot say when it is done builds each as it is asked for
   const finished = (program: WebGLProgram) => !par || !!gl.getProgramParameter(program, par.COMPLETION_STATUS_KHR);
   const step = () => {
-    if (current && finished(current)) {
-      current = null;
-      changed = performance.now();
-    }
-    while (waiting.length && (!current || !par) && !hold()) {
+    const left = current.filter((program) => !finished(program));
+    if (left.length < current.length) changed = performance.now();
+    current = left;
+    while (waiting.length && (current.length < lanes || !par) && !hold()) {
       const next = waiting.shift()!;
       next.build();
-      current = next.program;
+      current.push(next.program);
     }
   };
   return {
@@ -72,11 +73,11 @@ export function glQueue(gl: Gl, hold: () => boolean = () => false): GlQueue {
     step,
     rested: () => {
       step();
-      return !current && !waiting.length && performance.now() - changed > REST;
+      return !current.length && !waiting.length && performance.now() - changed > REST;
     },
     retire: (done) => {
       waiting.length = 0;
-      letGo(gl, () => !!current && !finished(current), done);
+      letGo(gl, () => current.some((program) => !finished(program)), done);
     },
   };
 }

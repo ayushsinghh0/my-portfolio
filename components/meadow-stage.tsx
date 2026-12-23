@@ -7,7 +7,7 @@ import { useMounted } from "@/components/ui/use-mounted";
 import { AmbientSound } from "@/lib/ambient-sound";
 import { glQueue, type GlQueue } from "@/lib/gl-queue";
 import { sceneReady } from "@/lib/stage-host";
-import { lowerTier } from "@/lib/tier";
+import { hasRoom, lowerTier } from "@/lib/tier";
 import { whenQuiet } from "@/lib/when-quiet";
 
 /*
@@ -633,7 +633,7 @@ export function MeadowStage({ standby = false }: { standby?: boolean }) {
         return;
       }
 
-      const queue = glQueue(gl);
+      const queue = glQueue(gl, undefined, hasRoom() ? 2 : 1);
       // only once the canvas is off the page: in development React may set the same one up twice
       retire = () => setTimeout(() => !canvas.isConnected && queue.retire());
       const linking = [

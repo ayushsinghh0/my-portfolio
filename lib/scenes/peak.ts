@@ -816,6 +816,7 @@ void main(){
   vec2 s = sceneCoord();
   s = vec2((s.x - uView) * uZoom.x + uView, s.y * uZoom.x + uZoom.y);
   float lamp = smoothstep(0.4, 1.0, uScroll);
+  //@start
   vec3 c = sky(s);
   c = wisps(s, c);
   c = streaks(s, c);
@@ -824,13 +825,15 @@ void main(){
   c = drawBirds(s, c, vec3(0.22, 0.14, 0.24), 0.75);
   c = ranges(s, c);
   c = sea(s, c);
+  //@cut
   c = cliff(s, c);
   c = stair(s, c);
+  //@cut
   c = pavilion(s, c, lamp);
-  c = maple(s, c, uTree[1], uClus[6], uClus[7], uClus[8], uClus[9], uClus[10], uClus[11], 1.0);
-  c = maple(s, c, uTree[2], uClus[12], uClus[13], uClus[14], uClus[15], uClus[16], uClus[17], 1.0);
-  c = maple(s, c, uTree[3], uClus[18], uClus[19], uClus[20], uClus[21], uClus[22], uClus[23], 1.0);
-  c = maple(s, c, uTree[4], uClus[24], uClus[25], uClus[26], uClus[27], uClus[28], uClus[29], 1.0);
+  // a loop, not four lines: the compiler writes the whole tree out again for every line that names it
+  for (int i = 1; i < 5; i++) {
+    c = maple(s, c, uTree[i], uClus[i * 6], uClus[i * 6 + 1], uClus[i * 6 + 2], uClus[i * 6 + 3], uClus[i * 6 + 4], uClus[i * 6 + 5], 1.0);
+  }
   c = maple(s, c, uTree[0], uClus[0], uClus[1], uClus[2], uClus[3], uClus[4], uClus[5], 0.0);
   c += vec3(1.0, 0.6, 0.3) * uWarm * 0.1 * exp(-length(s - SUN) * 2.2);
   gl_FragColor = vec4(finish(c) + lampLight(s, lamp), 1.0);
@@ -1392,10 +1395,12 @@ export function peakStage(): StageConfig {
       stepBirds(ctx);
       frameFor(ctx.width / Math.max(1, ctx.height), frame);
       const gl = ctx.gl;
-      gl.uniform2f(ctx.u("uZoom"), frame.zoom, frame.bottom);
-      gl.uniform4fv(ctx.u("uTree"), SHAPES.tree);
-      gl.uniform4fv(ctx.u("uClus"), SHAPES.clus);
-      gl.uniform1f(ctx.u("uGeo"), geo ? 1 : 0);
+      ctx.each((u) => {
+        gl.uniform2f(u("uZoom"), frame.zoom, frame.bottom);
+        gl.uniform4fv(u("uTree"), SHAPES.tree);
+        gl.uniform4fv(u("uClus"), SHAPES.clus);
+        gl.uniform1f(u("uGeo"), geo ? 1 : 0);
+      });
     },
     onDraw: (ctx) => {
       const gl = ctx.gl2;

@@ -22,15 +22,14 @@ function project(lat: number, lon: number, zoom: number) {
   };
 }
 
-// The map as it first shows (the default zoom around the pin) is kept in public/map, so the picture does not
-// wait on another server. Zooming fetches from OpenStreetMap as before, and so does any tile not kept here.
+// The map as it first shows (this zoom, round the pin) is kept in public/map as one picture for each shape the card
+// takes, cut to just what can be seen of it, with the pin at 50% 46%. A dense screen gets the next zoom at half its
+// size: the same ground, twice as sharp. Zooming fetches tiles from OpenStreetMap.
 const KEPT_ZOOM = 11;
-const KEPT = new Set(["1463-853", "1463-854", "1463-855", "1464-853", "1464-854", "1464-855", "1465-853", "1465-854", "1465-855"]);
-const tileSrc = (zoom: number, x: number, y: number) =>
-  zoom === KEPT_ZOOM && KEPT.has(`${x}-${y}`) ? `/map/${zoom}/${x}-${y}.webp` : `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
+const near = (shape: string) => `/map/near-${shape}.webp 1x, /map/near-${shape}@2x.webp 2x`;
 
 export function CityMap({ className = "" }: { className?: string }) {
-  const [zoom, setZoom] = useState(11);
+  const [zoom, setZoom] = useState(KEPT_ZOOM);
   const [time, setTime] = useState("");
 
   useEffect(() => {
@@ -50,38 +49,44 @@ export function CityMap({ className = "" }: { className?: string }) {
   const ty = Math.floor(y / TILE);
   const tiles = [];
   for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      tiles.push({ x: tx + dx, y: ty + dy, left: (dx + 1) * TILE, top: (dy + 1) * TILE });
+    for (let dx = -2; dx <= 2; dx++) {
+      tiles.push({ x: tx + dx, y: ty + dy, left: (dx + 2) * TILE, top: (dy + 1) * TILE });
     }
   }
 
   return (
     <div className={`bento-tile bento-map focus-item tile group/map ${className}`}>
-      <div
-        key={zoom}
-        className="bento-map-tiles"
-        style={{ left: `calc(50% - ${(x - (tx - 1) * TILE).toFixed(1)}px)`, top: `calc(46% - ${(y - (ty - 1) * TILE).toFixed(1)}px)` }}
-      >
-        {tiles.map((tile) => (
-          // Plain <img>: these are small map tiles, already sized and compressed.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={`${tile.x}-${tile.y}`}
-            src={tileSrc(zoom, tile.x, tile.y)}
-            alt=""
-            width={TILE}
-            height={TILE}
-            // The row through the pin is the largest thing on a phone's first screen, so it comes with the first
-            // paint. The card is short and clips the rows above and below, mostly away: lazy, they load only
-            // when the card is tall enough to show them. Tiles from the map server wait too, all but the pin's.
-            loading={(zoom === KEPT_ZOOM && tile.top === TILE) || (tile.left === TILE && tile.top === TILE) ? "eager" : "lazy"}
-            fetchPriority={zoom === KEPT_ZOOM && tile.top === TILE ? "high" : "auto"}
-            decoding={zoom === KEPT_ZOOM ? "sync" : "async"}
-            draggable={false}
-            style={{ left: tile.left, top: tile.top }}
-          />
-        ))}
-      </div>
+      {zoom === KEPT_ZOOM ? (
+        // the largest thing on a phone's first screen, so it comes with the first paint
+        <picture className="bento-map-tiles bento-map-near">
+          <source media="(max-width: 479.98px)" srcSet={near("s")} />
+          <source media="(max-width: 1023.98px)" srcSet={near("w")} />
+          <img src="/map/near-l.webp" srcSet={near("l")} alt="" loading="eager" fetchPriority="high" decoding="sync" draggable={false} />
+        </picture>
+      ) : (
+        <div
+          key={zoom}
+          className="bento-map-tiles"
+          style={{ left: `calc(50% - ${(x - (tx - 2) * TILE).toFixed(1)}px)`, top: `calc(46% - ${(y - (ty - 1) * TILE).toFixed(1)}px)` }}
+        >
+          {tiles.map((tile) => (
+            // Plain <img>: these are small map tiles, already sized and compressed.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={`${tile.x}-${tile.y}`}
+              src={`https://tile.openstreetmap.org/${zoom}/${tile.x}/${tile.y}.png`}
+              alt=""
+              width={TILE}
+              height={TILE}
+              // the card shows few of them: lazy, the rest are never fetched
+              loading={tile.x === tx && tile.y === ty ? "eager" : "lazy"}
+              decoding="async"
+              draggable={false}
+              style={{ left: tile.left, top: tile.top }}
+            />
+          ))}
+        </div>
+      )}
       <div className="bento-map-shade" />
 
       <div className="bento-map-pin" aria-hidden>

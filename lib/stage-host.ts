@@ -9,7 +9,7 @@
   A scene can also be kept on standby for the other theme (components/scene-backdrop.tsx): it is built and
   draws its first frames, then waits out of sight, so switching the theme shows it at once.
 */
-import { lowerTier } from "@/lib/tier";
+import { hasRoom, lowerTier } from "@/lib/tier";
 import { whenQuiet } from "@/lib/when-quiet";
 import type { StageConfig, StageEnv, StageHandle } from "@/lib/stage-engine";
 import type { FromStage, ToStage } from "@/lib/stage-worker";
@@ -73,6 +73,7 @@ export function mountStage(canvas: HTMLCanvasElement, source: StageSource, optio
     calm: root.hasAttribute("data-calm"),
     lite: root.hasAttribute("data-lite"),
     standby: !!options.standby?.current,
+    room: hasRoom(),
     pick: Number(root.dataset.flower) || 0,
   });
 

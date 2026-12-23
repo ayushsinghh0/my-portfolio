@@ -670,6 +670,7 @@ vec3 farLand(vec2 s, vec3 c, inout float near){
 void main(){
   vec2 s = sceneCoord();
   float px = 1.0 / uRes.y;
+  //@start
   vec3 c = vec3(0.0);
   if (s.y > HORIZON - 0.003) {
     c = sky(s);
@@ -697,8 +698,10 @@ void main(){
       c = mix(c, m, smoothstep(mt + px, mt - px, s.y));
     }
   }
+  //@cut
   if (s.y > HORIZON - 0.012 && s.y < HORIZON + 0.09) c = plain(s, c);
   if (s.y < HORIZON) c = ground(s);
+  //@cut
   float near = 0.0;
   if (s.y > HORIZON - 0.07 && s.y < HORIZON + 0.12) c = farLand(s, c, near);
   // the haze lying along the horizon, softening the join of land and hills
@@ -1812,9 +1815,11 @@ function makeGeometry(shift: (aspect: number) => number) {
       lamps = smooth(0.55, 0.9, ctx.scroll);
       // near the end of the page the eye moves a little way up the road; it rests wherever the page rests
       camZ = PUSH * smooth(0.62, 1.0, ctx.scroll);
-      ctx.gl.uniform1f(ctx.u("uCamZ"), camZ);
-      ctx.gl.uniform4f(ctx.u("uCar"), carState[0] + carHead[0] * 1.05, carState[1] + carHead[1] * 1.05, lamps * onRoad, shown);
-      ctx.gl.uniform1f(ctx.u("uHedge"), hedge);
+      ctx.each((u) => {
+        ctx.gl.uniform1f(u("uCamZ"), camZ);
+        ctx.gl.uniform4f(u("uCar"), carState[0] + carHead[0] * 1.05, carState[1] + carHead[1] * 1.05, lamps * onRoad, shown);
+        ctx.gl.uniform1f(u("uHedge"), hedge);
+      });
 
       // a new screen shape is planted afresh a few milliseconds a frame, the old planting showing meanwhile
       if (gl && ready && !job && (Math.abs(aspect - planted.aspect) > 0.04 || Math.abs(ctx.view - planted.view) > 0.02) && clock - planted.at > 0.6) {
@@ -1888,7 +1893,7 @@ export function roadStage(): StageConfig {
       // the turbines quicken when the pointer stirs the air
       speed += (0.35 + ctx.pointer.push * 2.2 - speed) * Math.min(1, ctx.dt * 1.2);
       spin += speed * ctx.dt;
-      ctx.gl.uniform1f(ctx.u("uSpin"), spin);
+      ctx.each((u) => ctx.gl.uniform1f(u("uSpin"), spin));
       geo.frame(ctx);
     },
     onDraw: (ctx) => geo.draw(ctx),

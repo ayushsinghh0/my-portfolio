@@ -425,10 +425,12 @@ void main(){
     gl_FragColor = vec4(0.2, 0.32, 0.16, 1.0);
     return;
   }
+  //@start
   vec3 c = sky(s);
   c = clouds(s, c);
   c = drawBirds(s, c, vec3(0.2, 0.26, 0.36), 0.7);
   c = farLand(s, c);
+  //@cut
   c = valley(s, c);
   // without WebGL2 the hill is painted plainly here instead
   if (uGeo < 0.5) {
@@ -2129,8 +2131,10 @@ export function hillStage(): StageConfig {
     onFrame: (ctx) => {
       stepBirds(ctx);
       if (hill) hill.frame(ctx);
-      ctx.gl.uniform2fv(ctx.u("uCrest"), CREST);
-      ctx.gl.uniform1f(ctx.u("uGeo"), hill ? 1 : 0);
+      ctx.each((u) => {
+        ctx.gl.uniform2fv(u("uCrest"), CREST);
+        ctx.gl.uniform1f(u("uGeo"), hill ? 1 : 0);
+      });
     },
     onDraw: (ctx) => hill?.draw(ctx),
     onDown: (x, y) => hill?.press(x, y),

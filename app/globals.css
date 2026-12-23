@@ -741,9 +741,45 @@ body::after {
 
 .bento-map-tiles {
   position: absolute;
-  width: 768px;
+  width: 1280px;
   height: 768px;
   animation: bento-fade 0.5s ease both;
+}
+
+/* the names of the villages round it would run into the big name over the pin: a soft clearing under that */
+.bento-map-near::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 8.5rem;
+  height: 4.6rem;
+  transform: translate(-50%, -64%);
+  background: radial-gradient(closest-side, rgba(242, 239, 233, 0.94), rgba(242, 239, 233, 0.8) 48%, rgba(242, 239, 233, 0));
+}
+
+/* the kept picture: its own pin point (50% 46% of it) lies on the card's */
+.bento-map-near {
+  --w: 284px;
+  --h: 276px;
+  left: calc(50% - var(--w) / 2);
+  top: calc(46% - var(--h) * 0.46);
+  width: var(--w);
+  height: var(--h);
+}
+
+@media (max-width: 1023.98px) {
+  .bento-map-near {
+    --w: 960px;
+    --h: 226px;
+  }
+}
+
+@media (max-width: 479.98px) {
+  .bento-map-near {
+    --w: 420px;
+    --h: 134px;
+  }
 }
 
 .bento-map-tiles img {
@@ -763,6 +799,19 @@ body::after {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, transparent 40%, var(--background) 96%);
+}
+
+/* a pale map swallows small print sooner than a dark one: a firmer fade, and darker ink on it */
+html:not(.dark) .bento-map-shade {
+  background: linear-gradient(180deg, transparent 34%, rgba(248, 247, 245, 0.78) 72%, rgba(248, 247, 245, 0.92));
+}
+
+html:not(.dark) .bento-map :is(.bento-map-city, .bento-map-time) {
+  color: #23272f;
+}
+
+html:not(.dark) .bento-map .bento-map-credit {
+  color: #4a505b;
 }
 
 .bento-map-pin {
@@ -1115,6 +1164,11 @@ html.dark .bento-map-tiles {
 
 html:not(.dark) .bento-map-tiles {
   filter: grayscale(0.55) contrast(0.95);
+}
+
+/* the kept picture was greyed when it was made */
+html:not(.dark) .bento-map-near {
+  filter: contrast(0.95);
 }
 
 /* ---------- review pass ---------- */
@@ -3774,6 +3828,12 @@ html[data-page="about"]:not(.dark) body main {
   height: 257px;
 }
 
+.bento-map-near img {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 /* ---------------------------------------------------------------- glass under the pointer (laptop)
    A hovered Home card or panel thins and blurs what is behind it more, so the scene reads through it
    instead of being covered. Text keeps its contrast: the blur evens the picture out and the light theme
@@ -4745,6 +4805,13 @@ html:not(.dark) .mnav-menu {
     font-size: 0.76rem;
   }
 
+  .about-grid {
+    gap: 1.1rem;
+  }
+}
+
+/* home's cards keep clear of the dock all the way up to the computer's layout */
+@media (min-width: 640px) and (max-width: 1023.98px) {
   .home-grid {
     --row: 6.1rem;
     gap: 1.25rem;
@@ -4764,12 +4831,13 @@ html:not(.dark) .mnav-menu {
     font-size: 1rem;
   }
 
-  .about-grid {
-    gap: 1.1rem;
+  /* the bubbles and the arrow would lie under the Résumé button here, as they would on a phone */
+  .hg-contact :is(.home-card-layer, .ml-auto) {
+    display: none;
   }
 }
 
-@media (min-width: 768px) and (max-width: 900px) {
+@media (min-width: 768px) and (max-width: 940px) {
   /* the dock stands on the left here: the cards keep to the space beside it */
   .site-main {
     padding-left: 6.25rem;

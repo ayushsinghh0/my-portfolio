@@ -1889,7 +1889,7 @@ function makeScene(ctx: FrameContext, stepBirds: (ctx: FrameContext) => void): S
 
   // the engine's birds, flown for the frame shader instead of the engine's own backdrop
   const birdCtx = Object.create(ctx) as FrameContext;
-  birdCtx.u = (name) => at(frameP, name);
+  birdCtx.each = (set) => set((name) => at(frameP, name));
   const trail = new Float32Array(TRAIL * 4);
   // what the engine gives its backdrop every frame, given to one of the scene's programs
   const common = (l: Linked, ctx: FrameContext) => {
@@ -2030,7 +2030,7 @@ export function valleyStage(): StageConfig {
     onInit: (ctx) => {
       scene = makeScene(ctx, stepBirds);
     },
-    onFrame: (ctx) => ctx.gl.uniform1f(ctx.u("uCovered"), scene?.covering() ? 1 : 0),
+    onFrame: (ctx) => ctx.each((u) => ctx.gl.uniform1f(u("uCovered"), scene?.covering() ? 1 : 0)),
     whole: () => !scene || scene.whole(),
     onDraw: (ctx) => scene?.draw(ctx),
     onDown: (x, y) => scene?.down(x, y),

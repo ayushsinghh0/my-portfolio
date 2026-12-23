@@ -144,11 +144,41 @@ export function makeBirds(low: number, high: number, size = 0.009, count = 11) {
       const flapping = b.beat >= 0.4 || b.rush > 0.3;
       data.set([b.x, b.y, flapping ? b.phase : 0.35 + Math.sin(b.phase) * 0.12, b.size], i * 4);
     });
-    ctx.gl.uniform4fv(ctx.u("uBird"), data);
+    ctx.each((u) => ctx.gl.uniform4fv(u("uBird"), data));
   };
 }
 
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
+
+/*
+  A scene's backdrop is one long painter's chain, c = something(s, c), and a large one takes the browser's compiler
+  six or seven seconds: the time grows much faster than the length. So where a scene marks places in its main() the
+  chain is cut there into several programs, which together take less than half as long and can be built side by side.
+  What comes before //@start belongs to all of them. Each but the last paints into a texture that keeps every shade,
+  and the next goes on from it at its //@cut: the same sums, the same picture. (Only c may pass a cut.)
+*/
+const PART_VERT = `#version 300 es
+in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
+// the noise has no smaller copies of itself, so asking for the full one is the same picture, and it lets a loop
+// that reads it stay a loop
+const PART_HEADER = `#version 300 es
+precision highp float;
+uniform sampler2D uBefore;
+out vec4 partOut;
+#define texture2D(tex, at) textureLod(tex, at, 0.0)
+`;
+const BEFORE_UNIT = 7;
+function parts(frag: string): string[] | null {
+  const start = frag.indexOf("//@start");
+  if (start < 0) return null;
+  const all = frag.slice(0, start);
+  const chain = frag.slice(start).split("//@cut");
+  return chain.map((links, i) => {
+    const from = i ? "vec3 c = texelFetch(uBefore, ivec2(gl_FragCoord.xy), 0).rgb;" : "";
+    const to = i < chain.length - 1 ? "gl_FragColor = vec4(c, 1.0);\n}\n" : "";
+    return PART_HEADER + `${STAGE_HEADER}${all}${from}${links}${to}`.replaceAll("gl_FragColor", "partOut");
+  });
+}
 
 export type Grade = { mul: [number, number, number]; add: [number, number, number]; warm: number };
 
@@ -158,7 +188,8 @@ export type FrameContext = {
   gl: WebGLRenderingContext;
   /** the same context when the browser gives WebGL2 (most do), for scenes that draw real geometry */
   gl2: WebGL2RenderingContext | null;
-  u: (name: string) => WebGLUniformLocation | null;
+  /** set the backdrop's own uniforms: it may be made of several programs (see parts), and each is told */
+  each: (set: (u: Place) => void) => void;
   time: number;
   dt: number;
   pointer: StagePointer;
@@ -188,6 +219,9 @@ export type FrameContext = {
   pick: number;
 };
 
+/** where a program keeps the uniform of that name */
+export type Place = (name: string) => WebGLUniformLocation | null;
+
 export type Linked = {
   program: WebGLProgram;
   ready: () => boolean;
@@ -209,9 +243,9 @@ export type StageConfig = {
   onMove?: (ctx: FrameContext) => void;
   /** a press on the scene (not on a link or button) */
   onDown?: (x: number, y: number, ctx: FrameContext) => void;
-  /** set the backdrop's own uniforms (its program is current) */
+  /** set the backdrop's own uniforms, with ctx.each */
   onFrame?: (ctx: FrameContext) => void;
-  /** once, after the backdrop is ready: build the scene's own programs and buffers. It may be a generator:
+  /** once, while the backdrop's programs are being built: build the scene's own programs and buffers. It may be a generator:
       the engine then runs it in slices of a few milliseconds a frame, so building never blocks the page.
       Yield inside long loops (every few hundred items); `yield "frame"` ends the slice at once. The scene's
       onDraw is not called until it has finished. */
@@ -252,6 +286,8 @@ export type StageEnv = {
   /** kept ready for the other theme: it draws its first frames (so everything it uses is built) and then
       waits, out of sight, until the theme is switched to it */
   standby?: boolean;
+  /** a computer with power to spare: its programs may be built two at a time */
+  room?: boolean;
   /** which of the scene's looks the reader chose, where it has several (components/flower-picker.tsx) */
   pick?: number;
 };
@@ -310,13 +346,54 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     gl.compileShader(sh);
     return sh;
   };
-  const program = gl.createProgram()!;
-  const vs = compile(gl.VERTEX_SHADER, VERT);
-  const fs = compile(gl.FRAGMENT_SHADER, STAGE_HEADER + config.frag);
-  const cache = new Map<string, WebGLUniformLocation | null>();
-  const u = (name: string) => {
-    if (!cache.has(name)) cache.set(name, gl.getUniformLocation(program, name));
-    return cache.get(name)!;
+  // the backdrop: one program, or several where the browser can keep every shade between them
+  const deep = !!gl2 && !!(gl2.getExtension("EXT_color_buffer_float") || gl2.getExtension("EXT_color_buffer_half_float"));
+  const cut = deep ? parts(config.frag) : null;
+  const backdrop = (cut ?? [STAGE_HEADER + config.frag]).map((frag) => {
+    const program = gl.createProgram()!;
+    const cache = new Map<string, WebGLUniformLocation | null>();
+    const u: Place = (name) => {
+      if (!cache.has(name)) cache.set(name, gl.getUniformLocation(program, name));
+      return cache.get(name)!;
+    };
+    return { program, frag, u, shaders: [] as WebGLShader[] };
+  });
+  const each = (set: (u: Place) => void) => {
+    for (const part of backdrop) {
+      gl.useProgram(part.program);
+      set(part.u);
+    }
+  };
+  // what all but the last are painted into, by turns, the size of the canvas
+  const between = Array.from({ length: Math.min(2, backdrop.length - 1) }, () => ({ tex: gl.createTexture(), into: gl.createFramebuffer() }));
+  let betweenSize = "";
+  const sizeBetween = () => {
+    if (!gl2 || betweenSize === `${canvas.width} ${canvas.height}`) return;
+    betweenSize = `${canvas.width} ${canvas.height}`;
+    for (const { tex, into } of between) {
+      gl2.bindTexture(gl2.TEXTURE_2D, tex);
+      gl2.texImage2D(gl2.TEXTURE_2D, 0, gl2.RGBA16F, canvas.width, canvas.height, 0, gl2.RGBA, gl2.HALF_FLOAT, null);
+      for (const side of [gl2.TEXTURE_WRAP_S, gl2.TEXTURE_WRAP_T]) gl2.texParameteri(gl2.TEXTURE_2D, side, gl2.CLAMP_TO_EDGE);
+      for (const at of [gl2.TEXTURE_MIN_FILTER, gl2.TEXTURE_MAG_FILTER]) gl2.texParameteri(gl2.TEXTURE_2D, at, gl2.NEAREST);
+      gl2.bindFramebuffer(gl2.FRAMEBUFFER, into);
+      gl2.framebufferTexture2D(gl2.FRAMEBUFFER, gl2.COLOR_ATTACHMENT0, gl2.TEXTURE_2D, tex, 0);
+    }
+  };
+  const paint = () => {
+    const last = backdrop.length - 1;
+    if (last) {
+      gl.activeTexture(gl.TEXTURE0 + BEFORE_UNIT);
+      sizeBetween();
+    }
+    backdrop.forEach((part, i) => {
+      if (i) gl.bindTexture(gl.TEXTURE_2D, between[(i - 1) % 2].tex);
+      if (last) gl.bindFramebuffer(gl.FRAMEBUFFER, i < last ? between[i % 2].into : null);
+      // every dot is painted over: a phone's chip need not fetch what was there
+      if (i < last) gl2?.invalidateFramebuffer(gl2.FRAMEBUFFER, [gl2.COLOR_ATTACHMENT0]);
+      gl.useProgram(part.program);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    });
+    gl.activeTexture(gl.TEXTURE0);
   };
 
   const quad = gl.createBuffer();
@@ -384,7 +461,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   })();
   // nothing is built under a hand that scrolls or types, nor, for the theme not on show, while anything moves at all
   const hold = () => !!env.busy || (!!env.standby && !env.calm);
-  const queue = glQueue(gl, hold);
+  const queue = glQueue(gl, hold, env.room ? 2 : 1);
   const link = (vert: string, frag: string, attribs: Record<string, number> = {}): Linked => {
     const prog = gl.createProgram()!;
     let shaders: WebGLShader[] = [];
@@ -400,7 +477,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     return { program: prog, ready, ok, log, wait: function* () { while (!ready()) yield "frame"; } };
   };
   const ctx: FrameContext = {
-    gl, gl2, u, time: 0, dt: 0, pointer, scroll: 0, scrollSpeed: 0, look, width: 0, height: 0, view: 0, grade, addRing, rings, density, link,
+    gl, gl2, each, time: 0, dt: 0, pointer, scroll: 0, scrollSpeed: 0, look, width: 0, height: 0, view: 0, grade, addRing, rings, density, link,
     viewWidth: env.winW, viewHeight: env.winH, pick: env.pick ?? 0,
   };
 
@@ -451,7 +528,6 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   // the engine's own state, set again every frame since a scene's geometry may have changed it
   const own = () => {
     if (gl2) gl2.bindVertexArray(null);
-    gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -536,17 +612,19 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
 
     own();
     config.onFrame?.(ctx);
-    gl.uniform2f(u("uRes"), canvas.width, canvas.height);
-    gl.uniform1f(u("uTime"), ctx.time);
-    gl.uniform1f(u("uView"), ctx.view);
-    gl.uniform2f(u("uLook"), look.x, look.y);
-    gl.uniform4f(u("uPointer"), pointer.here ? pointer.x : -9, pointer.here ? pointer.y : -9, pointer.here ? 1 : 0, pointer.push);
-    gl.uniform4fv(u("uTrail"), trailData);
-    gl.uniform3fv(u("uMul"), grade.mul);
-    gl.uniform3fv(u("uAdd"), grade.add);
-    gl.uniform1f(u("uWarm"), grade.warm);
-    gl.uniform1f(u("uScroll"), scroll);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    each((u) => {
+      gl.uniform2f(u("uRes"), canvas.width, canvas.height);
+      gl.uniform1f(u("uTime"), ctx.time);
+      gl.uniform1f(u("uView"), ctx.view);
+      gl.uniform2f(u("uLook"), look.x, look.y);
+      gl.uniform4f(u("uPointer"), pointer.here ? pointer.x : -9, pointer.here ? pointer.y : -9, pointer.here ? 1 : 0, pointer.push);
+      gl.uniform4fv(u("uTrail"), trailData);
+      gl.uniform3fv(u("uMul"), grade.mul);
+      gl.uniform3fv(u("uAdd"), grade.add);
+      gl.uniform1f(u("uWarm"), grade.warm);
+      gl.uniform1f(u("uScroll"), scroll);
+    });
+    paint();
     config.onDraw?.(ctx);
 
     frames++;
@@ -617,81 +695,79 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     }
   };
 
-  // The backdrop's shader compiles off the thread where the browser allows; it is only asked about once done.
+  // The backdrop's programs compile off the thread where the browser allows, and are only asked about once done; the
+  // scene's own things are made meanwhile.
   const build = () => {
-    queue.add(program, () => {
-      gl.attachShader(program, vs);
-      gl.attachShader(program, fs);
-      gl.bindAttribLocation(program, 0, "p");
-      gl.linkProgram(program);
-    });
-    const ready = () => {
+    for (const part of backdrop)
+      queue.add(part.program, () => {
+        part.shaders = [compile(gl.VERTEX_SHADER, cut ? PART_VERT : VERT), compile(gl.FRAGMENT_SHADER, part.frag)];
+        for (const sh of part.shaders) gl.attachShader(part.program, sh);
+        gl.bindAttribLocation(part.program, 0, "p");
+        gl.linkProgram(part.program);
+      });
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    // noise made here from a fixed seed, so a scene is the same on every visit
+    const grain = new Uint8Array(256 * 256 * 4);
+    let seed = 7031;
+    for (let i = 0; i < grain.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      grain[i] = seed >>> 24;
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, noise);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, grain);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    resize();
+    ctx.width = canvas.width;
+    ctx.height = canvas.height;
+    // the last step: every program finished, and the graphics driver given a moment with them
+    const begin = () => {
       if (disposed) return;
-      if (!queue.ready(program)) {
-        raf = requestAnimationFrame(ready);
+      if (!queue.rested()) {
+        raf = requestAnimationFrame(begin);
         return;
       }
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-        if (dev) console.warn(`[${config.name}]`, gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(program));
+      const broken = backdrop.find((part) => !gl.getProgramParameter(part.program, gl.LINK_STATUS));
+      if (broken) {
+        if (dev) console.warn(`[${config.name}]`, broken.shaders.map((sh) => gl.getShaderInfoLog(sh)).find(Boolean) || gl.getProgramInfoLog(broken.program));
         events.fail("shader");
         return;
       }
-      gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      // noise made here from a fixed seed, so a scene is the same on every visit
-      const grain = new Uint8Array(256 * 256 * 4);
-      let seed = 7031;
-      for (let i = 0; i < grain.length; i++) {
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        grain[i] = seed >>> 24;
-      }
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, noise);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, grain);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.useProgram(program);
-      gl.uniform1i(u("uNoise"), 0);
-      resize();
-      ctx.width = canvas.width;
-      ctx.height = canvas.height;
-      const begin = () => {
-        if (disposed) return;
-        if (!queue.rested()) {
-          raf = requestAnimationFrame(begin);
-          return;
-        }
-        built = true;
-        if (!env.hidden) raf = requestAnimationFrame(frame);
-      };
-      const init = config.onInit?.(ctx);
-      if (!init) return begin();
-      // a generator builds in slices of about 6 ms a frame
-      const slice = () => {
-        if (disposed) return;
-        if (hold()) {
-          raf = requestAnimationFrame(slice);
-          return;
-        }
-        queue.step();
-        const end = performance.now() + 6;
-        try {
-          for (;;) {
-            const r = init.next();
-            if (r.done) return begin();
-            if (r.value === "frame" || performance.now() > end) break;
-          }
-        } catch (e) {
-          if (dev) console.warn(`[${config.name}] building failed`, e);
-          return begin();
-        }
-        raf = requestAnimationFrame(slice);
-      };
-      slice();
+      each((u) => {
+        gl.uniform1i(u("uNoise"), 0);
+        gl.uniform1i(u("uBefore"), BEFORE_UNIT);
+      });
+      built = true;
+      if (!env.hidden) raf = requestAnimationFrame(frame);
     };
-    ready();
+    const init = config.onInit?.(ctx);
+    if (!init) return begin();
+    // a generator builds in slices of about 6 ms a frame, while the programs are being built
+    const slice = () => {
+      if (disposed) return;
+      if (hold()) {
+        raf = requestAnimationFrame(slice);
+        return;
+      }
+      queue.step();
+      const end = performance.now() + 6;
+      try {
+        for (;;) {
+          const r = init.next();
+          if (r.done) return begin();
+          if (r.value === "frame" || performance.now() > end) break;
+        }
+      } catch (e) {
+        if (dev) console.warn(`[${config.name}] building failed`, e);
+        return begin();
+      }
+      raf = requestAnimationFrame(slice);
+    };
+    slice();
   };
   build();
 
