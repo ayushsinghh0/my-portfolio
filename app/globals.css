@@ -2,6 +2,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  /* the least ink small words may have and still be read (4.5 to 1 on the page's ground) */
+  --faint: 65%;
   --background: oklch(98.21% 0 0);
   --foreground: oklch(24.35% 0 0);
   --card: oklch(99.11% 0 0);
@@ -63,6 +65,7 @@
 }
 
 .dark {
+  --faint: 52%;
   --background: #080808;
   --foreground: oklch(94.91% 0 0);
   --card: oklch(13.4% 0.01 286);
@@ -581,7 +584,7 @@ body::after {
   font-size: clamp(1.05rem, 1.5vw, 1.3rem);
   line-height: 1.45;
   letter-spacing: -0.015em;
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(62%, var(--faint)), transparent);
   text-wrap: balance;
 }
 
@@ -684,7 +687,7 @@ body::after {
   margin-top: 0.7rem;
   font-family: var(--font-kalam), cursive;
   font-size: 1.05rem;
-  color: color-mix(in oklab, var(--foreground) 42%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(42%, var(--faint)), transparent);
   transform: rotate(-1.5deg);
 }
 
@@ -849,7 +852,7 @@ body::after {
   padding-top: 0.45rem;
   border-top: 1px solid color-mix(in oklab, var(--foreground) 12%, transparent);
   font-size: 0.66rem;
-  color: color-mix(in oklab, var(--foreground) 50%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(50%, var(--faint)), transparent);
 }
 
 .bento-stat {
@@ -873,7 +876,7 @@ body::after {
 
 .bento-stat-label {
   font-size: 0.8rem;
-  color: color-mix(in oklab, var(--foreground) 52%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(52%, var(--faint)), transparent);
 }
 
 .bento-stat-more {
@@ -939,7 +942,7 @@ body::after {
   top: 0;
   white-space: nowrap;
   font-size: 0.6rem;
-  color: color-mix(in oklab, var(--foreground) 50%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(50%, var(--faint)), transparent);
 }
 
 .bento-graph-day {
@@ -983,7 +986,7 @@ html:not(.dark) .bento-graph-day[data-level="4"] {
   gap: 0.5rem;
   margin-top: 0.8rem;
   font-size: 0.78rem;
-  color: color-mix(in oklab, var(--foreground) 55%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(55%, var(--faint)), transparent);
 }
 
 .bento-graph-foot strong {
@@ -1445,7 +1448,7 @@ html:not(.dark) .bento-map-tiles {
 .about-stat span {
   font-size: 0.8rem;
   line-height: 1.3;
-  color: color-mix(in oklab, var(--foreground) 55%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(55%, var(--faint)), transparent);
 }
 
 .about-grid .bento-map {
@@ -2788,7 +2791,7 @@ html:not(.dark) .dock-mark {
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 999px;
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(62%, var(--faint)), transparent);
   transition: color 0.25s ease;
 }
 
@@ -2893,7 +2896,7 @@ li:focus-within > .dock-tip {
   height: 2.5rem;
   border-radius: 999px;
   font-size: 1.02rem;
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(62%, var(--faint)), transparent);
   background: color-mix(in oklab, var(--background) 55%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
   -webkit-backdrop-filter: var(--glass-off, blur(10px));
@@ -2993,7 +2996,7 @@ li:focus-within > .dock-tip {
   font-weight: 500;
   letter-spacing: 0.02em;
   text-transform: lowercase;
-  color: color-mix(in oklab, var(--foreground) 54%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(54%, var(--faint)), transparent);
   transition: color 0.25s ease;
   -webkit-tap-highlight-color: transparent;
 }
@@ -3077,7 +3080,7 @@ li:focus-within > .dock-tip {
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: color-mix(in oklab, var(--foreground) 42%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(42%, var(--faint)), transparent);
 }
 
 .gpt-chips {
@@ -3216,7 +3219,7 @@ li:focus-within > .dock-tip {
   overflow: hidden;
   pointer-events: none;
   font-size: 0.9rem;
-  color: color-mix(in oklab, var(--foreground) 48%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(48%, var(--faint)), transparent);
 }
 
 .gpt-hint > span {
@@ -3237,7 +3240,7 @@ li:focus-within > .dock-tip {
   font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
   font-size: 0.72rem;
   font-weight: 500;
-  color: color-mix(in oklab, var(--foreground) 55%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(55%, var(--faint)), transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 16%, transparent);
 }
 
@@ -3268,7 +3271,7 @@ li:focus-within > .dock-tip {
 }
 
 .gpt-mic {
-  color: color-mix(in oklab, var(--foreground) 55%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(55%, var(--faint)), transparent);
 }
 
 .gpt-mic:hover {
@@ -3574,7 +3577,7 @@ html[data-page="about"]:not(.dark) body main {
 }
 
 .music-toggle {
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(62%, var(--faint)), transparent);
   background: color-mix(in oklab, var(--background) 55%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
 }
@@ -3965,7 +3968,7 @@ html[data-page="about"]:not(.dark) body main {
   height: 2.5rem;
   border-radius: 999px;
   font-size: 1.08rem;
-  color: color-mix(in oklab, var(--foreground) 58%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(58%, var(--faint)), transparent);
   background: color-mix(in oklab, var(--panel) 62%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
   box-shadow: 0 12px 24px -18px rgba(0, 0, 0, 0.7);
@@ -4333,7 +4336,7 @@ html:not(.dark) .view-btn {
   font-size: 0.72rem;
   letter-spacing: 0.3em;
   text-indent: 0.3em;
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(62%, var(--faint)), transparent);
 }
 
 .nf-title {
@@ -5270,7 +5273,7 @@ html:not(.dark) .mnav-menu {
   height: 2rem;
   border: 0;
   border-radius: 999px;
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(62%, var(--faint)), transparent);
   background: color-mix(in oklab, var(--foreground) 6%, transparent);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -5488,7 +5491,7 @@ html:not(.dark) .mnav-item > .mnav-ico {
 .mnav-item-text small {
   font-size: 0.68rem;
   font-weight: 450;
-  color: color-mix(in oklab, var(--foreground) 52%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(52%, var(--faint)), transparent);
 }
 
 .mnav-item > .mnav-go {
@@ -5543,7 +5546,7 @@ html:not(.dark) .mnav-item > .mnav-ico {
   height: 2.2rem;
   border-radius: 999px;
   font-size: 0.9rem;
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(62%, var(--faint)), transparent);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -5817,7 +5820,7 @@ html:not(.dark) .mnav-item > .mnav-ico {
 }
 
 .jt-mute {
-  color: color-mix(in oklab, var(--foreground) 60%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(60%, var(--faint)), transparent);
 }
 
 .jt-hand {
@@ -5924,12 +5927,12 @@ html:not(.dark) .jt-body strong {
   line-height: 1.45;
   letter-spacing: 0.01em;
   text-align: right;
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(62%, var(--faint)), transparent);
 }
 
 html:not(.dark) .jt-row-value {
   font-weight: 400;
-  color: color-mix(in oklab, var(--foreground) 70%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(70%, var(--faint)), transparent);
 }
 
 .jt-rows-wins > li {
@@ -5947,7 +5950,7 @@ html:not(.dark) .jt-row-value {
   width: 1.6rem;
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
-  color: color-mix(in oklab, var(--foreground) 45%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(45%, var(--faint)), transparent);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -6326,12 +6329,12 @@ html:not(.dark) .jt-sheet {
   font-weight: 300;
   line-height: 1.5;
   letter-spacing: 0.01em;
-  color: color-mix(in oklab, var(--foreground) 60%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(60%, var(--faint)), transparent);
 }
 
 html:not(.dark) .exp-way-text span {
   font-weight: 400;
-  color: color-mix(in oklab, var(--foreground) 68%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(68%, var(--faint)), transparent);
 }
 
 .exp-way-tag {
@@ -6339,7 +6342,7 @@ html:not(.dark) .exp-way-text span {
   font-size: 0.75rem;
   letter-spacing: 0.02em;
   white-space: nowrap;
-  color: color-mix(in oklab, var(--foreground) 45%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(45%, var(--faint)), transparent);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -6411,7 +6414,7 @@ html:not(.dark) .cv-tile {
   font-size: 0.8125rem;
   font-weight: 300;
   letter-spacing: 0.02em;
-  color: color-mix(in oklab, var(--foreground) 55%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(55%, var(--faint)), transparent);
 }
 
 .cv-actions {
@@ -6791,7 +6794,7 @@ html:not(.dark) .chat-card {
   font-size: 0.75rem;
   font-weight: 300;
   line-height: 1.45;
-  color: color-mix(in oklab, var(--foreground) 60%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(60%, var(--faint)), transparent);
 }
 
 .chat-card-go {
@@ -6859,7 +6862,7 @@ html:not(.dark) .chat-compose {
 }
 
 .chat-input::placeholder {
-  color: color-mix(in oklab, var(--foreground) 45%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(45%, var(--faint)), transparent);
 }
 
 .chat-btn {
@@ -6909,7 +6912,16 @@ html:not(.dark) .chat-compose {
   text-align: center;
   font-size: 0.6875rem;
   letter-spacing: 0.02em;
-  color: color-mix(in oklab, var(--foreground) 42%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(42%, var(--faint)), transparent);
+}
+
+/* in the light theme it lies on the dark foot of the cliff: a pale slip under it, like the questions above */
+html:not(.dark) .chat-note {
+  width: fit-content;
+  margin-inline: auto;
+  padding: 0.12rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(255, 253, 250, 0.78);
 }
 
 @media (hover: none), (pointer: coarse) {
@@ -7018,7 +7030,7 @@ html:not(.dark) .ct-mail {
   display: block;
   font-size: 0.6875rem;
   letter-spacing: 0.04em;
-  color: color-mix(in oklab, var(--foreground) 50%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(50%, var(--faint)), transparent);
 }
 
 .ct-mail-addr b {
@@ -7836,6 +7848,16 @@ html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet :is(.jt-body, .jt-h, .jt-ro
     0 0 20px rgba(255, 253, 250, 0.6);
 }
 
+/* Experience lies over a dark tree and tall grass, where the greys of the other pages are lost: a denser wash, and
+   its small print a good deal darker */
+html:not(.dark) .exp.jt-sheet {
+  --faint: 84%;
+}
+
+html:not(.dark) .exp.jt-sheet::before {
+  background: rgba(255, 253, 250, 0.64);
+}
+
 html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet .jt-rows {
   border-top-color: rgba(30, 24, 20, 0.14);
 }
@@ -7850,6 +7872,20 @@ html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet .jt-rows > li {
     background: rgba(255, 253, 250, 0.58);
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent), linear-gradient(transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
     mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent), linear-gradient(transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+  }
+
+  /* here the words lie right on the crown of the tree */
+  html:not(.dark) .exp.jt-sheet::before {
+    background: rgba(255, 253, 250, 0.72);
+  }
+
+  /* and here on the deep violet at the top of the sky */
+  html:not(.dark) .chat-sub {
+    color: color-mix(in oklab, var(--foreground) 92%, transparent);
+    text-shadow:
+      0 0 2px rgba(255, 253, 250, 0.7),
+      0 0 10px rgba(255, 253, 250, 0.6),
+      0 0 22px rgba(255, 253, 250, 0.5);
   }
 }
 
@@ -8036,7 +8072,7 @@ html:not(.dark) .pc {
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: color-mix(in oklab, var(--foreground) 55%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(55%, var(--faint)), transparent);
 }
 
 .pc-line input {
@@ -8057,7 +8093,7 @@ html:not(.dark) .pc {
 
 .pc-line input::placeholder,
 .pc-note textarea::placeholder {
-  color: color-mix(in oklab, var(--foreground) 40%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(40%, var(--faint)), transparent);
 }
 
 .pc-line input:focus {
@@ -8212,7 +8248,7 @@ html:not(.dark) .pc-sign-pad {
   bottom: 0.35rem;
   font-family: var(--font-kalam), cursive;
   font-size: 0.9rem;
-  color: color-mix(in oklab, var(--foreground) 34%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(34%, var(--faint)), transparent);
   pointer-events: none;
 }
 
@@ -8222,7 +8258,7 @@ html:not(.dark) .pc-sign-pad {
   right: 0;
   padding: 0.2rem 0.3rem;
   font-size: 0.6875rem;
-  color: color-mix(in oklab, var(--foreground) 60%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(60%, var(--faint)), transparent);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -8380,6 +8416,15 @@ html[data-first="1"] :is(.starfield, .stage),
 html:is([data-first="1"], [data-first="2"]) :is(.side-dock, .rail, .bulb-toggle, .music-dock, .view-dock, .flower-picker, .gpt-dock, .mnav),
 html[data-first][data-page="home"] main :is(svg, img:not([fetchpriority])) {
   visibility: hidden !important;
+}
+
+/* On a computer in the light theme the map comes with the scenery: its pictures and the filter over them hold up a new
+   browser's first paint by a sixth of a second. In the dark, and on a phone, the map is itself the largest thing painted,
+   so there it comes at once. */
+@media (hover: hover) and (pointer: fine) {
+  html[data-first="1"]:not(.dark) .bento-map-tiles {
+    visibility: hidden !important;
+  }
 }
 
 html[data-first] :is(.home-grid > *, .home-grid > * > .group, .home-grid .bento-tile) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { usePathname } from "next/navigation";
+import { usePath } from "@/components/use-path";
 import { useHydratedReducedMotion } from "@/components/ui/use-hydrated-reduced-motion";
 
 type PremiumElement = {
@@ -44,7 +44,7 @@ const noMouse = () => false;
 const fromMouse = (event: PointerEvent) => event.pointerType === "mouse";
 
 export function PremiumMotionController() {
-  const pathname = usePathname();
+  const pathname = usePath();
   const reduceMotion = useHydratedReducedMotion();
   // follows the device: a laptop that gains or loses its mouse is picked up without a reload
   const mouse = useSyncExternalStore(watchMouse, hasMouse, noMouse);

@@ -16,7 +16,7 @@ export function Footer() {
               data-premium-variant="button"
               className="inline-flex items-center gap-2 opacity-95 transition-opacity hover:text-[var(--foreground)] hover:opacity-100"
             >
-              <link.icon className="h-4 w-4" />
+              <link.icon aria-hidden className="h-4 w-4" />
               <span data-premium-text>{link.label}</span>
             </a>
           ))}

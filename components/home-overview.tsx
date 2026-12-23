@@ -27,12 +27,12 @@ import {
   FiUser,
 } from "react-icons/fi";
 
-// two of these are small pictures made from the .svg files beside them: drawn from the files, their masks, blurs
-// and 129-step gradients took a busy computer a second to prepare, for an icon a thumbnail high
+// small pictures, not drawings: a drawing with gradients makes the browser prepare a whole second set of tools the
+// first time a card fans out (a fifth of a second), and a picture of one uses what is already there
 const projectLogos = [
-  { alt: "Scraaatch", src: "/projects/ic-scraaatch.svg" },
+  { alt: "Scraaatch", src: "/projects/ic-scraaatch.webp" },
   { alt: "AnAss", src: "/projects/ic-anass.webp" },
-  { alt: "Daily Story", src: "/projects/ic-daily-story.svg" },
+  { alt: "Daily Story", src: "/projects/ic-daily-story.webp" },
   { alt: "Zod & JSON Schema Builder", src: "/projects/ic-zod-json.webp" },
 ];
 
@@ -45,7 +45,7 @@ const fanSurfaces = [
 const fanCards = projects.slice(0, 3).map((project, index) => ({
   title: project.cardTitle ?? project.title,
   note: project.tech.slice(0, 2).join(" · "),
-  logo: project.logoPath ?? "/projects/ic-workwizard.svg",
+  logo: project.logoPath ?? "/projects/ic-workwizard.webp",
   surface: fanSurfaces[index % fanSurfaces.length],
 }));
 
@@ -517,7 +517,7 @@ const HomeTiles = memo(function HomeTiles({ contributions }: { contributions: Co
               style={{ "--n": index, background: card.surface } as CSSProperties}
             >
               <span className="proj-fan-logo">
-                <Image src={card.logo} alt="" width={96} height={96} />
+                <Image src={card.logo} alt="" width={96} height={96} unoptimized />
               </span>
               <b>{card.title}</b>
               <i>{card.note}</i>

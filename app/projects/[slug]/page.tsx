@@ -22,6 +22,8 @@ import { PageTitle } from "@/components/page-title";
 import { SiteShell } from "@/components/site-shell";
 import { Reveal } from "@/components/projects/reveal";
 import { tintFor } from "@/components/projects/palette";
+import { JsonLd } from "@/components/json-ld";
+import { metaFor, projectData } from "@/lib/site";
 import "@/components/projects.css";
 
 type ProjectDetailPageProps = {
@@ -44,6 +46,13 @@ const techIcons: Record<string, IconType> = {
 
 export function generateStaticParams() {
   return projects.map((project) => ({ slug: project.slug }));
+}
+
+export async function generateMetadata({ params }: ProjectDetailPageProps) {
+  const { slug } = await params;
+  const project = projects.find((item) => item.slug === slug);
+  if (!project) return {};
+  return metaFor({ path: `/projects/${slug}`, title: project.cardTitle ?? project.title, description: project.stackDescription ?? project.description });
 }
 
 const two = (value: number) => String(value).padStart(2, "0");
@@ -90,7 +99,7 @@ function Peek({ project, tint, label, note }: { project: Project; tint: string; 
     <span className="pd-peek" aria-hidden style={{ "--c": tint } as CSSProperties}>
       {project.logoPath ? (
         <span className="pd-peek-logo">
-          <Image src={project.logoPath} alt="" fill sizes="48px" />
+          <Image src={project.logoPath} alt="" fill sizes="48px" unoptimized />
         </span>
       ) : null}
       <span className="pd-peek-label">{label}</span>
@@ -148,6 +157,7 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
 
       <article key={project.slug} className="pd" style={{ "--c": tint } as CSSProperties}>
         <Reveal />
+        <JsonLd data={projectData(project.slug)} />
 
         <nav className="pd-nav rise" style={rise(0.1, 10)} aria-label="Projects">
           <Link prefetch={false} href="/projects" className="pd-back">
@@ -165,7 +175,7 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
           <div className="pd-id rise" style={rise(0.16)}>
             {project.logoPath ? (
               <span className="pd-logo">
-                <Image src={project.logoPath} alt="" fill sizes="64px" priority />
+                <Image src={project.logoPath} alt="" fill sizes="64px" priority unoptimized />
               </span>
             ) : null}
             <span className="pd-eyebrow">

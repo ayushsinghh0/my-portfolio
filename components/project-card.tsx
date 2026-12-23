@@ -31,11 +31,11 @@ export function ProjectCard({ project, index, clone = false }: ProjectCardProps)
 
       <span className="pj-index">{String(index + 1).padStart(2, "0")}</span>
 
-      <h3 className="pj-title">
+      <h2 className="pj-title">
         <Link prefetch={false} href={href} className="pj-link" tabIndex={tabIndex} draggable={false}>
           {title}
         </Link>
-      </h3>
+      </h2>
 
       <span className="pj-year">{project?.launchedYear ?? "Next"}</span>
 
@@ -60,7 +60,7 @@ export function ProjectCard({ project, index, clone = false }: ProjectCardProps)
 
       <div className="pj-logo">
         {project?.logoPath ? (
-          <Image src={project.logoPath} alt="" fill sizes="96px" draggable={false} />
+          <Image src={project.logoPath} alt="" fill sizes="96px" draggable={false} unoptimized />
         ) : (
           <span className="pj-logo-mark" aria-hidden>
             {project ? title.charAt(0) : <FiPlus />}

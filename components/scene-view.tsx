@@ -2,7 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePath } from "@/components/use-path";
 import { useTheme } from "next-themes";
 import { MusicToggle } from "@/components/ambient-music";
 import { switchThemeFrom } from "@/components/ui/theme-reveal";
@@ -101,7 +102,7 @@ export function SceneViewToggle({ className = "", tip = false }: { className?: s
 }
 
 function SceneViewBar() {
-  const pathname = usePathname();
+  const pathname = usePath();
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
   const at = Math.max(0, scenes.findIndex((scene) => (scene.href === "/" ? pathname === "/" : pathname.startsWith(scene.href))));

@@ -9,6 +9,7 @@ import { ThemeProvider } from "@/components/providers/theme-provider";
 import { Shell } from "@/components/shell";
 import { PAGE_RULE, PAGE_SCENE } from "@/components/page-name";
 import { FLOWER_RULE } from "@/lib/scenes/bloom-lights";
+import { HOME_DESCRIPTION, HOME_TITLE, SITE } from "@/lib/site";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -73,11 +74,23 @@ const themeInitScript = `
     } catch {}
   };
 
+  // a phone's address bar in the page's own ground
+  const setBar = (theme) => {
+    let bar = document.querySelector('meta[name="theme-color"]');
+    if (!bar) {
+      bar = document.createElement("meta");
+      bar.name = "theme-color";
+      document.head.appendChild(bar);
+    }
+    bar.content = theme === "dark" ? "#080808" : "#f9f9f9";
+  };
+
   const applyTheme = (theme) => {
     classList.remove("light", "dark");
     classList.add(theme);
     root.style.colorScheme = theme;
     setIcon(theme);
+    setBar(theme);
   };
 
   try {
@@ -265,9 +278,9 @@ const hydrationSanitizerScript = `
 `;
 
 export const metadata: Metadata = {
-  title: "Ayush Raj | Backend Engineer & Full Stack Developer",
-  description:
-    "Portfolio of Ayush Raj, Backend Engineer and Full Stack Developer focused on distributed systems and scalable architectures.",
+  metadataBase: new URL(SITE),
+  title: { default: HOME_TITLE, template: "%s | Ayush Raj" },
+  description: HOME_DESCRIPTION,
   // the mark: the .ico for anything that wants one; the sharp drawing, in the page's theme, is added by the
   // theme script in the head and kept in step by components/brand-mark.tsx
   icons: {
@@ -295,6 +308,10 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* A busy computer reads a page in pieces, and would paint one that ends in the middle of a card: the card
+            then jumps when the rest is read. The first paint waits for the mark at the end (components/site-shell.tsx);
+            the whole page is one small file, so nothing is lost by it. */}
+        <link rel="expect" href="#page-end" blocking="render" />
         {/* only the development build compares every attribute with the server's and complains of the extras */}
         {process.env.NODE_ENV === "development" && <script dangerouslySetInnerHTML={{ __html: hydrationSanitizerScript }} />}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

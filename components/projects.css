@@ -27,7 +27,7 @@
   font-weight: 600;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  color: color-mix(in oklab, var(--foreground) max(62%, var(--faint)), transparent);
 }
 
 .pj-kicker-hand {
@@ -587,6 +587,11 @@ html:not(.dark) .pj-card::before {
   .pj-rail[data-ready] .pj-slot:not([data-active]) .pj-depth {
     scale: 0.88;
     opacity: 0.68;
+  }
+
+  /* on the pale ground a card that fades takes its words with it */
+  html:not(.dark) .pj-rail[data-ready] .pj-slot:not([data-active]) .pj-depth {
+    opacity: 0.82;
   }
 
   .pj-card {
@@ -1828,6 +1833,9 @@ html:not(.dark) .pd {
 }
 /* ---------------------------------------------------------------- the jestsee type, on the cards too */
 .pj .pj-card .pj-title {
+  /* the line cuts what hangs over it, and that was the foot of every g */
+  padding-bottom: 0.16em;
+  margin-bottom: -0.16em;
   font-size: 1.25rem;
   font-weight: 500;
   letter-spacing: -0.012em;
@@ -1843,6 +1851,7 @@ html:not(.dark) .pd {
 
 html:not(.dark) .pj .pj-card .pj-pitch {
   font-weight: 400;
+  color: var(--pj-ink-2);
 }
 
 .pj .pj-card .pj-tags li {

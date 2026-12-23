@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { usePathname } from "next/navigation";
+import { usePath } from "@/components/use-path";
 import { loadEngine, music, readPreference, setTheme, startIfWanted, themeFor, toggleMusic } from "@/lib/music-store";
 
 /*
@@ -48,7 +48,7 @@ export function MusicToggle({ className = "", tip = false }: { className?: strin
 const GESTURES = ["pointerup", "keydown", "touchend"] as const;
 
 export function AmbientMusic() {
-  const pathname = usePathname();
+  const pathname = usePath();
 
   useEffect(() => {
     music.set({ on: readPreference() });

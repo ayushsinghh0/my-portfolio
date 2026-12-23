@@ -56,7 +56,7 @@ export function ContactSection() {
 
       <div className="ct-mail jt-reveal">
         <span className="ct-mail-ico" aria-hidden>
-          <FiMail />
+          <FiMail aria-hidden />
         </span>
         <a href={`mailto:${profile.email}`} className="ct-mail-addr">
           <small>Email</small>

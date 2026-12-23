@@ -969,6 +969,31 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
     gctx.globalCompositeOperation = "source-over";
   };
 
+  // The first fire of a visit made the browser prepare its drawing for it, a tenth of a second with nothing moving,
+  // just as the first card was touched. So as the roots start to grow, two small fires are drawn too faint to be
+  // seen, and wiped with the next frame. They have to be drawn just as a real one is, on a canvas wiped first, and
+  // one with few strokes and one with many: the browser draws those in two different ways.
+  let rehearsals = 2;
+  const rehearse = () => {
+    const x = w * 0.5;
+    const y = h * 0.5;
+    const strokes = new Path2D();
+    for (let i = 0; i < (rehearsals === 2 ? 1 : 12); i++) {
+      strokes.moveTo(x + i * 5, y);
+      strokes.lineTo(x + i * 5 + 3, y + 8);
+    }
+    gctx.clearRect(0, 0, w, h);
+    gctx.globalCompositeOperation = "lighter";
+    gctx.strokeStyle = "rgba(255,84,8,0.004)";
+    for (const width of [0.9, 5]) {
+      gctx.lineWidth = width;
+      gctx.stroke(strokes);
+    }
+    gctx.globalCompositeOperation = "source-over";
+    rehearsals--;
+    if (!rehearsals) drawn = true;
+  };
+
   // ------------------------------------------------------------------ the loop
 
   let lastBlaze = 0;
@@ -1006,7 +1031,7 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
     } else if (drawn) {
       drawn = false;
       gctx.clearRect(0, 0, w, h);
-    }
+    } else if (rehearsals) rehearse();
   };
 
   // The loop runs only while there is something to draw; the rest of the time it is stopped, and whatever starts a

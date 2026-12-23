@@ -144,6 +144,18 @@ async function prime(rested: () => Promise<void>, stopped: () => boolean) {
   }
 }
 
+/** The one thing under every first touch, a card's or the lamp's: the soft round wash of colour, whose shading takes a
+ *  tenth of a second or two to prepare. A thumbnail of it is drawn in a corner, too faint to be seen, as soon as the
+ *  page is quiet; small enough not to wait for a sign of a hand, as the rehearsal does. */
+function drawWash() {
+  const wash = document.createElement("i");
+  wash.setAttribute("aria-hidden", "true");
+  wash.style.cssText =
+    "position:fixed;left:0;bottom:0;width:24px;height:24px;border-radius:8px;opacity:.004;will-change:opacity;pointer-events:none;z-index:2147483000;background:radial-gradient(circle at 40% 40%,rgba(255,255,255,.5),transparent 74%)";
+  document.body.append(wash);
+  window.setTimeout(() => wash.remove(), 700);
+}
+
 /** Do it once in a browser, when the page has settled and a mouse has moved on it: until then no hover is coming.
  *  Returns a function that calls it off. */
 export function primeWhenQuiet() {
@@ -169,6 +181,7 @@ export function primeWhenQuiet() {
     });
   const end = () => STIRS.forEach((type) => window.removeEventListener(type, onStir, true));
   let settle = () => {};
+  const wash = whenQuiet(drawWash, { light: true });
   const cancel = whenSomeoneStirs(() => (settle = whenQuiet(() => {
     // the scenery starts at the same moment: let it have its first second
     timer = window.setTimeout(() => {
@@ -183,6 +196,7 @@ export function primeWhenQuiet() {
   })));
   return () => {
     off = true;
+    wash();
     cancel();
     settle();
     window.clearTimeout(timer);

@@ -162,7 +162,6 @@ export function ContributionGraph({ data, className = "" }: { data: Contribution
       href={`https://github.com/${profile.githubUser}`}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`${data.total} GitHub contributions in the past year. Open GitHub profile`}
       className={`bento-tile bento-graph focus-item tile ${className}`}
       onPointerLeave={() => setActive(null)}
     >

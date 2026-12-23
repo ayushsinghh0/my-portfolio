@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useInsertionEffect } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePath } from "@/components/use-path";
 import { Navbar } from "@/components/navbar";
 import { SceneBackdrop } from "@/components/scene-backdrop";
 import { PremiumMotionController } from "@/components/ui/premium-motion-controller";
@@ -74,7 +75,7 @@ function useFetchAhead(pathname: string) {
 }
 
 export function Shell() {
-  const pathname = usePathname();
+  const pathname = usePath();
   const page = pageOf(pathname);
   // the stylesheet asks which page is open through this mark (the head script sets it for the first one). Set
   // before anything measures the new page, so the page is styled once and not twice.

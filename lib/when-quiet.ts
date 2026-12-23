@@ -21,6 +21,8 @@ import { lowerTier, markRoom } from "@/lib/tier";
 */
 const LONGEST = 2000;
 const AGAIN = 6000;
+// by now the opening is taken to be over, whatever the page says
+const OPENED = 6000;
 // a phone keeps up under 250; one four times slower comes to about 700, six times about 1300, ten times 2300. A
 // computer has more to set up and is busier while it does
 const MODEST = { touch: 450, desk: 900 };
@@ -66,6 +68,9 @@ export function whenQuiet(run: () => void, { light = false } = {}): () => void {
   const unhook = () => SIGNS.forEach((e) => window.removeEventListener(e, onStir, true));
   const steady = () => {
     if (cancelled) return;
+    // not before the opening is over (data-first in app/layout.tsx): its few frames all come late in a new browser,
+    // and counting those made a quick computer look overloaded, now and then, and its scene come six seconds late
+    if (document.documentElement.hasAttribute("data-first") && performance.now() < OPENED) return void (timer = window.setTimeout(steady, 60));
     judge();
     if (!light) SIGNS.forEach((e) => window.addEventListener(e, onStir, { passive: true, capture: true }));
     const began = performance.now();

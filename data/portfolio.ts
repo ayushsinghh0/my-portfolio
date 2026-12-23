@@ -57,7 +57,7 @@ export const projects: Project[] = [
     websiteUrl: "#",
     githubUrl: "https://github.com/ayushsinghh0/WorkWizard",
     liveUrl: "#",
-    logoPath: "/projects/ic-workwizard.svg",
+    logoPath: "/projects/ic-workwizard.webp",
     caseStudySections: [
       {
         heading: "Problem Statement",
@@ -129,7 +129,7 @@ export const projects: Project[] = [
     websiteUrl: "#",
     githubUrl: "https://github.com/ayushsinghh0/aegisid-auth-server",
     liveUrl: "#",
-    logoPath: "/projects/ic-aegisid.svg",
+    logoPath: "/projects/ic-aegisid.webp",
     hasShield: true,
     caseStudySections: [
       {
@@ -196,7 +196,7 @@ export const projects: Project[] = [
     websiteUrl: "#",
     githubUrl: "https://github.com/ayushsinghh0/Real-time-Collaborative-Drawing-App",
     liveUrl: "#",
-    logoPath: "/projects/ic-drawing-app.svg",
+    logoPath: "/projects/ic-drawing-app.webp",
     caseStudySections: [
       {
         heading: "Problem Statement",

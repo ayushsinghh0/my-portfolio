@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePath } from "@/components/use-path";
 import { FaGithub, FaLinkedinIn } from "react-icons/fa";
 import {
   FiBriefcase,
@@ -64,7 +64,7 @@ const watchScroll = (changed: () => void) => {
 };
 
 export function Navbar() {
-  const pathname = usePathname();
+  const pathname = usePath();
   const [hoveredLink, setHoveredLink] = useState<string | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
   // the menu remembers the page it was opened on, so going anywhere else shuts it without a second thought
@@ -217,7 +217,7 @@ export function Navbar() {
                     onClick={closeMore}
                   >
                     <span className="mnav-ico" data-tint={link.tint} aria-hidden>
-                      <link.icon />
+                      <link.icon aria-hidden />
                     </span>
                     <span className="mnav-item-text">
                       <b>{link.label}</b>

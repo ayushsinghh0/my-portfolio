@@ -103,6 +103,7 @@ export function FaviconSync() {
       document.head.appendChild(icon);
     }
     if (icon.getAttribute("href") !== href) icon.setAttribute("href", href);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", resolvedTheme === "dark" ? "#080808" : "#f9f9f9");
   }, [resolvedTheme]);
   return null;
 }

@@ -21,6 +21,8 @@ export function SiteShell({ children, hideFooter = false, maxWidthClass = "max-w
           <Footer />
         </div>
       ) : null}
+      {/* the head of the page asks the browser to paint nothing before it has read this far (app/layout.tsx) */}
+      <i id="page-end" hidden />
     </div>
   );
 }
