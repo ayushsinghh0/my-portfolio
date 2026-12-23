@@ -1499,6 +1499,11 @@ html:not(.dark) .bento-map-near {
   color: var(--tint);
 }
 
+/* the same colour, deep enough to read on a white card */
+html:not(.dark) .about-stat b i {
+  color: var(--ink);
+}
+
 .about-stat span {
   font-size: 0.8rem;
   line-height: 1.3;

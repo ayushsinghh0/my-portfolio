@@ -5,10 +5,10 @@ import { ProfileLinks } from "@/components/home-intro";
 import type { Contributions } from "@/lib/github";
 
 const stats = [
-  { value: "400", mark: "+", label: "LeetCode problems solved, mostly in C++", tint: "#ffa116" },
-  { value: "95", mark: "th", label: "percentile in JEE Mains, among 1M+ candidates", tint: "#a78bfa" },
-  { value: "35", mark: "%", label: "faster API responses on WorkWizard", tint: "#34d399" },
-  { value: "2026", mark: "", label: "B.Tech Computer Science, JIIT Noida", tint: "#38bdf8" },
+  { value: "400", mark: "+", label: "LeetCode problems solved, mostly in C++", tint: "#ffa116", ink: "#b45309" },
+  { value: "95", mark: "th", label: "percentile in JEE Mains, among 1M+ candidates", tint: "#a78bfa", ink: "#7c3aed" },
+  { value: "35", mark: "%", label: "faster API responses on WorkWizard", tint: "#34d399", ink: "#047857" },
+  { value: "2026", mark: "", label: "B.Tech Computer Science, JIIT Noida", tint: "#38bdf8", ink: "#0369a1" },
 ];
 
 function track(event: React.PointerEvent<HTMLElement>) {
@@ -29,7 +29,7 @@ export function AboutGlance({ contributions }: { contributions: Contributions | 
           <div
             key={stat.label}
             className="bento-tile about-stat focus-item tile"
-            style={{ "--tint": stat.tint, "--i": i } as React.CSSProperties}
+            style={{ "--tint": stat.tint, "--ink": stat.ink, "--i": i } as React.CSSProperties}
           >
             <b>
               {stat.value}
