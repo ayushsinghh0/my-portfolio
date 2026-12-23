@@ -73,7 +73,15 @@ export function SlidingMark({ id, className }: { id: string; className: string }
   return <span ref={ref} className={className} aria-hidden />;
 }
 
-/** Words that give way to other words: the old ones rise out, then the new ones rise in. */
+// how much of the words is uncovered; a little beyond their box, for the tails of letters and a halo behind them
+const WHOLE = "inset(-0.5em)";
+const GONE_UP = "inset(-0.5em -0.5em 100% -0.5em)";
+const NOT_YET = "inset(100% -0.5em -0.5em -0.5em)";
+// leaving gathers speed, so the line does not stand empty before the next words come
+const LEAVE = "cubic-bezier(0.5, 0, 0.8, 0.4)";
+
+/** Words that give way to other words: the old ones rise out, then the new ones rise in. They are covered and
+ *  uncovered, never faded, so what can be seen of them can also be read. */
 export function SwapText({ text, rise, ms, className }: { text: string; rise: number; ms: number; className?: string }) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [shown, setShown] = useState(text);
@@ -84,13 +92,13 @@ export function SwapText({ text, rise, ms, className }: { text: string; rise: nu
       first.current = false;
       return;
     }
-    ref.current?.animate([{ opacity: 0, transform: `translateY(${rise}px)` }, { opacity: 1, transform: "none" }], { duration: ms, easing: EASE });
+    ref.current?.animate([{ clipPath: NOT_YET, transform: `translateY(${rise}px)` }, { clipPath: WHOLE, transform: "none" }], { duration: ms, easing: EASE });
   }, [shown, rise, ms]);
 
   useEffect(() => {
     const el = ref.current;
     if (!el || text === shown) return;
-    const run = el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateY(${-rise}px)` }], { duration: ms, easing: EASE, fill: "forwards" });
+    const run = el.animate([{ clipPath: WHOLE, transform: "none" }, { clipPath: GONE_UP, transform: `translateY(${-rise}px)` }], { duration: ms * 0.7, easing: LEAVE, fill: "forwards" });
     run.finished.then(() => setShown(text), () => {});
     return () => run.cancel();
   }, [text, shown, rise, ms]);
