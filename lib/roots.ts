@@ -18,6 +18,7 @@
   tip, back toward the edge, across the places where two roots have fused, and from a twig to those that touch it.
   Nothing it reaches is passed over.
 */
+import { keepPace } from "@/lib/pace";
 
 export type RootsState = {
   w: number;
@@ -1050,6 +1051,8 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState, grown?
     } else if (rehearsals) rehearse();
   };
 
+  // the fire follows a hand, so it is drawn as often as the screen shows it (lib/pace.ts)
+  const keep = keepPace(state);
   // The loop runs only while there is something to draw; the rest of the time it is stopped, and whatever starts a
   // fire (or a new size, or the theme) wakes it.
   const able = () => state.dark && !state.hidden;
@@ -1057,17 +1060,19 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState, grown?
   const wake = () => {
     if (raf || !able()) return;
     last = performance.now() - 16;
+    keep.pause();
     raf = requestAnimationFrame(frame);
   };
   const frame = (now: number) => {
     raf = 0;
     if (!able()) return;
-    // about 30 a second there; elsewhere 60 or a little more, on a screen that would ask for 120 or 144 too
-    if (now - last < (state.lite ? 28 : 10)) {
+    keep.offer(now);
+    if (!keep.due(now, last)) {
       raf = requestAnimationFrame(frame);
       return;
     }
     tick(now);
+    if (!state.opening && !growing()) keep.judge(now);
     if (alive()) raf = requestAnimationFrame(frame);
   };
 

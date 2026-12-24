@@ -13,6 +13,8 @@
 */
 
 import { glQueue } from "@/lib/gl-queue";
+import { gpuMeter } from "@/lib/gpu-meter";
+import { keepPace, type Step } from "@/lib/pace";
 
 export const TRAIL = 16;
 
@@ -456,7 +458,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     fresh = strip === 0;
     if (strip === 0) {
       // as many a second whatever the frame rate
-      const count = fps > 30 ? 8 : 5;
+      const count = keep.state().halved ? 5 : 8;
       if (count !== strips || painted !== size) {
         strips = count;
         high = Math.ceil(canvas.height / strips);
@@ -524,10 +526,6 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     if (env.coarse) return cores >= 8 && mem >= 8 ? 1 : 0;
     return cores >= 8 ? 2 : cores >= 4 ? 1 : 0;
   })();
-  // A scene is ambient: phones, tablets and modest computers draw it 30 times a second, which halves what it
-  // asks of the graphics chip and leaves the rest for scrolling, tapping and typing. It drops further if the
-  // machine still struggles, and while nothing on the page moves (see want, below).
-  let fps = env.coarse || env.lite ? 30 : 60;
   // The drawing buffer is sized to the canvas as displayed (which leaves out a desktop scrollbar), so fine
   // detail is drawn 1:1 instead of resampled.
   const viewW = () => Math.max(env.width, 1);
@@ -671,13 +669,41 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   // the scene has been handed to the page: whole, and drawn twice
   let shown = false;
   let shownAt = 0;
+  let wholeAt = 0;
   let complete = 0;
-  let slow = 0;
-  let judged = 0;
-  // how often the browser offers a frame, and how often it would on a free machine (the quickest it has managed)
-  let offered = 0;
-  let pace = 16.7;
-  let quickest = 100;
+  // What a machine that cannot keep up gives up, in this order (lib/pace.ts): a little sharpness, then the page's
+  // frosted glass, which the browser blurs again for every frame drawn here, then a little more sharpness.
+  const soften = (to: number): Step => {
+    let from = 1;
+    return {
+      less: () => {
+        from = quality;
+        quality = to;
+        resize();
+      },
+      more: () => {
+        quality = from;
+        resize();
+      },
+    };
+  };
+  const plain: Step = {
+    less: () => {
+      if (!told) events.slow?.();
+      told = true;
+    },
+  };
+  const meter = gpuMeter(gl2);
+  const keep = keepPace(env, env.coarse ? [soften(0.85), plain, soften(0.72)] : [soften(0.85), soften(0.75), plain, soften(0.65)], () => {
+    // even half the frames of that are too much: a modest phone goes back to the scene's still picture
+    if (env.coarse && env.lite && !gaveUp) {
+      gaveUp = true;
+      events.weak?.();
+    } else if (!env.coarse && quality > 0.5) {
+      quality = 0.5;
+      resize();
+    }
+  }, meter);
   let told = false;
   let gaveUp = false;
   // the blur that lifts off the page costs the graphics chip more than the page will
@@ -688,24 +714,10 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       return;
     }
     raf = requestAnimationFrame(frame);
-    if (offered) {
-      const gap = now - offered;
-      pace += (gap - pace) * 0.08;
-      if (gap > 4) quickest = Math.min(quickest, gap);
-    }
-    offered = now;
-    // draw no more often than the cap allows; less while the reader types or scrolls on a touch screen. (On a
-    // desktop the scene runs in a worker and costs the page nothing, and halving its rate while the page scrolls
-    // made everything that sways judder against the page.)
-    // And while the page is calm (no pointer, key, scroll or touch for a few seconds) a phone or modest machine
-    // draws 24 times a second: the grass still sways and the snow still falls, and the first touch brings the full
-    // rate back. A capable computer keeps its rate: there the page's own loops go on at 60 under the frosted
-    // glass, and a scene drawn on every other of those frames measured dearer, not cheaper.
-    // A modest phone rests the scene altogether while the page moves under a finger: its graphics chip then has
-    // nothing but the page to draw, and nobody watches the grass while scrolling past it.
-    if (env.busy && env.coarse && env.lite && frames > 2) return;
-    const want = env.busy && env.coarse ? 15 : env.calm && (env.coarse || env.lite) ? Math.min(fps, 24) : fps;
-    if (last && now - last < 1000 / want - 4) return;
+    keep.offer(now);
+    // a phone's own scrolling comes first, and nobody's hand on the page is no reason to draw every frame there: what
+    // is drawn when, and what a machine that cannot keep up gives up instead of its frames, is lib/pace.ts
+    if (last && frames > 2 && !keep.due(now, last)) return;
     queue.step();
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
     last = now;
@@ -745,6 +757,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     ctx.pick = env.pick ?? 0;
 
     const covered = !!config.covered?.();
+    meter.begin(!shown);
     if (!covered) beginPicture();
     own();
     config.onFrame?.(ctx);
@@ -762,61 +775,22 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     });
     if (!covered) paint();
     config.onDraw?.(ctx);
+    meter.end();
 
     frames++;
-    if (!shown && (!config.whole || config.whole()) && ++complete === 2) {
-      shown = true;
-      shownAt = frames;
-      events.ready();
-    }
-    if (env.standby && shown) owed--;
-    // a machine that struggles gets a softer picture rather than a slow page. This is judged from the time
-    // between frames, never by waiting on the GPU, so nothing is ever held up.
-    // It keeps judging for as long as the scene runs: a frame counts as slow when the browser is offering
-    // frames well behind its own best pace, or behind the cap. First the picture softens, step by step; if that
-    // is not enough the scene draws less often.
-    if (shown && frames > shownAt + 18 && !env.busy && !env.opening && now > judgeFrom) {
-      judged++;
-      if (pace > Math.max(quickest * 1.6, 21)) slow++;
-      if (judged >= 45) {
-        // A soft, smeared picture is what makes a scene look fake, and an ambient scene drawn a little less
-        // often is hard to notice. So it softens a step, then draws less often, then softens once more, and
-        // never below a floor: a phone keeps two thirds of its sharpness however hard it is pressed.
-        if (slow > 24 && env.coarse && env.lite) {
-          // a modest phone is not made to wait through every step: softer and slower at once, and if that is
-          // still too much, the scene goes back to being a picture
-          if (quality > 0.8) {
-            quality = 0.8;
-            fps = 24;
-            resize();
-          } else if (!gaveUp) {
-            gaveUp = true;
-            events.weak?.();
-          }
-        } else if (slow > 24) {
-          const floor = env.coarse ? 0.66 : 0.5;
-          const slower = env.coarse ? 24 : 30;
-          if (quality > 0.8) {
-            quality = Math.max(0.8, quality * 0.85);
-            resize();
-          } else if (fps > slower) {
-            fps = slower;
-            // still behind after the softening: a passing stall would have cleared by now, so this machine is
-            // modest, and the page lightens itself too (once)
-            if (!told) {
-              told = true;
-              events.slow?.();
-            }
-          } else if (quality > floor + 0.01) {
-            quality = Math.max(floor, quality * 0.88);
-            resize();
-          } else if (fps > 20) fps = 20;
-        }
-        slow = 0;
-        judged = 0;
+    if (!shown && (!config.whole || config.whole()) && ++complete >= 2) {
+      // it is shown once it is known what this machine can draw evenly, or after a while in any case
+      if (complete === 2) wholeAt = now;
+      keep.settle(now);
+      if (env.standby || keep.settled() || now - wholeAt > (env.opening ? 2500 : 1200)) {
+        shown = true;
+        shownAt = frames;
+        if (!gaveUp) events.ready();
       }
     }
-    if (dev) hooks.__stage = { name: config.name, quality, fps, machine, pace, scroll, rings: rings.length, canvas: [canvas.width, canvas.height] };
+    if (env.standby && shown) owed--;
+    if (shown && frames > shownAt + 18 && !env.busy && !env.opening && now > judgeFrom) keep.judge(now);
+    if (dev) hooks.__stage = { name: config.name, quality, machine, ...keep.state(), scroll, rings: rings.length, canvas: [canvas.width, canvas.height] };
   };
 
   // frames still to draw while on standby: the first two, and one after the canvas is resized (which clears it)
@@ -827,6 +801,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     cancelAnimationFrame(raf);
     if (!paused() && !disposed) {
       last = 0;
+      keep.pause();
       raf = requestAnimationFrame(frame);
     }
   };
@@ -923,9 +898,8 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       if (env.opening && next.opening === false) judgeFrom = performance.now() + 1000;
       Object.assign(env, next);
       if (env.standby && sized) owed = Math.max(owed, 1);
-      // a machine found modest after the scene was built keeps what was built, but draws less often and less finely
+      // a machine found modest after the scene was built keeps what was built, but draws it less finely
       if (lighter) {
-        fps = Math.min(fps, 30);
         if (built) resize();
       }
       viewport.width = env.winW;

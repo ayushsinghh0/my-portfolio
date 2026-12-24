@@ -127,8 +127,8 @@ try { if (sessionStorage.getItem("ar-scene-view")) document.documentElement.clas
   What a machine says is therefore only the first guess. How late its timers run while the page opens (__late, in
   ms: Timers and not frames, as frames also wait for the stylesheet) says how fast it really is today, with
   whatever else it is doing; lib/when-quiet.ts reads it before any scene is started. A scene that cannot keep its
-  pace says so too (lib/stage-host.ts), and either can lower the tier for the rest of the visit (lib/tier.ts, kept
-  in sessionStorage).
+  pace says so too (lib/stage-host.ts), and either can lower the tier (lib/tier.ts; what a scene has measured is
+  kept for the visit, in sessionStorage).
   - data-first: until the first paint. A browser prepares its graphics for each kind of thing the first time it
     draws one (a blur, an icon, a gradient, a shadow), a tenth of a second or more each, and shows nothing until all
     are done. So the words and cards are painted first, plain (1), then the scenery (2), the bars and the lamp (3),

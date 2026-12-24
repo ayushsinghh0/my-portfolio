@@ -182,33 +182,38 @@ function SignaturePad({ onChange, resetKey }: { onChange: (data: string | null) 
     return () => ro.disconnect();
   }, [fit, resetKey]);
 
-  const at = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  };
-  const ink = () => getComputedStyle(canvas.current as Element).color;
+  // where the strip is and the colour of the ink: looked up as the pen comes down, for the whole stroke
+  const pen = useRef({ left: 0, top: 0, ink: "" });
+  const at = (e: { clientX: number; clientY: number }) => ({ x: e.clientX - pen.current.left, y: e.clientY - pen.current.top });
 
   const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
+    const box = e.currentTarget.getBoundingClientRect();
+    pen.current = { left: box.left, top: box.top, ink: getComputedStyle(e.currentTarget).color };
     const p = at(e);
     last.current = { ...p, mx: p.x, my: p.y };
     const g = e.currentTarget.getContext("2d");
     if (!g) return;
-    g.fillStyle = ink();
+    g.fillStyle = pen.current.ink;
     g.beginPath();
     g.arc(p.x, p.y, 0.9, 0, Math.PI * 2);
     g.fill();
   };
   const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const l = last.current;
-    if (!l) return;
+    if (!last.current) return;
     const g = e.currentTarget.getContext("2d");
     if (!g) return;
-    const p = at(e);
+    // a pen or a quick mouse reports more points than there are frames: all of them, so a fast curve stays round
+    const points = e.nativeEvent.getCoalescedEvents?.() ?? [];
+    for (const point of points.length ? points : [e]) line(g, at(point));
+  };
+  const line = (g: CanvasRenderingContext2D, p: { x: number; y: number }) => {
+    const l = last.current;
+    if (!l || (p.x === l.x && p.y === l.y)) return;
     const mx = (l.x + p.x) / 2;
     const my = (l.y + p.y) / 2;
     const speed = Math.hypot(p.x - l.x, p.y - l.y);
-    g.strokeStyle = ink();
+    g.strokeStyle = pen.current.ink;
     // a little thinner the faster the pen moves, as ink does
     g.lineWidth = Math.max(1.1, 2.4 - speed * 0.06);
     g.beginPath();

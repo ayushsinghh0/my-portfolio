@@ -8,6 +8,7 @@ import { HomeBento } from "@/components/home-bento";
 import type { Contributions } from "@/lib/github";
 import { profile, projects } from "@/data/portfolio";
 import { useMounted } from "@/components/ui/use-mounted";
+import { trackTile } from "@/components/ui/track-tile";
 import { SwapText } from "@/components/ui/motion";
 import { TileFan, type FanCard } from "@/components/tile-fan";
 import { FaLinkedinIn } from "react-icons/fa";
@@ -239,16 +240,6 @@ function getAssistantReply(prompt: string) {
       href: "/about",
     },
   };
-}
-
-function trackTile(event: React.PointerEvent<HTMLElement>) {
-  // the wash of colour follows a mouse only; a finger scrolling past must not leave it parked in a card
-  if (event.pointerType !== "mouse") return;
-  const tile = (event.target as HTMLElement).closest<HTMLElement>(".tile");
-  if (!tile) return;
-  const rect = tile.getBoundingClientRect();
-  tile.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-  tile.style.setProperty("--my", `${event.clientY - rect.top}px`);
 }
 
 /** a home tile with something that pops out of it (a portrait, a fan of small cards) */

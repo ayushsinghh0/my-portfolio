@@ -8454,6 +8454,19 @@ html[data-lite][data-calm] .flower-sway {
   }
 }
 
+/* (an upright tablet: its leaves reached the cards) */
+@media (min-width: 768px) and (max-width: 859px) {
+  .flower-picker,
+  .flower-pick {
+    width: 2.8rem;
+  }
+
+  .flower-sway svg {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}
+
 @media (max-width: 767px) {
   .flower-picker {
     width: 1.95rem;

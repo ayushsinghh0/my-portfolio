@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FaGithub } from "react-icons/fa";
 import { FiArrowUpRight, FiCode, FiMinus, FiPlus } from "react-icons/fi";
 import { SiLeetcode } from "react-icons/si";
@@ -156,11 +156,14 @@ export function ContributionGraph({ data, className = "" }: { data: Contribution
     return { cols, months, dots, squares };
   }, [data]);
 
+  const box = useRef<{ at: number; rect: DOMRect } | null>(null);
   const pick = (event: React.PointerEvent<SVGSVGElement>) => {
     if (event.pointerType !== "mouse") return;
-    const box = event.currentTarget.getBoundingClientRect();
-    const col = Math.floor(((event.clientX - box.left) / box.width) * cols);
-    const row = Math.floor(((event.clientY - box.top) / box.height) * 7);
+    // measured now and then, not for every move: the card rises a little as it is touched
+    if (!box.current || event.timeStamp - box.current.at > 250) box.current = { at: event.timeStamp, rect: event.currentTarget.getBoundingClientRect() };
+    const { rect } = box.current;
+    const col = Math.floor(((event.clientX - rect.left) / rect.width) * cols);
+    const row = Math.floor(((event.clientY - rect.top) / rect.height) * 7);
     const day = col * 7 + row - data.lead;
     if (row >= 0 && row < 7 && day >= 0 && day < data.counts.length) setActive(day);
   };

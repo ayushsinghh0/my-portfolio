@@ -26,7 +26,7 @@ const OPENED = 6000;
 // a phone keeps up under 250; one four times slower comes to about 700, six times about 1300, ten times 2300. A
 // computer has more to set up and is busier while it does
 const MODEST = { touch: 450, desk: 900 };
-const SLOW = { touch: 1700, desk: 3200 };
+const SLOW = 1700;
 
 const SIGNS = ["pointermove", "pointerdown", "wheel", "scroll", "keydown", "touchmove"] as const;
 
@@ -47,8 +47,10 @@ let judged = false;
 export function judge() {
   const late = (window as unknown as { __late?: number }).__late ?? 0;
   const kind = window.matchMedia("(pointer: coarse)").matches ? "touch" : "desk";
-  if (late > SLOW[kind]) lowerTier("low");
-  else if (late > MODEST[kind]) lowerTier("mid");
+  // Only a phone that says itself that it is a modest one goes back to still pictures for this. Anything else may just
+  // have been busy for a moment: its scene finds out what the machine can draw before it is shown (lib/pace.ts).
+  if (late > SLOW && kind === "touch" && document.documentElement.hasAttribute("data-lite")) lowerTier("low", false);
+  else if (late > MODEST[kind]) lowerTier("mid", false);
   else if (!judged && kind === "desk" && late < 250) markRoom();
   judged = true;
 }

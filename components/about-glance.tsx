@@ -2,6 +2,7 @@
 
 import { CityMap, ContributionGraph } from "@/components/home-bento";
 import { ProfileLinks } from "@/components/home-intro";
+import { trackTile } from "@/components/ui/track-tile";
 import type { Contributions } from "@/lib/github";
 
 const stats = [
@@ -11,20 +12,12 @@ const stats = [
   { value: "2026", mark: "", label: "B.Tech Computer Science, JIIT Noida", tint: "#38bdf8", ink: "#0369a1" },
 ];
 
-function track(event: React.PointerEvent<HTMLElement>) {
-  const tile = (event.target as HTMLElement).closest<HTMLElement>(".tile");
-  if (!tile) return;
-  const rect = tile.getBoundingClientRect();
-  tile.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-  tile.style.setProperty("--my", `${event.clientY - rect.top}px`);
-}
-
 /** Links, numbers, map and GitHub activity at the top of the About page. */
 export function AboutGlance({ contributions }: { contributions: Contributions | null }) {
   return (
     <section className="mx-auto w-full max-w-[48rem] pt-8 md:pt-10">
       <ProfileLinks />
-      <div className="about-grid focus-group" onPointerMove={track}>
+      <div className="about-grid focus-group" onPointerMove={trackTile}>
         {stats.map((stat, i) => (
           <div
             key={stat.label}

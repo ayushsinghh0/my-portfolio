@@ -187,14 +187,26 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, env: StageEn
   let owed = 1;
   const resting = () => !!env.hidden || ((!!env.standby || !!env.still) && owed <= 0);
 
+  // whether one is on its way: the two clocks here are the ones in the picture above
+  const flying = () => {
+    if (time - shoot.at < 0.9) return true;
+    for (let k = 0; k < 2; k++) {
+      const period = 9 + k * 7;
+      const at = time / period + k * 0.43 + 0.08;
+      if ((at - Math.floor(at)) * period < 1.1) return true;
+    }
+    return false;
+  };
+
   const frame = (now: number) => {
     raf = 0;
     if (disposed || resting()) return;
     raf = requestAnimationFrame(frame);
-    // About 30 frames a second, 20 on a modest machine, and 15 while nothing on the page moves: the stars only
-    // breathe. On a touch screen it holds still while the page moves under the finger.
+    // The stars only breathe and the smoke only drifts: 30 frames a second, 20 on a modest machine and 15 while
+    // nothing on the page moves look the same. A shooting star is quick, and is drawn as often as the screen shows it.
+    // On a touch screen the sky holds still while the page moves under the finger.
     if (shown && env.busy && env.coarse) return void (last = now);
-    if (shown && now - last < 1000 / (env.calm ? 15 : env.lite ? 20 : 30) - 4) return;
+    if (shown && now - last < (flying() ? 10.4 : 1000 / (env.calm ? 15 : env.lite ? 20 : 30) - 4)) return;
     if (!ready) {
       if (linking()) return;
       for (const p of [smoke, night]) {

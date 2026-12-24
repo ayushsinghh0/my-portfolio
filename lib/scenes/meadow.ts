@@ -9,6 +9,8 @@
   is part of the same space as its grass, not a picture behind it.
 */
 import { glQueue, type GlQueue } from "@/lib/gl-queue";
+import { gpuMeter } from "@/lib/gpu-meter";
+import { keepPace, type Step } from "@/lib/pace";
 import type { StageEnv, StageEvents, StageHandle } from "@/lib/stage-engine";
 
 // ---------------------------------------------------------------- shaders
@@ -998,16 +1000,59 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
 
     // ---- frame
     let last = performance.now();
-    const start = last;
-    let slow = 0;
+    // the meadow's own clock: it stands still while the meadow does, so the wind goes on from where it was
+    let time = 0;
     let s = 0;
     let gust = 0;
     // on standby the first two frames are drawn (so everything the meadow uses is built), then it waits
     let owed = 2;
-    // a computer found too slow for sixty meadows a second draws an even thirty from then on
-    let halved = false;
     let told = false;
     let gaveUp = false;
+    // What a machine that cannot keep up gives up, in this order (lib/pace.ts): sharpness, the page's frosted glass,
+    // some of the blades. Only then every other frame.
+    const soften = (to: number): Step => {
+      let from = 1;
+      return {
+        less: () => {
+          from = quality;
+          quality = to;
+          resize();
+        },
+        more: () => {
+          quality = from;
+          resize();
+        },
+      };
+    };
+    const thin = (to: number): Step => {
+      let from = 1;
+      return {
+        less: () => {
+          from = drawShare;
+          plant((drawShare = to));
+        },
+        more: () => plant((drawShare = from)),
+      };
+    };
+    const plain: Step = {
+      less: () => {
+        if (!told) events.slow?.();
+        told = true;
+      },
+    };
+    let shownAt = 0;
+    let wholeAt = 0;
+    const meter = gpuMeter(gl);
+    const keep = keepPace(env, [soften(0.85), plain, soften(0.72), thin(0.8), thin(0.6)], () => {
+      if (touch && env.lite) {
+        // a modest phone: if that is still too much, a picture of itself
+        gaveUp = true;
+        events.weak?.();
+      } else if (quality > 0.55) {
+        quality = 0.55;
+        resize();
+      }
+    }, meter);
     const paused = () => gaveUp || env.hidden || (!!env.standby && owed <= 0);
     const frame = (now: number) => {
       if (paused()) {
@@ -1015,52 +1060,13 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
         return;
       }
       raf = requestAnimationFrame(frame);
-      // phones and modest machines draw about 30 times a second, fewer while the page moves under a finger or
-      // nothing on it moves at all; a modest phone rests the meadow while it is scrolled (see lib/stage-engine.ts)
-      if (env.busy && touch && env.lite && drawn > 2) {
-        last = now;
-        return;
-      }
-      const capped = touch || halved || !!env.lite;
-      const want = env.busy && touch ? 15 : capped ? (env.calm && (touch || env.lite) ? 24 : 30) : 60;
-      if (drawn && now - last < 1000 / want - 4) return;
+      keep.offer(now);
+      if (drawn > 2 && !keep.due(now, last)) return;
       const dt = Math.min((now - last) / 1000, 0.1);
-      if (env.standby || env.busy || env.opening || now < judgeFrom || drawn < 20) slow = 0;
-      else if (now - last > 1000 / want + (capped ? 17 : 13)) slow += 1;
-      else slow = Math.max(0, slow - 0.2);
       last = now;
-      if (slow > 40 && touch && env.lite) {
-        // a modest phone: thinner and softer at once, and if that is still too much, a picture of itself
-        slow = 0;
-        if (drawShare > 0.6) {
-          drawShare = 0.6;
-          quality = 0.75;
-          plant(drawShare);
-          resize();
-        } else {
-          gaveUp = true;
-          events.weak?.();
-          return;
-        }
-      } else if (slow > 12 && !capped) {
-        // at every other frame the graphics chip has room for the page too, and no blade is lost
-        slow = 0;
-        halved = true;
-      } else if (slow > 40) {
-        slow = 0;
-        if (!told) {
-          told = true;
-          events.slow?.();
-        }
-        if (drawShare > 0.55) {
-          drawShare -= 0.2;
-          plant(drawShare);
-        } else if (quality > 0.6) {
-          quality -= 0.15;
-          resize();
-        }
-      }
-      const time = (now - start) / 1000;
+      if (shownAt && drawn > shownAt + 18 && !env.standby && !env.busy && !env.opening && now > judgeFrom) keep.judge(now);
+      if (gaveUp) return;
+      time += dt;
 
       // scroll turns the light
       s += (Math.min(1, Math.max(0, env.scroll)) - s) * (1 - Math.exp(-dt * 3));
@@ -1138,6 +1144,7 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
         n++;
       }
 
+      meter.begin(!shownAt);
       // ---- the wind
       gl.disable(gl.BLEND);
       gl.disable(gl.DEPTH_TEST);
@@ -1207,10 +1214,19 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
         gl.disable(gl.SCISSOR_TEST);
       }
       gl.bindVertexArray(null);
+      meter.end();
       if (env.standby) owed--;
-      if (++drawn === 2) events.ready();
+      if (++drawn >= 2 && !shownAt) {
+        // it is shown once it is known what this machine can draw evenly, or after a while in any case
+        if (drawn === 2) wholeAt = now;
+        keep.settle(now);
+        if (env.standby || keep.settled() || now - wholeAt > (env.opening ? 2500 : 1200)) {
+          shownAt = drawn;
+          if (!gaveUp) events.ready();
+        }
+      }
       if (process.env.NODE_ENV !== "production") {
-        (globalThis as unknown as { __stage?: unknown }).__stage = { name: "meadow", blades: BLADES, petals: petals.length, quality, drawShare, halved, s };
+        (globalThis as unknown as { __stage?: unknown }).__stage = { name: "meadow", blades: BLADES, petals: petals.length, quality, drawShare, ...keep.state(), s };
       }
     };
 
@@ -1219,6 +1235,7 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
       raf = 0;
       if (paused() || disposed) return;
       last = performance.now();
+      keep.pause();
       raf = requestAnimationFrame(frame);
     };
     wake();
