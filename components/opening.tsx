@@ -30,6 +30,8 @@ export const openingScript = `
   let known = 0;
   let since = 0;
   let spent = 0;
+  let clocked = performance.now();
+  let unseen = document.hidden;
   let last = 0;
   let even = 0;
   let waited = 0;
@@ -57,13 +59,22 @@ export const openingScript = `
   window.__opening = (part, share) => {
     got[part] = Math.max(got[part] || 0, Math.min(1, share));
   };
+  const limit = () => (got.hands || got.scene || got.roots ? LONGEST : UNHEARD);
+  // The time on screen goes by the clock, not by the frames: a machine with no time to draw them must not make the
+  // limit longer. Should no frame come at all, the page is opened from here.
+  const clock = () => {
+    const now = performance.now();
+    if (!unseen) spent += now - clocked;
+    clocked = now;
+    unseen = document.hidden;
+    if (spent > limit() + 1500) open();
+  };
   const tick = (now) => {
     if (root.dataset.opening !== "1") return;
     requestAnimationFrame(tick);
     const gap = last ? now - last : 16;
     const dt = Math.min(gap, 1000);
     last = now;
-    spent += dt;
     let sum = 0;
     let all = true;
     for (const part in parts) {
@@ -79,9 +90,10 @@ export const openingScript = `
       known = sum;
       since = now;
     }
-    const done = (all && (even >= 10 || waited > 1500)) || spent > (got.hands || got.scene || got.roots ? LONGEST : UNHEARD);
+    const done = (all && (even >= 10 || waited > 1500)) || spent > limit();
     const goal = done ? 100 : known + (99 - known) * 0.3 * (1 - Math.exp((since - now) / 2500));
-    shown = Math.min(goal, shown + Math.max(0, (goal - shown) * (1 - Math.exp(-dt / 170)), done ? dt * 0.14 : 0));
+    // (never back: what is known may still be behind where the creep has got to)
+    shown = Math.max(shown, Math.min(goal, shown + Math.max(0, (goal - shown) * (1 - Math.exp(-dt / 170)), done ? dt * 0.14 : 0)));
     const n = Math.floor(shown);
     if (n !== drawn && (cover = cover || document.getElementById("opening"))) {
       drawn = n;
@@ -98,6 +110,9 @@ export const openingScript = `
   on("load", () => window.__opening("page", 1));
   on("keydown", (e) => (e.key === "Tab" || e.key === "Escape") && open(), true);
   on("wheel", (e) => e.preventDefault(), { passive: false });
+  on("visibilitychange", clock, true);
+  const beat = setInterval(clock, 250);
+  off.push(() => clearInterval(beat));
   requestAnimationFrame(tick);
 })();
 `;
