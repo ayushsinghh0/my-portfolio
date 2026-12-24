@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { isOpening, report, whenOpened } from "@/lib/opening";
 import { whenQuiet } from "@/lib/when-quiet";
-import type { RootsHandle, RootsState, ToRoots } from "@/lib/roots";
+import type { FromRoots, RootsHandle, RootsState, ToRoots } from "@/lib/roots";
 
 /**
  * The page's side of the dark theme's roots (lib/roots.ts). They are grown and drawn in a worker, so the words and
@@ -52,11 +53,13 @@ export function Roots() {
 
     const start = () => {
       if (disposed) return;
-      const state: RootsState = { ...page(), ...place(), coarse, power: cores <= 2 || memory <= 2 ? 0.6 : cores <= 4 || memory <= 4 ? 0.8 : 1, card: false };
+      const state: RootsState = { ...page(), ...place(), coarse, power: cores <= 2 || memory <= 2 ? 0.6 : cores <= 4 || memory <= 4 ? 0.8 : 1, card: false, opening: isOpening() };
+      const grown = (share: number) => report("roots", share);
       if (useWorker && typeof Worker === "function" && typeof base.transferControlToOffscreen === "function") {
         try {
           worker = new Worker(new URL("../lib/roots.worker.ts", import.meta.url));
-          worker.onmessage = worker.onerror = () => setUseWorker(false);
+          worker.onmessage = (e: MessageEvent<FromRoots>) => (e.data.type === "grown" ? grown(e.data.share) : setUseWorker(false));
+          worker.onerror = () => setUseWorker(false);
           const first = base.transferControlToOffscreen();
           const second = glow.transferControlToOffscreen();
           worker.postMessage({ type: "init", base: first, glow: second, state } satisfies ToRoots, [first, second]);
@@ -68,8 +71,11 @@ export function Roots() {
         }
       } else {
         import("@/lib/roots").then(({ runRoots }) => {
-          if (!disposed) handle = runRoots(base, glow, { ...state, ...page() });
-        });
+          if (disposed) return;
+          handle = runRoots(base, glow, { ...state, ...page() }, grown);
+          // a browser that cannot draw them goes without
+          if (!handle) grown(1);
+        }).catch(() => grown(1));
       }
 
       // the pointer is passed on at most once a frame
@@ -96,13 +102,27 @@ export function Roots() {
         cardEl = null;
         send({ type: "state", state: { card: false } });
       };
-      const onDown = (e: PointerEvent) => {
+      const catchFire = (e: PointerEvent) => {
         if (root.classList.contains("dark")) send({ type: "down", x: e.clientX, y: e.clientY });
+      };
+      // a finger that comes down may be about to scroll, and a fire at that moment only makes the page heavier under
+      // it: a touch lights its fire when it turns out to have been a tap
+      let touched: { x: number; y: number } | null = null;
+      const onDown = (e: PointerEvent) => {
+        if (e.pointerType === "mouse") catchFire(e);
+        else touched = { x: e.clientX, y: e.clientY };
+      };
+      const onUp = (e: PointerEvent) => {
+        if (touched && Math.hypot(e.clientX - touched.x, e.clientY - touched.y) < 12) catchFire(e);
+        touched = null;
+      };
+      const onCancel = () => {
+        touched = null;
       };
       let scrolled = 0;
       const onScroll = () => {
-        if (!root.classList.contains("dark")) return;
-        if (!coarse || performance.now() - scrolled < 300) return;
+        // a modest phone has enough to do with the page itself
+        if (!coarse || !root.classList.contains("dark") || root.hasAttribute("data-lite") || performance.now() - scrolled < 300) return;
         scrolled = performance.now();
         send({ type: "scroll" });
       };
@@ -112,15 +132,20 @@ export function Roots() {
       watch.observe(root, { attributes: true, attributeFilter: ["class", "data-lite"] });
       window.addEventListener("pointermove", onMove, { passive: true });
       window.addEventListener("pointerdown", onDown, { passive: true });
+      window.addEventListener("pointerup", onUp, { passive: true });
+      window.addEventListener("pointercancel", onCancel, { passive: true });
       window.addEventListener("scroll", onScroll, { passive: true });
       window.addEventListener("resize", onResize);
       root.addEventListener("pointerleave", onLeave);
       document.addEventListener("visibilitychange", onPage);
+      if (state.opening) cleanups.push(whenOpened(() => send({ type: "state", state: { opening: false } })));
       cleanups.push(() => {
         cancelAnimationFrame(tick);
         watch.disconnect();
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerdown", onDown);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onCancel);
         window.removeEventListener("scroll", onScroll);
         window.removeEventListener("resize", onResize);
         root.removeEventListener("pointerleave", onLeave);
@@ -128,7 +153,9 @@ export function Roots() {
       });
     };
 
-    const cancel = whenQuiet(start, { light: true });
+    let timer = 0;
+    if (isOpening() && root.classList.contains("dark")) timer = window.setTimeout(start, 60);
+    const cancel = timer ? () => window.clearTimeout(timer) : whenQuiet(start, { light: true });
     return () => {
       disposed = true;
       cancel();

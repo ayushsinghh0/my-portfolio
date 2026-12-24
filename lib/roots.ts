@@ -36,6 +36,8 @@ export type RootsState = {
   lamp: { x: number; y: number; r: number };
   /** the pointer rests on a card: fire keeps catching under it */
   card: boolean;
+  /** the page is still behind its opening (lib/opening.ts): grow as fast as the machine can */
+  opening?: boolean;
 };
 
 export type ToRoots =
@@ -44,6 +46,8 @@ export type ToRoots =
   | { type: "move"; x: number; y: number }
   | { type: "down"; x: number; y: number }
   | { type: "scroll" };
+
+export type FromRoots = { type: "grown"; share: number } | { type: "fail" };
 
 export type RootsHandle = {
   update: (next: Partial<RootsState>) => void;
@@ -128,7 +132,8 @@ const HEATS: [number, string, number][] = [
   [0, "150,28,4", 0.9],
 ];
 
-export function runRoots(base: Surface, glow: Surface, first: RootsState): RootsHandle | null {
+/** `grown` is told how far the roots are, 0 to 1, while the page is opening */
+export function runRoots(base: Surface, glow: Surface, first: RootsState, grown?: (share: number) => void): RootsHandle | null {
   const bctx = base.getContext("2d") as Pen | null;
   const gctx = glow.getContext("2d") as Pen | null;
   if (!bctx || !gctx) return null;
@@ -998,6 +1003,15 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
 
   let lastBlaze = 0;
   let lastStrike = 0;
+  // the opening's count takes the roots in: the wood is about a third of the work, the hair the rest
+  let said = 0;
+  const say = () => {
+    const hair = (used[0] + used[1] + used[2]) / Math.max(1, room[0] + room[1] + room[2]);
+    const share = growing() || rehearsals ? Math.min(0.97, 0.3 * Math.min(1, round / Math.max(1, due.length)) + 0.67 * hair) : 1;
+    if (share < said + (share === 1 ? 0.001 : 0.02)) return;
+    said = share;
+    grown?.(share);
+  };
   // where the pointer is
   let atX = -1e4;
   let atY = -1e4;
@@ -1010,16 +1024,18 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
     }
     if (growing()) {
       // the same pace whatever the screen's refresh rate, and only a few milliseconds of each frame
-      const deadline = performance.now() + (state.coarse || state.lite ? 4 : 6);
-      roundDebt += dt * 96;
+      const pace = state.opening ? 12 : 1;
+      const deadline = performance.now() + (state.opening ? 40 : state.coarse || state.lite ? 4 : 6);
+      roundDebt += dt * 96 * pace;
       for (; roundDebt >= 1; roundDebt--) extend();
-      hairDebt += dt / 0.011;
-      let turns = Math.min(Math.floor(hairDebt), 6);
+      hairDebt += (dt / 0.011) * pace;
+      let turns = Math.min(Math.floor(hairDebt), 6 * pace);
       hairDebt -= Math.floor(hairDebt);
       for (; turns > 0 && tips.length && performance.now() < deadline; turns--) comb(deadline);
       if (round >= due.length && tips.length < 150) tend();
       spill();
     }
+    if (state.opening) say();
     // while the pointer rests on a card, fire keeps catching under it, always from where the pointer is
     if (state.card && now - Math.max(lastBlaze, lastStrike) > 900 / SPEED) {
       lastBlaze = now;
@@ -1046,7 +1062,8 @@ export function runRoots(base: Surface, glow: Surface, first: RootsState): Roots
   const frame = (now: number) => {
     raf = 0;
     if (!able()) return;
-    if (state.lite && now - last < 28) {
+    // about 30 a second there; elsewhere 60 or a little more, on a screen that would ask for 120 or 144 too
+    if (now - last < (state.lite ? 28 : 10)) {
       raf = requestAnimationFrame(frame);
       return;
     }

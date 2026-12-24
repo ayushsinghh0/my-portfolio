@@ -1,4 +1,5 @@
-import { serveStage } from "@/lib/stage-worker";
+import { stageRun } from "@/lib/stage-engine";
+import { serve } from "@/lib/stage-worker";
 import { roadStage } from "@/lib/scenes/road";
 
-serveStage(roadStage);
+serve(stageRun(roadStage));

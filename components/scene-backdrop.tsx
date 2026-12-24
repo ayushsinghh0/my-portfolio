@@ -1,10 +1,9 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
 import { Stage, type StageKind } from "@/components/stage";
-import { Starfield } from "@/components/starfield";
+import { NightSky } from "@/components/scene-canvas";
 import { useMounted } from "@/components/ui/use-mounted";
 import type { SceneReady } from "@/lib/stage-host";
 import { hasRoom } from "@/lib/tier";
@@ -22,29 +21,25 @@ import { hasRoom } from "@/lib/tier";
   back is instant. Never while the page opens: two scenes at once is what a busy laptop chokes on.
 */
 
-export type SceneKind = "meadow" | StageKind;
-
-function MeadowWash() {
-  return (
-    <div className="scene-wash meadow-stage pointer-events-none fixed inset-0 z-0" aria-hidden="true">
-      <div className="meadow-veil" />
-    </div>
-  );
-}
+export type SceneKind = StageKind;
 
 /** The frame of the light scene with its still picture and no canvas. It is part of the page the server sends, so
  *  the scene is behind the words from the first paint, before any code has arrived; in the dark theme the
  *  stylesheet leaves it out, and the picture is not even fetched. */
 function Wash({ kind }: { kind: SceneKind }) {
-  if (kind === "meadow") return <MeadowWash />;
+  if (kind === "meadow") {
+    return (
+      <div className="scene-wash meadow-stage pointer-events-none fixed inset-0 z-0" aria-hidden="true">
+        <div className="meadow-veil" />
+      </div>
+    );
+  }
   return (
     <div className="scene-wash stage pointer-events-none fixed inset-0 z-0" aria-hidden="true" data-stage={kind}>
       <div className="stage-veil" />
     </div>
   );
 }
-
-const Meadow = dynamic(() => import("@/components/meadow-stage").then((m) => m.MeadowStage), { ssr: false, loading: MeadowWash });
 
 /** true once both themes' scenery is to be kept: see the note above */
 function useBothReady(theme: string | undefined) {
@@ -81,8 +76,8 @@ export function SceneBackdrop({ kind }: { kind: SceneKind }) {
   const light = mounted && resolvedTheme === "light";
   return (
     <>
-      {!light || both ? <Starfield onlyDark standby={light} /> : null}
-      {!mounted ? <Wash kind={kind} /> : light || both ? kind === "meadow" ? <Meadow standby={!light} /> : <Stage key={kind} kind={kind} standby={!light} /> : null}
+      {!light || both ? <NightSky standby={light} /> : null}
+      {!mounted ? <Wash kind={kind} /> : light || both ? <Stage key={kind} kind={kind} standby={!light} /> : null}
     </>
   );
 }

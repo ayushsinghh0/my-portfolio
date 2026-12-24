@@ -96,7 +96,6 @@ const listenerMaker = () => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 };
 
-const contactBubblePattern = [true, false, true, false, true] as const;
 
 const questionPills = [
   "Who is Ayush?",
@@ -272,27 +271,14 @@ const LOGO_STRIP = {
     .join(""),
 };
 
-const BUBBLES = {
-  __html: [...contactBubblePattern, ...contactBubblePattern, ...contactBubblePattern, ...contactBubblePattern]
-    .map((green, index) => {
-      const dots = [0, 1, 2]
-        .map((dot) => `<span class="contact-dot size-1.5 rounded-full bg-white" style="animation-delay:${(index * 0.18 + dot * 0.08).toFixed(2)}s"></span>`)
-        .join("");
-      return `<div class="flex ${green ? "justify-end" : "justify-start"}"><div class="relative max-w-[85%] rounded-2xl p-2 md:max-w-[75%] md:px-3 md:py-2 ${
-        green ? "rounded-tr-sm bg-green-600" : "rounded-tl-sm bg-sky-600"
-      } text-white"><div class="flex items-center gap-1 md:gap-1.5">${dots}</div></div></div>`;
-    })
-    .join(""),
-};
-
 /** The cards. Kept apart from the bar below them, so typing in it (or its coming up) does not draw them all again. */
 const HomeTiles = memo(function HomeTiles({ contributions }: { contributions: Contributions | null }) {
   const router = useRouter();
-  const popRef = useRef({ tile: null as HTMLElement | null, x: 0, y: 0, timer: 0, touch: false });
+  const popRef = useRef({ tile: null as HTMLElement | null, x: 0, y: 0, at: 0, timer: 0, touch: false });
 
   /* Phone and tablet: a press on a card pops out what a pointer's hover shows on a laptop (the portrait, the
-     small fanned cards), and the page opens a moment later, once they have been seen. A finger that moves
-     is scrolling, so they go back at once. */
+     small fanned cards), and the page opens as they come out: a fifth of a second after the finger went down, or at
+     once if it stayed longer. A finger that moves is scrolling, so they go back at once. */
   const dropPop = () => {
     const p = popRef.current;
     window.clearTimeout(p.timer);
@@ -303,6 +289,7 @@ const HomeTiles = memo(function HomeTiles({ contributions }: { contributions: Co
   function onGridPointerDown(event: React.PointerEvent<HTMLElement>) {
     const p = popRef.current;
     p.touch = event.pointerType !== "mouse";
+    p.at = event.timeStamp;
     if (!p.touch) return;
     dropPop();
     const tile = popTile(event.target);
@@ -335,7 +322,7 @@ const HomeTiles = memo(function HomeTiles({ contributions }: { contributions: Co
     event.preventDefault();
     tile.setAttribute("data-pop", "");
     const href = link.getAttribute("href") ?? "/";
-    window.setTimeout(() => router.push(href), 430);
+    window.setTimeout(() => router.push(href), Math.max(0, 200 - (event.timeStamp - popRef.current.at)));
   }
 
   return (
@@ -360,22 +347,6 @@ const HomeTiles = memo(function HomeTiles({ contributions }: { contributions: Co
           data-premium-zoom="0.04"
           className="cursor-pointer group relative flex h-full flex-col overflow-hidden rounded-xl bg-[var(--background)] [box-shadow:0_0_0_1px_rgba(0,0,0,.03),0_2px_4px_rgba(0,0,0,.05),0_12px_24px_rgba(0,0,0,.05)] transform-gpu md:justify-between dark:bg-[var(--background)] dark:[border:1px_solid_rgba(255,255,255,.1)] dark:[box-shadow:0_-20px_80px_-20px_#ffffff1f_inset]"
         >
-          <div className="home-card-layer group absolute inset-0">
-            <div className="absolute inset-0 -bottom-6 flex items-end justify-end overflow-hidden pb-4">
-              <div className="relative h-20 w-32 sm:h-28 sm:w-48">
-                <Image
-                  src="/finalincon.png"
-                  alt=""
-                  fill
-                  fetchPriority="low"
-                  sizes="(min-width: 1024px) 12rem, 10rem"
-                  className="absolute top-0 h-auto w-full object-contain"
-                  style={{ clipPath: "inset(0 0 42% 0)" }}
-                />
-              </div>
-            </div>
-          </div>
-
           <div className="px-4 py-2 lg:py-4">
             <div className="pointer-events-none z-10 flex transform-gpu flex-col gap-1 transition-all duration-300 lg:group-hover:-translate-y-2">
               <div className="flex flex-row items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
@@ -416,26 +387,6 @@ const HomeTiles = memo(function HomeTiles({ contributions }: { contributions: Co
           data-premium-zoom="0.04"
           className="cursor-pointer group relative flex h-full flex-col overflow-hidden rounded-xl bg-[var(--background)] [box-shadow:0_0_0_1px_rgba(0,0,0,.03),0_2px_4px_rgba(0,0,0,.05),0_12px_24px_rgba(0,0,0,.05)] transform-gpu md:justify-between dark:bg-[var(--background)] dark:[border:1px_solid_rgba(255,255,255,.1)] dark:[box-shadow:0_-20px_80px_-20px_#ffffff1f_inset]"
         >
-          <div className="home-card-layer group absolute inset-0">
-            <div className="absolute inset-0 flex items-start justify-end overflow-hidden">
-              <div className="relative h-20 w-32 sm:h-24 sm:w-48">
-                <Image
-                  src="/finalincon.png"
-                  alt=""
-                  fill
-                  fetchPriority="low"
-                  sizes="(min-width: 1024px) 12rem, 10rem"
-                  className="absolute bottom-4 h-auto w-full rounded-bl-lg object-contain"
-                  style={{ clipPath: "inset(55% 0 0 0)" }}
-                />
-                {/* plain sRGB fades: Tailwind's gradient utilities blend in oklab, a second kind of gradient the
-                    browser must prepare its drawing for on a first visit, for no difference you can see here */}
-                <div className="pointer-events-none absolute bottom-4 left-0 right-0 h-12 bg-[linear-gradient(to_top,var(--background),transparent)]" />
-                <div className="pointer-events-none absolute bottom-4 left-0 top-0 w-12 bg-[linear-gradient(to_right,var(--background),transparent)]" />
-              </div>
-            </div>
-          </div>
-
           <div className="px-4 py-2 lg:py-4">
             <div className="pointer-events-none z-10 flex transform-gpu flex-col gap-1 transition-all duration-300 lg:group-hover:-translate-y-2">
               <div className="flex flex-row items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
@@ -539,16 +490,6 @@ const HomeTiles = memo(function HomeTiles({ contributions }: { contributions: Co
           data-premium-zoom="0.04"
           className="cursor-pointer group relative flex h-full flex-col overflow-hidden rounded-xl bg-[var(--background)] [box-shadow:0_0_0_1px_rgba(0,0,0,.03),0_2px_4px_rgba(0,0,0,.05),0_12px_24px_rgba(0,0,0,.05)] transform-gpu md:justify-between dark:bg-[var(--background)] dark:[border:1px_solid_rgba(255,255,255,.1)] dark:[box-shadow:0_-20px_80px_-20px_#ffffff1f_inset]"
         >
-          <div className="home-card-layer group absolute inset-0">
-            <div className="absolute inset-x-0 top-0 h-[56%] overflow-hidden">
-              <div className="ml-auto mr-3 h-full w-1/2 sm:mr-6 sm:w-1/3 lg:mr-0 lg:w-1/2">
-                <div className="relative mx-auto h-full w-full max-w-md overflow-hidden bg-transparent p-4 lg:p-6">
-                  <div className="contact-message-track" dangerouslySetInnerHTML={BUBBLES} />
-                </div>
-              </div>
-            </div>
-          </div>
-
           <div className="relative z-10 flex h-full flex-col justify-end px-4 py-2 lg:py-4">
             <div className="pointer-events-none z-10 flex transform-gpu flex-col gap-1 transition-all duration-300 lg:group-hover:-translate-y-2">
               <div className="flex flex-row items-center gap-2 lg:flex-col lg:items-start lg:gap-1">

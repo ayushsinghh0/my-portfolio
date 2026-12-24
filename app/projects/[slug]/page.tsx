@@ -44,6 +44,9 @@ const techIcons: Record<string, IconType> = {
   WebSocket: SiSocketdotio,
 };
 
+// any other address is the site's own "not found" page, whole, and not an empty one the browser has to fill in
+export const dynamicParams = false;
+
 export function generateStaticParams() {
   return projects.map((project) => ({ slug: project.slug }));
 }

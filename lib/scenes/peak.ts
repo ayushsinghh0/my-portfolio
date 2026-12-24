@@ -822,7 +822,6 @@ void main(){
   c = streaks(s, c);
   c = heaps(s, c);
   c = tower(s, c);
-  c = drawBirds(s, c, vec3(0.22, 0.14, 0.24), 0.75);
   c = ranges(s, c);
   c = sea(s, c);
   //@cut
@@ -835,6 +834,8 @@ void main(){
     c = maple(s, c, uTree[i], uClus[i * 6], uClus[i * 6 + 1], uClus[i * 6 + 2], uClus[i * 6 + 3], uClus[i * 6 + 4], uClus[i * 6 + 5], 1.0);
   }
   c = maple(s, c, uTree[0], uClus[0], uClus[1], uClus[2], uClus[3], uClus[4], uClus[5], 0.0);
+  //@live
+  c = drawBirds(s, c, vec3(0.22, 0.14, 0.24), 0.75);
   c += vec3(1.0, 0.6, 0.3) * uWarm * 0.1 * exp(-length(s - SUN) * 2.2);
   gl_FragColor = vec4(finish(c) + lampLight(s, lamp), 1.0);
 }
@@ -1355,6 +1356,7 @@ export function peakStage(): StageConfig {
 
   return {
     name: "peak",
+    depth: false,
     frag: FRAG,
     grades: GRADES,
     parallax: 0,

@@ -8,6 +8,8 @@ type PremiumElement = {
   el: HTMLElement;
   hovered: boolean;
   pressed: boolean;
+  /** the pointer is close enough to move it; one that is not has nothing written on it at all */
+  near: boolean;
   variant: "button" | "card";
   magnetic: number;
   zoom: number;
@@ -76,6 +78,7 @@ export function PremiumMotionController() {
         el,
         hovered: false,
         pressed: false,
+        near: false,
         variant,
         magnetic: parseNumberish(el.dataset.premiumStrength, defaults.magnetic),
         zoom: parseNumberish(el.dataset.premiumZoom, defaults.zoom),
@@ -102,8 +105,10 @@ export function PremiumMotionController() {
     const updateAll = () => {
       rafId = 0;
 
-      for (const item of records) {
-        const rect = item.el.getBoundingClientRect();
+      // where they all are, before anything is written: asking between two writes lays the page out again each time
+      const rects = records.map((item) => item.el.getBoundingClientRect());
+      records.forEach((item, i) => {
+        const rect = rects[i];
         const centerX = rect.left + rect.width / 2;
         const centerY = rect.top + rect.height / 2;
         const dx = pointerX - centerX;
@@ -113,6 +118,12 @@ export function PremiumMotionController() {
         const distance = Math.hypot(dx, dy);
         const proximity = clamp(1 - distance / radius, 0, 1);
         const activeProximity = item.hovered ? Math.max(proximity, 0.14) : proximity;
+        const near = activeProximity > 0 || item.pressed;
+        if (!near && !item.near) return;
+        if (near !== item.near) {
+          item.near = near;
+          item.el.toggleAttribute("data-near", near);
+        }
 
         const nx = clamp(dx / (rect.width / 2), -1, 1);
         const ny = clamp(dy / (rect.height / 2), -1, 1);
@@ -149,7 +160,7 @@ export function PremiumMotionController() {
         item.el.style.setProperty("--pm-text-y", `${textY.toFixed(3)}px`);
         item.el.style.setProperty("--pm-warp-x", `${warpX.toFixed(3)}deg`);
         item.el.style.setProperty("--pm-warp-y", `${warpY.toFixed(3)}deg`);
-      }
+      });
     };
 
     const onPointerMove = (event: PointerEvent) => {
@@ -235,6 +246,7 @@ export function PremiumMotionController() {
       // leave nothing behind: no class and no number that could tilt an element once the mouse is gone
       for (const item of records) {
         item.el.classList.remove("premium-interactive", "premium-card", "premium-button", "premium-static");
+        item.el.removeAttribute("data-near");
         for (const name of Array.from(item.el.style)) {
           if (name.startsWith("--pm-")) item.el.style.removeProperty(name);
         }

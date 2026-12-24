@@ -694,7 +694,9 @@ export function bloomStage(): StageConfig {
 
   return {
     name: "bloom",
-    // the scene paints every point itself; this only keeps the engine's own pass as cheap as it can be
+    // the scene paints every point itself
+    covered: () => ready,
+    depth: false,
     frag: `void main(){ gl_FragColor = vec4(1.0); }`,
     grades: [{ mul: [1, 1, 1], add: [0, 0, 0], warm: 0 }, { mul: [1, 1, 1], add: [0, 0, 0], warm: 0 }],
     maxScale: 1.5,

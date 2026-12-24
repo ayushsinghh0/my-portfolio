@@ -1,14 +1,12 @@
 /*
-  The sky behind every page, drawn by a fragment shader.
-  Dark theme: a near-black sky with a few stars. Light theme (on pages without a scene of their own): a
-  mountain sunset drawn entirely here, frame by frame, from arithmetic. No photo and no video file: the ranges
-  stand still while cloud streams over them, mist pours through the valleys and birds cross the sky.
+  The dark theme's sky, behind every page: near-black, with a few stars that breathe, thin smoke low down, and now
+  and then a shooting star (one wherever the page is clicked). The roots are drawn over it (lib/roots.ts).
 
-  Nothing here touches the page, so it runs in a worker (lib/sky.worker.ts): compiling the shader and drawing
-  each frame never hold up the words and cards. components/scene-canvas.tsx is the page's side of it.
+  Nothing here touches the page, so it runs in a worker (lib/sky.worker.ts), started and told about the page the
+  same way as the light scenes (lib/stage-host.ts).
 */
-
 import { letGo } from "@/lib/gl-queue";
+import type { StageEnv, StageEvents, StageHandle } from "@/lib/stage-engine";
 
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 
@@ -16,33 +14,17 @@ const COMMON = `
 precision highp float;
 uniform vec2 uRes;
 uniform float uTime;
-uniform vec2 uMouse;
-uniform float uScroll;
 
 float hash(vec2 p){
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
 }
-float noise(vec2 p){
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float fbm(vec2 p){
-  float a = 0.5, v = 0.0;
-  for (int i = 0; i < 4; i++) {
-    v += a * noise(p);
-    p = p * 2.03 + vec2(17.1, 9.2);
-    a *= 0.5;
-  }
-  return v;
-}
 `;
 
 const NEBULA = `${COMMON}
 uniform vec3 uShoot;
+uniform sampler2D uSmoke;
 
 float streak(vec2 uv, vec2 head, vec2 dir, float len, float width){
   vec2 rel = uv - head;
@@ -96,10 +78,8 @@ void main(){
   }
 
   // thin smoke drifting slowly through the dark, low down, warmed a little from below by the embers
-  vec2 sq = vec2(uv.x * 1.4 + uTime * 0.01, uv.y * 2.6 - uTime * 0.016);
-  float sm = fbm(sq + (fbm(sq * 0.6 + vec2(uTime * 0.008, 3.0)) - 0.5) * 1.4);
   float low = smoothstep(0.15, -0.5, uv.y);
-  col += mix(vec3(0.03, 0.03, 0.034), vec3(0.06, 0.034, 0.02), low) * smoothstep(0.48, 0.82, sm) * (0.25 + 0.75 * low);
+  col += mix(vec3(0.03, 0.03, 0.034), vec3(0.06, 0.034, 0.02), low) * texture2D(uSmoke, gl_FragCoord.xy / uRes).r * (0.25 + 0.75 * low);
 
   col *= 1.0 - 0.3 * dot(uv, uv);
   col += (hash(gl_FragCoord.xy + uTime) - 0.5) * 0.006;
@@ -107,565 +87,43 @@ void main(){
 }
 `;
 
-const SKYLINE = `
-precision highp float;
-uniform vec2 uRes;
-uniform float uTime;
-uniform sampler2D uNoise;
-uniform vec4 uCard;       // hovered card: centre xy and half size xy, in screen heights
-uniform vec4 uCardTint;   // its colour, and how far the hover has eased in
-uniform vec2 uSun;        // x as a share of half the view's width, y from the bottom
-uniform float uHaze;
-uniform vec3 uFlight;     // each flock's own clock: it runs ahead while that flock is frightened
-uniform float uMist;      // the mist's own clock: it runs ahead while the pointer rests in the mist
-uniform vec3 uScare[3];   // for each flock: where the pointer touched it (screen heights), and how frightened it still is
-uniform vec3 uWind;       // the pointer in scene units (x, y) and how hard its movement is blowing
-uniform vec2 uLook;       // where the eye has drifted with the pointer, -1 to 1: nearer layers shift further
-
-const mat2 ROT = mat2(0.8, 0.6, -0.6, 0.8);
-
-// four random numbers for a whole-number position
-vec4 cell(vec2 c){ return texture2D(uNoise, (c + 0.5) / 256.0); }
-
-// smooth noise read from a small texture: one lookup instead of a page of arithmetic
-float nz(vec2 p){
-  vec2 i = floor(p);
-  vec2 f = fract(p);
+/* The smoke is soft all through, so it is worked out at a quarter of the size, a sixteenth of the sums, and spread
+   over the sky: it was nearly the whole cost of a frame. */
+const SMOKE = `${COMMON}
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
-  return texture2D(uNoise, (i + f + 0.5) / 256.0).r;
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-float fbm3(vec2 p){
+float fbm(vec2 p){
   float a = 0.5, v = 0.0;
-  for (int i = 0; i < 3; i++) { v += a * nz(p); p = ROT * p * 2.03; a *= 0.5; }
-  return v / 0.875;
-}
-float fbm5(vec2 p){
-  float a = 0.5, v = 0.0;
-  for (int i = 0; i < 5; i++) { v += a * nz(p); p = ROT * p * 2.03; a *= 0.5; }
-  return v / 0.96875;
-}
-float fall(float a, float b, float x){ return 1.0 - smoothstep(a, b, x); }
-
-// A broken deck of cloud spread overhead, seen from beneath and running away over the far side of
-// the range: wide near the top of the view, narrowing and softening toward the horizon. The sun, down
-// on the horizon, lights it from below. The undersides and the edges that face the sun burn gold and
-// rose, the thick hearts keep the evening violet, and the thin parts let the light through.
-// rgb is its colour, a how much of it is here.
-vec4 deck(vec2 pc, vec2 sun, float sunD, float t, float look){
-  float up = pc.y - 0.47;
-  if (up <= 0.0) return vec4(0.0);
-  float z = 1.0 / (up + 0.05);
-  vec2 q = vec2(pc.x * z * 0.75 + look * 0.25, z * 1.35);
-  // it drifts slowly in over the range toward us
-  q += vec2(t * 0.006, t * 0.02);
-  q += (vec2(fbm3(q * 0.3 + 1.7), fbm3(q * 0.3 + 8.3)) - 0.5) * 1.6;
-  float n = fbm5(q * 0.85);
-  // where the deck breaks open onto the sky above it
-  float cover = nz(vec2(pc.x * z * 0.12 + 3.0, z * 0.2 + t * 0.003));
-  float thr = 0.5 - 0.15 * smoothstep(0.25, 0.7, cover);
-  float soft = 0.022 + 0.008 * z;
-  float dens = smoothstep(thr - soft, thr + soft + 0.03, n);
-  if (dens <= 0.0) return vec4(0.0);
-  float core = smoothstep(thr, thr + 0.17, n);
-  // a look across the deck toward the sun: where the cloud thins that way, its edge faces the sun
-  vec2 toward = normalize(vec2((sun.x - pc.x) * 0.5, 1.0));
-  float edge = clamp((n - fbm5(q * 0.85 + toward * 0.1)) * 8.0 + 0.5, 0.0, 1.0);
-  // light from below: strongest near the sun, and warmer and redder toward it
-  float nearSun = exp(-sunD * 1.4);
-  vec3 under = mix(vec3(0.86, 0.5, 0.66), vec3(0.98, 0.56, 0.5), smoothstep(0.1, 0.7, nearSun));
-  under = mix(under, vec3(1.0, 0.8, 0.55), smoothstep(0.45, 1.0, nearSun));
-  vec3 heart = mix(vec3(0.34, 0.3, 0.52), vec3(0.52, 0.34, 0.5), nearSun);
-  float lit = clamp((1.0 - core) * 0.55 + edge * 0.7 * (0.45 + 0.55 * nearSun) + nearSun * 0.25 - 0.08, 0.0, 1.0);
-  vec3 cc = mix(heart, under, lit);
-  cc += vec3(1.0, 0.75, 0.5) * (1.0 - core) * nearSun * 0.25;
-  // far off, the deck sinks into the haze over the range; right by the sun, the light burns through it
-  float far = smoothstep(4.0, 14.0, z);
-  return vec4(cc, dens * (1.0 - far * 0.85) * mix(0.25, 1.0, smoothstep(0.04, 0.24, sunD)));
-}
-
-// the skyline of a mountain range: creased where peaks meet the sky, finer rock in the detail
-float crest(float x, float row, int octaves){
-  float v = 0.0, a = 0.5;
-  for (int i = 0; i < 5; i++) {
-    if (i >= octaves) break;
-    float n = nz(vec2(x, row + float(i) * 7.0));
-    n = 1.0 - abs(2.0 * n - 1.0);
-    v += a * n * (i < 2 ? n : 1.0);
-    x = x * 2.07 + 13.1;
-    a *= 0.48;
-  }
-  return v / 0.937;
-}
-
-// the far range: one great peak at the left of the view, and a saddle where the sun goes down
-float farRange(float x, float W, vec2 sun, int octaves){
-  float h = 0.43 + 0.2 * crest(x * 2.3 + 3.0, 11.0, octaves);
-  float dx = x + 0.8 * W;
-  float hero = max(0.0, 1.0 - abs(dx) / (dx < 0.0 ? 0.44 : 0.34));
-  h += pow(hero, 1.25) * (0.24 + 0.1 * crest(x * 5.0 + 60.0, 29.0, octaves));
-  return mix(h, sun.y - 0.014, exp(-pow((x - sun.x) * 4.0, 2.0)) * 0.84);
-}
-float midRange(float x, int octaves){ return 0.33 + 0.23 * crest(x * 2.9 + 20.0, 37.0, octaves); }
-float nearRange(float x, int octaves){ return 0.22 + 0.19 * crest(x * 3.5 + 40.0, 53.0, octaves); }
-
-// where on a mountainside to read the slope of the skyline above: the edges between
-// sunlit and shadowed faces wander as they come down from the peaks
-float under(float x, float below, float seed){
-  return x + below * 0.55 + (nz(vec2(below * 24.0 + seed, 61.0)) - 0.5) * 0.05;
-}
-// how squarely a face looks at the sun, which sets on the right: 1 lit, 0 in shadow
-float facing(float left, float right, float x, float below, float seed){
-  float lit = fall(-0.22, 0.22, (right - left) / 0.03);
-  return clamp(lit + (fbm3(vec2(x * 11.0 + seed, below * 11.0)) - 0.5) * 0.3, 0.0, 1.0);
-}
-
-// rock made of ridges cracked into finer ridges, each finer one strongest along the coarser crests
-float ridged(vec2 q){
-  float v = 0.0, a = 0.5, w = 1.0;
   for (int i = 0; i < 4; i++) {
-    float n = 1.0 - abs(2.0 * nz(q) - 1.0);
-    n *= n;
-    v += a * n * w;
-    w = clamp(n * 1.7, 0.0, 1.0);
-    q = ROT * q * 2.1 + 3.7;
+    v += a * noise(p);
+    p = p * 2.03 + vec2(17.1, 9.2);
     a *= 0.5;
   }
-  return v / 0.94;
-}
-
-// A mountainside as rock in relief, lit by the low sun on the right. f: x along the range and y up
-// the view; below: how far under the crest; slope: of the crest above, so spurs and gullies fall away
-// to either side of a peak. Returns x the sunlight on the rock, y how much it faces up (snow and trees hold there), z its
-// height in the relief (the gullies are low and hold shadow).
-vec3 rockface(vec2 f, float below, float slope, float seed, float scale){
-  vec2 q = vec2((f.x + below * clamp(slope, -1.0, 1.0) * 0.25) * 12.0, (1.0 - f.y) * 4.2) * scale + seed;
-  q += (vec2(nz(q * 0.27 + 3.1), nz(q * 0.27 + 17.7)) - 0.5) * 0.35;
-  float h = ridged(q);
-  float hx = ridged(q + vec2(0.04, 0.0));
-  float hy = ridged(q + vec2(0.0, 0.04));
-  vec2 g = vec2(hx - h, hy - h) / 0.04;
-  vec3 n = normalize(vec3(-g.x * 0.62, g.y * 0.24, 1.0));
-  return vec3(clamp(dot(n, vec3(0.82, 0.42, 0.38)), 0.0, 1.0), n.y, h);
-}
-
-// how much of the way from p to the sun runs through open air rather than behind the far range:
-// where light breaks through the gaps between the peaks, it lies in shafts across the valley haze
-float breaks(vec2 p, vec2 sun, float W, float jit){
-  vec2 dir = p - sun;
-  float len = length(dir);
-  dir /= len + 1e-4;
-  float open = 0.0;
-  for (int i = 0; i < 8; i++) {
-    vec2 at = sun + dir * min(len, 0.012 + 0.026 * (float(i) + jit));
-    open += smoothstep(-0.006, 0.006, at.y - farRange(at.x, W, sun, 4));
-  }
-  return open / 8.0;
-}
-
-// mist lying thick in a valley and pouring along it: x how thick, y how brightly its billows catch the sun
-vec2 sea(vec2 pc, float top, float speed, float seed){
-  vec2 q = vec2(pc.x * 1.7 - uMist * speed, pc.y * 4.5 + seed);
-  float m = fbm3(q);
-  float lip = top + (m - 0.5) * 0.2;
-  float thick = fall(lip - 0.12, lip, pc.y) * (0.72 + 0.28 * smoothstep(0.25, 0.62, m));
-  float light = clamp((m - fbm3(q + vec2(0.3, 0.4))) * 4.0 + 0.5, 0.0, 1.0);
-  return vec2(thick, light);
-}
-
-// firs standing on the slope below, in three rows, no two alike. Their branches droop in ragged
-// tiers. Each sways to its own slow rhythm and leans away from a pointer moving close by.
-// x: how much fir is here, y: the edge the low sun catches, z: how far back its row stands, 0 to 1
-vec3 pines(vec2 p, float ground, float px, vec2 wind){
-  vec3 res = vec3(0.0);
-  for (int k = 0; k < 3; k++) {
-    int L = 2 - k;                  // the back row first, the front row over it
-    float fl = float(L);
-    float n = L == 0 ? 34.0 : (L == 1 ? 57.0 : 92.0);
-    float size = L == 0 ? 1.0 : (L == 1 ? 0.7 : 0.48);
-    float foot = ground + fl * 0.012;
-    float cx = p.x * n + fl * 0.37;
-    float id = floor(cx);
-    // the front row is nearest the lens and a touch out of focus
-    float soft = px * (L == 0 ? 1.8 : 1.0);
-    for (int j = -1; j <= 1; j++) {
-      float at = id + float(j);
-      vec4 r = cell(vec2(at, 101.0 + fl * 9.0));
-      float tall = (0.028 + 0.06 * r.x * r.x) * size;
-      float below = foot + tall - p.y;
-      if (below < 0.0) continue;
-      float x0 = (at + 0.5 + (r.y - 0.5) * 0.7 - fl * 0.37) / n;
-      float up = clamp(1.0 - below / tall, 0.0, 1.0);
-      float away = x0 - wind.x;
-      float sway = sin(uTime * (0.5 + 0.35 * r.z) + at * 1.7) * 0.0022 * size
-                 + sign(away) * uWind.z * 0.016 * size * exp(-abs(away) * 8.0) * exp(-abs(foot + tall * 0.5 - wind.y) * 5.0);
-      float sdx = p.x - x0 - sway * up * up;
-      float dx = abs(sdx);
-      float rings = 5.0 + 4.0 * r.z;
-      float shelfAt = fract(below / tall * rings);
-      float tier = floor(below / tall * rings);
-      float tiers = (0.6 + 0.4 * shelfAt) * (0.86 + 0.28 * cell(vec2(at * 7.0 + tier, 37.0 + fl)).r);
-      float rag = 0.76 + 0.4 * nz(vec2(at * 5.3 + fl * 13.0, below / tall * 34.0));
-      float halfW = below * (0.19 + 0.1 * r.w) * tiers * rag + 0.001;
-      float inside = smoothstep(0.0, soft, halfW - dx);
-      if (inside > 0.0) {
-        float rim = smoothstep(px * 4.5, 0.0, halfW - dx) * step(0.0, sdx);
-        float shelf = smoothstep(0.78, 1.0, shelfAt) * step(0.0, sdx + halfW * 0.3);
-        res.y = mix(res.y, max(rim, shelf * 0.45) * (0.35 + 0.65 * up), inside);
-        res.z = mix(res.z, fl * 0.5, inside);
-        res.x = max(res.x, inside);
-      }
-    }
-  }
-  return res;
-}
-
-// a frightened bird veers away from where the pointer touched its flock
-vec2 flee(vec2 pos, vec3 scare){
-  vec2 away = pos - scare.xy;
-  float d = length(away);
-  return pos + away / (d + 0.05) * scare.z * 0.085 * exp(-d * 4.0);
-}
-
-// a bird far off: a small body and two curved wings that beat
-float bird(vec2 q, float flap){
-  float ax = abs(q.x);
-  float wing = ax * flap - ax * ax * 0.85;
-  float wings = fall(0.05, 0.14, abs(q.y - wing)) * fall(0.8, 1.0, ax);
-  float body = fall(0.11, 0.22, length(q * vec2(1.0, 1.9)));
-  return max(wings, body);
+  return v;
 }
 
 void main(){
-  vec2 uv = gl_FragCoord.xy / uRes;
-  float asp = uRes.x / uRes.y;
-  float k = clamp(1.1 / asp, 1.0, 1.7);         // a tall phone looks at a wider stretch of the range
-  float W = 0.5 * asp * k;                      // half the width of the view
-  vec2 ps = vec2(uv.x * asp, uv.y);             // the screen, in screen heights
-  vec2 p = vec2((uv.x - 0.5) * asp * k, uv.y);  // the scene
-  float t = uTime;
-  float px = 1.5 / uRes.y;
-  vec2 sun = vec2(uSun.x * W, uSun.y);
-  float sunD = length(p - sun);
-  float glow = exp(-sunD * 1.7);
-
-  // Cloud and mist thin a little around a hovered card and take its colour. Nothing else
-  // answers the pointer: the scenery holds still.
-  vec2 cq = abs(ps - uCard.xy) - uCard.zw;
-  float cardD = max(length(max(cq, 0.0)) + min(max(cq.x, cq.y), 0.0), 0.0);
-  float clear = uCardTint.a * exp(-cardD * 9.0) * 0.3;
-  vec2 pc = p;
-
-  // ---- sky: gold where the sun goes down, ember red above it, rose, and a little evening blue at the top
-  float s = clamp((p.y - 0.38) / 0.62, 0.0, 1.0);
-  vec3 col = mix(vec3(1.0, 0.66, 0.38), vec3(0.98, 0.43, 0.36), smoothstep(0.0, 0.3, s));
-  col = mix(col, vec3(0.78, 0.4, 0.56), smoothstep(0.2, 0.62, s));
-  col = mix(col, vec3(0.42, 0.42, 0.74), smoothstep(0.52, 0.95, s));
-  col = mix(col, vec3(0.5, 0.42, 0.7), smoothstep(0.5, 2.0, sunD) * 0.35);
-  col += vec3(1.0, 0.46, 0.16) * exp(-sunD * 2.0) * 0.5;
-  col += vec3(1.0, 0.82, 0.5) * exp(-sunD * 7.5) * 0.6;
-  // soft shafts of light turning slowly around the sun
-  vec2 sdir = (p - sun) / (sunD + 1e-4);
-  float shafts = nz(sdir * 2.4 + vec2(t * 0.015, 3.0)) * 0.6 + nz(sdir * 5.2 + vec2(9.0, -t * 0.02)) * 0.4;
-  col += vec3(1.0, 0.62, 0.32) * smoothstep(0.46, 0.88, shafts) * exp(-sunD * 1.5) * smoothstep(0.06, 0.3, sunD) * 0.26;
-
-  // ---- cirrus: thin streaks of ice cloud very high up, combed out by the wind and lit from beneath
-  float up = pc.y - 0.38;
-  if (up > 0.0) {
-    float d = 1.0 / (up + 0.07);
-    vec2 q = vec2(pc.x * d * 0.75, d * 1.2) + vec2(t * 0.015, t * 0.055);
-    q += (fbm3(q * 0.5 + 7.0) - 0.5) * 1.1;
-    q.x *= 0.36;
-    float n = fbm5(q);
-    float dens = smoothstep(0.5, 0.76, n) * fall(4.0, 10.0, d) * (1.0 - clear) * (1.0 - 0.8 * exp(-sunD * 7.0));
-    vec3 cc = mix(vec3(1.0, 0.6, 0.56), vec3(1.0, 0.82, 0.56), glow);
-    cc = mix(cc, vec3(0.97, 0.74, 0.84), smoothstep(0.15, 0.6, up) * 0.7);
-    col = mix(col, cc, dens * 0.55);
-  }
-  float breathe = 1.0 + 0.03 * sin(t * 0.45);
-  float ang = atan(p.y - sun.y, p.x - sun.x);
-  float shimmer = (nz(vec2(ang * 6.0, t * 0.6)) - 0.5) * 0.0025 + (nz(vec2(p.y * 160.0, t * 1.3)) - 0.5) * 0.0018;
-  float discD = length((p - sun) * vec2(1.0, 1.06)) + shimmer;
-  col = mix(col, vec3(1.0, 0.93, 0.8), fall(0.03 * breathe, 0.062 * breathe, discD) * 0.8);
-  col = mix(col, vec3(1.0, 0.99, 0.94), fall(0.035, 0.039, discD));
-  col += vec3(1.0, 0.8, 0.5) * exp(-sunD * 14.0) * 0.38;
-  col += vec3(1.0, 0.9, 0.7) * exp(-sunD * 30.0) * 0.3;
-  // a faint ring of light some way out from the sun, and a low flare lying along the horizon
-  col += vec3(1.0, 0.72, 0.46) * exp(-pow((sunD - 0.19) * 10.0, 2.0)) * 0.06;
-  col += vec3(1.0, 0.7, 0.42) * exp(-abs(p.y - sun.y) * 75.0) * exp(-abs(p.x - sun.x) * 1.5) * 0.2;
-
-  // ---- the cloud deck overhead, lit from beneath by the sun going down
-  vec4 clouds = deck(pc, sun, sunD, t, uLook.x);
-  col = mix(col, clouds.rgb, clouds.a * (1.0 - clear));
-
-  // ---- birds: a flock in a loose V, a smaller flock coming the other way, and one gliding alone.
-  // Each keeps its own time, which runs ahead for a while after the pointer touches one of its birds.
-  float fl = uFlight.x;
-  float passA = fl / 19.0 + 0.2;
-  float runA = fract(passA);
-  vec2 leadA = vec2(runA * (asp + 0.5) - 0.25, 0.74 + 0.1 * cell(vec2(floor(passA), 3.0)).g + runA * 0.04);
-  for (int b = 0; b < 7; b++) {
-    float fb = float(b);
-    float side = mod(fb, 2.0) * 2.0 - 1.0;
-    float rank = floor((fb + 1.0) * 0.5);
-    vec2 pos = flee(leadA + vec2(-rank * 0.05 + sin(fl * 0.5 + fb) * 0.006, side * rank * 0.028 + cos(fl * 0.6 + fb * 2.0) * 0.006), uScare[0]);
-    float flap = 0.25 + 0.75 * sin(fl * 7.0 + fb * 1.9);
-    col = mix(col, vec3(0.17, 0.09, 0.16), bird((ps - pos) / (0.021 + 0.004 * cell(vec2(fb, 5.0)).b), flap) * 0.92);
-  }
-  fl = uFlight.y;
-  float passB = fl / 27.0 + 0.65;
-  float runB = fract(passB);
-  vec2 leadB = vec2(asp + 0.25 - runB * (asp + 0.5), 0.72 + 0.09 * cell(vec2(floor(passB), 9.0)).g);
-  for (int b = 0; b < 5; b++) {
-    float fb = float(b);
-    vec2 pos = flee(leadB + vec2(fb * 0.034 + sin(fl * 0.4 + fb) * 0.004, sin(fb * 2.3) * 0.022 + sin(fl * 0.45 + fb) * 0.005), uScare[1]);
-    float flap = 0.25 + 0.75 * sin(fl * 8.0 + fb * 2.6);
-    col = mix(col, vec3(0.26, 0.15, 0.22), bird((ps - pos) / 0.013, flap) * 0.82);
-  }
-  fl = uFlight.z;
-  float runC = fract(fl / 33.0 + 0.4);
-  vec2 solo = flee(vec2(runC * (asp + 0.5) - 0.25, 0.84 + sin(runC * 9.0) * 0.04), uScare[2]);
-  col = mix(col, vec3(0.15, 0.08, 0.15), bird((ps - solo) / 0.03, 0.55 + 0.45 * sin(fl * 2.2)) * 0.92);
-
-  // ---- the land, from the slope underfoot back to the far range. Each layer shifts a little as
-  // the eye drifts with the pointer, the nearest the most, so the valley opens in depth.
-  vec2 pR = p + uLook * vec2(0.006, 0.002);
-  vec2 pM = p + uLook * vec2(0.012, 0.003);
-  vec2 pN = p + uLook * vec2(0.02, 0.005);
-  vec2 pG = p + uLook * vec2(0.034, 0.008);
-  float edge = abs(pG.x) / W;
-  float covF = 0.0, covN = 0.0, covM = 0.0, covR = 0.0;
-  float ground = 0.0, hN = 0.0, hM = 0.0, hR = 0.0;
-  vec3 fir = vec3(0.0);
-  if (pG.y < 0.44) {
-    ground = 0.06 + 0.1 * nz(vec2(pG.x * 1.3 + 40.0, 91.0)) + 0.17 * smoothstep(0.4, 1.0, edge) * (0.75 + 0.25 * nz(vec2(pG.x * 3.0, 77.0)));
-    fir = pines(pG, ground, px, uWind.xy + uLook * vec2(0.034, 0.008));
-    covF = max(smoothstep(0.0, px, ground - pG.y), fir.x);
-  }
-  if (pN.y < 0.43 && covF < 1.0) {
-    hN = nearRange(pN.x, 5);
-    covN = smoothstep(0.0, px, hN - pN.y);
-  }
-  float nearer = max(covF, covN);
-  if (pM.y < 0.58 && nearer < 1.0) {
-    hM = midRange(pM.x, 5);
-    covM = smoothstep(0.0, px, hM - pM.y);
-  }
-  nearer = max(nearer, covM);
-  if (pR.y < 0.97 && nearer < 1.0) {
-    hR = farRange(pR.x, W, sun, 5);
-    covR = smoothstep(0.0, px, hR - pR.y);
-  }
-
-  if (covR > 0.0) {
-    float below = hR - pR.y;
-    float xs = under(pR.x, below, 7.0);
-    float left = farRange(xs - 0.015, W, sun, 3);
-    float right = farRange(xs + 0.015, W, sun, 3);
-    float lit = facing(left, right, pR.x, below, 3.0);
-    vec3 rf = rockface(pR, below, (right - left) / 0.03, 3.0, 1.0);
-    float sunOn = smoothstep(0.12, 0.78, lit * 0.5 + (rf.x - 0.3) * 1.3);
-    vec3 rock = mix(vec3(0.5, 0.36, 0.62), vec3(0.99, 0.66, 0.55), sunOn);
-    // gullies hold shadow, and fine grit gives the stone a grain
-    float grain = nz(vec2(pR.x * 230.0, pR.y * 170.0));
-    rock *= 0.66 + 0.42 * smoothstep(0.05, 0.75, rf.z) + (grain - 0.5) * 0.1;
-    rock += vec3(1.0, 0.62, 0.42) * smoothstep(0.55, 0.9, rf.z) * sunOn * 0.08;
-    // snow on the heights: rose where the last light reaches it, blue in the shade. It fills the
-    // gullies and lies on the ledges, and the ribs of rock between stand out of it
-    float grit = nz(vec2(pR.x * 21.0, pR.y * 17.0));
-    float streak = nz(vec2(pR.x * 70.0, pR.y * 9.0)) * 0.7 + nz(vec2(pR.x * 260.0, pR.y * 120.0)) * 0.3;
-    float snow = smoothstep(0.585, 0.63, pR.y + (grit - 0.5) * 0.07) * (0.6 + 0.4 * lit);
-    snow *= max(smoothstep(0.62, 0.5, rf.z + (streak - 0.5) * 0.42), smoothstep(0.4, 0.75, rf.y) * 0.55);
-    rock = mix(rock, mix(vec3(0.66, 0.58, 0.86), vec3(1.0, 0.87, 0.78), sunOn), snow);
-    // lower down, the range sinks into the haze of the valley
-    rock = mix(rock, vec3(0.93, 0.68, 0.68), smoothstep(0.03, 0.32, below) * 0.55);
-    rock += vec3(1.0, 0.55, 0.25) * exp(-sunD * 3.0) * 0.3;
-    // the sun lights the very edge of the ridge
-    rock += vec3(1.0, 0.74, 0.46) * fall(0.0, 0.011, below) * (0.3 + 0.7 * lit) * 0.34;
-    col = mix(col, rock, covR);
-  }
-  if (nearer < 1.0 && p.y < 0.6) {
-    vec2 m = sea(p + uLook * vec2(0.009, 0.0025), 0.5, 0.13, 3.0);
-    vec3 mc = mix(vec3(0.9, 0.68, 0.76), mix(vec3(1.0, 0.82, 0.8), vec3(1.0, 0.88, 0.68), glow), m.y);
-    col = mix(col, mc, m.x * 0.94 * (1.0 - clear));
-  }
-  nearer = max(covF, covN);
-  if (covM > 0.0 && nearer < 1.0) {
-    float below = hM - pM.y;
-    float xs = under(pM.x, below, 17.0);
-    float left = midRange(xs - 0.015, 2);
-    float right = midRange(xs + 0.015, 2);
-    float lit = facing(left, right, pM.x, below, 23.0);
-    vec3 rf = rockface(pM, below, (right - left) / 0.03, 23.0, 1.35);
-    float sunOn = smoothstep(0.1, 0.8, lit * 0.5 + (rf.x - 0.3) * 1.15);
-    vec3 rock = mix(vec3(0.4, 0.26, 0.5), vec3(0.88, 0.5, 0.48), sunOn * 0.62);
-    rock *= 0.72 + 0.36 * smoothstep(0.05, 0.75, rf.z);
-    // firs, a little darker than the rock they stand on, thick on the gentler ground and toward the foot of the slope
-    float crowns = nz(vec2(pM.x * 330.0, pM.y * 250.0 + below * 40.0));
-    float wood = max(smoothstep(0.52, 0.74, crowns) * smoothstep(0.02, 0.1, below), smoothstep(-0.05, 0.3, rf.y) * smoothstep(0.04, 0.14, below) * 0.75);
-    rock = mix(rock, rock * vec3(0.56, 0.54, 0.66) * (0.85 + 0.3 * crowns), wood * 0.6);
-    rock += vec3(1.0, 0.66, 0.44) * smoothstep(0.72, 0.92, nz(vec2(pM.x * 300.0, pM.y * 230.0))) * sunOn * wood * 0.14;
-    rock = mix(rock, vec3(0.76, 0.5, 0.62), smoothstep(0.03, 0.28, below) * 0.5);
-    rock += vec3(1.0, 0.5, 0.25) * exp(-sunD * 3.4) * 0.22;
-    rock += vec3(1.0, 0.66, 0.4) * fall(0.0, 0.009, below) * lit * 0.2;
-    col = mix(col, rock, covM);
-  }
-  if (nearer < 1.0 && p.y < 0.5) {
-    vec2 m = sea(p + uLook * vec2(0.016, 0.004), 0.41, 0.18, 11.0);
-    vec3 mc = mix(vec3(0.78, 0.56, 0.72), mix(vec3(0.98, 0.76, 0.78), vec3(1.0, 0.82, 0.66), glow), m.y);
-    col = mix(col, mc, m.x * 0.9 * (1.0 - clear));
-  }
-  if (covN > 0.0 && covF < 1.0) {
-    float below = hN - pN.y;
-    float xs = under(pN.x, below, 31.0);
-    float left = nearRange(xs - 0.015, 2);
-    float right = nearRange(xs + 0.015, 2);
-    float lit = facing(left, right, pN.x, below, 41.0);
-    vec3 rf = rockface(pN, below, (right - left) / 0.03, 41.0, 1.7);
-    float sunOn = smoothstep(0.1, 0.8, lit * 0.45 + (rf.x - 0.3) * 1.05);
-    vec3 rock = mix(vec3(0.27, 0.17, 0.38), vec3(0.68, 0.36, 0.42), sunOn * 0.45);
-    rock *= 0.74 + 0.34 * smoothstep(0.05, 0.75, rf.z);
-    float crowns = nz(vec2(pN.x * 250.0, pN.y * 190.0 + below * 34.0));
-    float wood = max(smoothstep(0.5, 0.72, crowns) * smoothstep(0.015, 0.08, below), smoothstep(-0.05, 0.3, rf.y) * smoothstep(0.03, 0.12, below) * 0.8);
-    rock = mix(rock, rock * vec3(0.55, 0.54, 0.68) * (0.85 + 0.3 * crowns), wood * 0.62);
-    rock += vec3(1.0, 0.62, 0.42) * smoothstep(0.72, 0.92, nz(vec2(pN.x * 260.0, pN.y * 200.0))) * sunOn * wood * 0.12;
-    rock += vec3(1.0, 0.64, 0.42) * fall(0.0, 0.008, below) * lit * 0.18;
-    rock = mix(rock, vec3(0.52, 0.34, 0.52), smoothstep(0.03, 0.26, below) * 0.5);
-    col = mix(col, rock, covN);
-  }
-  if (covF < 1.0 && p.y < 0.4) {
-    vec2 m = sea(p + uLook * vec2(0.027, 0.007), 0.31, 0.25, 19.0);
-    vec3 mc = mix(vec3(0.6, 0.43, 0.63), vec3(0.9, 0.66, 0.74), m.y);
-    col = mix(col, mc, m.x * 0.84 * (1.0 - clear));
-  }
-  // the sun's glare lies over everything but the trees in front
-  col += vec3(1.0, 0.45, 0.18) * exp(-sunD * 3.2) * 0.22;
-  float falling = smoothstep(0.5, 0.86, shafts) * exp(-sunD * 1.4) * smoothstep(0.1, 0.4, sunD) * smoothstep(0.62, 0.3, p.y);
-  col += vec3(1.0, 0.68, 0.36) * falling * 0.17;
-  // light breaking between the peaks lies in long shafts across the valley air; the haze in them
-  // drifts, so they brighten and fade a little as it passes
-  if (p.y < sun.y + 0.02 && sunD < 1.6) {
-    vec2 sunR = sun + uLook * vec2(0.006, 0.002);
-    float open = breaks(pR, sunR, W, 0.5 + (cell(floor(gl_FragCoord.xy)).b - 0.5) * 0.3);
-    // the beams themselves: broad and narrow, slowly changing as the haze in them drifts
-    float beams = smoothstep(0.42, 0.8, nz(vec2(ang * 16.0 + t * 0.012, 2.0))) * 0.75
-                + smoothstep(0.5, 0.86, nz(vec2(ang * 43.0 - t * 0.02, 5.0))) * 0.5;
-    float shaft = smoothstep(0.04, 0.42, open) * (0.2 + beams) * exp(-sunD * 1.2) * smoothstep(sun.y + 0.03, sun.y - 0.05, p.y);
-    col += vec3(1.0, 0.72, 0.45) * shaft * (1.0 - covF * 0.75) * 0.5;
-  }
-  if (covF > 0.0) {
-    vec3 wood = mix(vec3(0.21, 0.12, 0.27), vec3(0.11, 0.07, 0.17), smoothstep(-0.05, 0.25, ground - pG.y));
-    // the rows further back stand in the haze of the valley
-    wood = mix(wood, vec3(0.5, 0.36, 0.56), fir.z * 0.42);
-    // needles in clumps
-    float needles = nz(vec2(pG.x * 420.0, pG.y * 300.0)) * 0.6 + nz(vec2(pG.x * 900.0, pG.y * 650.0)) * 0.4;
-    wood *= 0.8 + 0.4 * needles;
-    // the edges and shelves that face the low sun catch its light
-    wood += vec3(1.0, 0.6, 0.4) * fir.y * (0.35 + 0.65 * exp(-sunD * 1.1)) * 0.42;
-    wood += vec3(0.5, 0.2, 0.1) * exp(-sunD * 3.0) * 0.2;
-    col = mix(col, wood, covF);
-    // mist lying among the trees, thickest around the feet of the rows further back
-    vec2 fq = vec2(pG.x * 2.6 - uMist * 0.3, (pG.y - ground) * 14.0);
-    float fm = fbm3(fq + vec2(0.0, 3.0));
-    float among = smoothstep(0.42, 0.75, fm) * fall(0.0, 0.07, abs(pG.y - ground - 0.035 - (fm - 0.5) * 0.03)) * fir.z;
-    col = mix(col, mix(vec3(0.62, 0.46, 0.64), vec3(0.95, 0.7, 0.72), exp(-sunD * 1.2)), among * 0.5 * covF * (1.0 - clear));
-  }
-
-  // ---- streamers of mist drifting through the mountain air, never up into the open sky
-  if (pc.y > 0.1 && pc.y < 0.56) {
-    vec2 wq = vec2(pM.x * 0.9 - uMist * 0.2, pM.y * 3.4 - t * 0.004);
-    float wn = fbm5(wq + (fbm3(wq * 0.55 + 5.0) - 0.5) * 1.6);
-    float wisp = smoothstep(0.5, 0.82, wn) * (1.0 - clear) * smoothstep(0.1, 0.26, pc.y) * fall(0.42, 0.56, pc.y);
-    col = mix(col, mix(vec3(1.0, 0.86, 0.84), vec3(1.0, 0.9, 0.72), glow), wisp * 0.62);
-  }
-
-  // ---- a hovered card colours the mist that curls around it
-  if (uCardTint.a > 0.001) {
-    float curl = 0.45 + 0.55 * fbm3(vec2(ps.x * 5.0 - t * 0.32, ps.y * 5.0 + t * 0.1));
-    col = mix(col, mix(uCardTint.rgb, vec3(1.0), 0.2), uCardTint.a * exp(-cardD * 12.0) * curl * 0.55);
-  }
-
-  // ---- the lens: faint ghosts of the sun strung along the line through the middle of the view,
-  // and the corners a shade darker, as a camera sees it
-  vec2 sunS = vec2(0.5 + sun.x / (2.0 * W), sun.y);
-  vec2 axis = vec2(0.5) - sunS;
-  for (int g = 0; g < 3; g++) {
-    float fg = float(g);
-    float at = g == 0 ? 0.55 : (g == 1 ? 1.25 : 1.7);
-    float rad = g == 0 ? 0.05 : (g == 1 ? 0.085 : 0.03);
-    vec2 gc = sunS + axis * at;
-    float gd = length((uv - gc) * vec2(asp, 1.0));
-    float ring = fall(rad * 0.7, rad, gd) * (0.6 + 0.4 * smoothstep(0.0, rad, gd));
-    col += mix(vec3(1.0, 0.62, 0.4), vec3(0.75, 0.6, 1.0), fg * 0.5) * ring * 0.045;
-  }
-  col *= 1.0 - 0.13 * pow(clamp(length((uv - 0.5) * vec2(1.0, 0.9)) * 1.35, 0.0, 1.0), 2.6);
-
-  // the very top of the sky pales a little, so the name stays easy to read
-  col = mix(col, vec3(1.0, 0.95, 0.93), uHaze * smoothstep(0.6, 1.0, uv.y));
-
-  // a little grain, so flat colour never bands
-  col += (cell(floor(gl_FragCoord.xy)).a - 0.5) * 0.022;
-  gl_FragColor = vec4(col, 1.0);
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+  vec2 sq = vec2(uv.x * 1.4 + uTime * 0.01, uv.y * 2.6 - uTime * 0.016);
+  float sm = fbm(sq + (fbm(sq * 0.6 + vec2(uTime * 0.008, 3.0)) - 0.5) * 1.4);
+  gl_FragColor = vec4(smoothstep(0.48, 0.82, sm));
 }
 `;
 
-/** Where the sun sets in the light theme: x as a share of the way from the middle to the right edge, y up from the bottom. */
-const SUN = { x: 0.8, y: 0.53 };
+const SMALLER = 4;
 
-/** What the sky needs to know about the page. It never reads the page itself, so it can be drawn in a worker;
-    components/scene-canvas.tsx keeps this up to date. */
-export type SkyState = {
-  /** the window, in CSS pixels */
-  winW: number;
-  winH: number;
-  dpr: number;
-  dark: boolean;
-  hidden: boolean;
-  scrollY: number;
-  /** the card under the pointer (light theme), in screen heights from the bottom-left, so the mist can thin
-      around it and take its colour */
-  card: { on: boolean; x: number; y: number; hw: number; hh: number; tint: [number, number, number] };
-  /** nothing has moved on the page for a few seconds (see machineScript in app/layout.tsx) */
-  calm?: boolean;
-  /** a modest machine */
-  lite?: boolean;
-  /** a very modest one: the night sky is drawn a few times a second, and rests while the page does */
-  still?: boolean;
-  /** kept ready for the dark theme while the light one shows its own scene: it draws its first frame, then
-      waits until the theme is switched to it */
-  standby?: boolean;
-};
-
-export type SkyEvents = { ready: () => void; fail: (why: "context" | "shader") => void };
-
-export type SkyHandle = {
-  /** the pointer, in window pixels */
-  move: (x: number, y: number) => void;
-  down: (x: number, y: number) => void;
-  gone: () => void;
-  update: (next: Partial<SkyState>) => void;
-  /** stop drawing and let the graphics go; `done` once that is finished */
-  dispose: (done?: () => void) => void;
-};
-
-export type ToSky =
-  | { type: "init"; canvas: OffscreenCanvas; state: SkyState }
-  | { type: "state"; state: Partial<SkyState> }
-  | { type: "move"; x: number; y: number }
-  | { type: "down"; x: number; y: number }
-  | { type: "gone" }
-  | { type: "stop" };
-
-export type FromSky = { type: "ready" } | { type: "fail"; why: "context" | "shader" };
-
-export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkyState, events: SkyEvents): SkyHandle {
-  const nothing: SkyHandle = { move: () => {}, down: () => {}, gone: () => {}, update: (next) => void Object.assign(state, next), dispose: (done) => done?.() };
-  const gl = (canvas as HTMLCanvasElement).getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" }) as WebGLRenderingContext | null;
+export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, env: StageEnv, events: StageEvents): StageHandle {
+  const gl = (canvas as HTMLCanvasElement).getContext("webgl", { antialias: false, alpha: false, depth: false, powerPreference: "low-power" }) as WebGLRenderingContext | null;
   if (!gl) {
     events.fail("context");
-    return nothing;
+    return { move: () => {}, down: () => {}, leave: () => {}, update: () => {}, dispose: (done) => done?.() };
   }
-  const dev = process.env.NODE_ENV !== "production";
-  const hooks = globalThis as unknown as { __sceneTime?: number; __sceneBirds?: unknown };
+  let disposed = false;
+  canvas.addEventListener("webglcontextlost", () => !disposed && events.lost?.());
 
   const compile = (type: number, src: string) => {
     const shader = gl.createShader(type)!;
@@ -673,298 +131,130 @@ export function runSky(canvas: HTMLCanvasElement | OffscreenCanvas, state: SkySt
     gl.compileShader(shader);
     return shader;
   };
-  const vert = compile(gl.VERTEX_SHADER, VERT);
-  // Where the browser can, shaders compile on another thread and are only asked about once they are done:
-  // asking sooner makes the caller wait for the graphics chip.
+  // Where the browser can, shaders compile on another thread and are only asked about once they are done: asking
+  // sooner makes the caller wait for the graphics chip.
   const par = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
-  const locate = (program: WebGLProgram) => {
-    const at = (name: string) => gl.getUniformLocation(program, name);
-    return {
-      program,
-      uRes: at("uRes"),
-      uTime: at("uTime"),
-      uMouse: at("uMouse"),
-      uScroll: at("uScroll"),
-      uShoot: at("uShoot"),
-      uNoise: at("uNoise"),
-      uCard: at("uCard"),
-      uCardTint: at("uCardTint"),
-      uSun: at("uSun"),
-      uHaze: at("uHaze"),
-      uFlight: at("uFlight"),
-      uMist: at("uMist"),
-      uScare: at("uScare"),
-      uWind: at("uWind"),
-      uLook: at("uLook"),
-    };
-  };
-  // Only the sky of the theme on show is built; the other is built if the theme is switched.
-  type Sky = "dark" | "light";
-  const linking: Partial<Record<Sky, WebGLProgram>> = {};
-  const built: Partial<Record<Sky, ReturnType<typeof locate> | null>> = {};
-  const sky = (which: Sky) => {
-    if (which in built) return built[which];
-    let program = linking[which];
-    if (!program) {
-      program = gl.createProgram()!;
-      gl.attachShader(program, vert);
-      gl.attachShader(program, compile(gl.FRAGMENT_SHADER, which === "dark" ? NEBULA : SKYLINE));
-      gl.bindAttribLocation(program, 0, "p");
-      gl.linkProgram(program);
-      linking[which] = program;
-      if (par) return undefined;
-    }
-    if (par && !gl.getProgramParameter(program, par.COMPLETION_STATUS_KHR)) return undefined;
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      if (dev) console.warn(gl.getProgramInfoLog(program));
-      // a graphics chip that cannot run the scene gets the page's plain background instead
-      events.fail("shader");
-      return (built[which] = null);
-    }
-    return (built[which] = locate(program));
-  };
+  const vert = compile(gl.VERTEX_SHADER, VERT);
+  const [smoke, night] = [SMOKE, NEBULA].map((frag) => {
+    const program = gl.createProgram()!;
+    gl.attachShader(program, vert);
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, frag));
+    gl.bindAttribLocation(program, 0, "p");
+    gl.linkProgram(program);
+    return { program, uRes: null, uTime: null, uShoot: null } as { program: WebGLProgram } & Record<"uRes" | "uTime" | "uShoot", WebGLUniformLocation | null>;
+  });
+  const linking = () => !!par && [smoke, night].some(({ program }) => !gl.getProgramParameter(program, par.COMPLETION_STATUS_KHR));
 
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-  // The scenery is built from noise. It is made here once, from a fixed seed, so the
-  // mountains are the same on every visit and nothing is fetched from anywhere.
-  const grain = new Uint8Array(256 * 256 * 4);
-  let seed = 20261220;
-  for (let i = 0; i < grain.length; i++) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    grain[i] = seed >>> 24;
-  }
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, grain);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  const cloth = gl.createTexture();
+  const into = gl.createFramebuffer();
+  const small = { w: 0, h: 0 };
+  gl.bindTexture(gl.TEXTURE_2D, cloth);
+  for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+  for (const at of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, at, gl.LINEAR);
 
-  let time = 0;
-  let quality = 1;
-  const winW = () => Math.max(state.winW, 1);
-  const winH = () => Math.max(state.winH, 1);
+  let sized = false;
   const resize = () => {
-    const w = winW();
-    const dpr = Math.min(state.dpr || 1, 1.5);
-    // the night sky is cheap; the mountains are drawn as sharp as the screen unless the machine struggles
-    const scale = state.dark ? Math.min(1, 1600 / w) : Math.min(dpr, 2560 / w) * quality;
-    const cw = Math.max(2, Math.round(state.winW * scale));
-    const ch = Math.max(2, Math.round(state.winH * scale));
-    if (canvas.width !== cw) canvas.width = cw;
-    if (canvas.height !== ch) canvas.height = ch;
-    gl.viewport(0, 0, cw, ch);
+    const w = Math.max(env.winW, 1);
+    const scale = Math.min(1, 1600 / w);
+    const cw = Math.max(2, Math.round(w * scale));
+    const ch = Math.max(2, Math.round(Math.max(env.winH, 1) * scale));
+    if (sized && canvas.width === cw && canvas.height === ch) return false;
+    sized = true;
+    canvas.width = cw;
+    canvas.height = ch;
+    small.w = Math.ceil(cw / SMALLER);
+    small.h = Math.ceil(ch / SMALLER);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, small.w, small.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, into);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, cloth, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return true;
   };
 
-  const mouse = { x: 0.5, y: 0.5 };
-  // Three flocks cross the sky slowly, each to its own clock. A flock takes fright only when
-  // the pointer actually touches one of its birds: it gathers speed, opens out around the
-  // touch, then settles again. Nothing else in the scene answers the pointer.
-  const flight = [0, 0, 0];
-  const fright = [0, 0, 0];
-  const alarm = [0, 0, 0];
-  const scare = new Float32Array(9);
-  const pointer = { x: 0, y: 0, here: false };
-  // how hard the pointer's movement blows on the firs near it
-  const wind = { x: 0, y: 0, push: 0, amt: 0, lastX: 0, lastT: 0 };
-  // where the eye has drifted with the pointer: the nearer layers of the valley shift further
-  const look = { x: 0, y: 0 };
-  // The mist drifts along the valleys to its own clock. While the pointer rests in the mountain
-  // air the clock runs ahead, so the mist streams past faster: it never parts, thins or swells.
-  const mist = { clock: 0, rush: 0 };
-  const setTarget = (x: number, y: number) => {
-    const unit = winH();
-    mouse.x = x / winW();
-    mouse.y = 1 - y / unit;
-    pointer.x = x / unit;
-    pointer.y = mouse.y;
-    pointer.here = true;
-    const now = performance.now();
-    const asp = state.winW / unit;
-    const k = Math.min(1.7, Math.max(1, 1.1 / asp));
-    wind.x = (mouse.x - 0.5) * asp * k;
-    wind.y = mouse.y;
-    if (wind.lastT) wind.push = Math.max(wind.push, Math.min(1, Math.abs(x - wind.lastX) / Math.max(1, now - wind.lastT) / 1.4));
-    wind.lastX = x;
-    wind.lastT = now;
-  };
-  const driftMist = (step: number) => {
-    const inMist = pointer.here && pointer.y > 0.04 && pointer.y < 0.6;
-    mist.rush += ((inMist ? 1 : 0) - mist.rush) * (1 - Math.exp(-step * (inMist ? 2.6 : 1.1)));
-    mist.clock += step * 0.5 * (1 + 3.4 * mist.rush);
-  };
-  const random = (x: number, y: number, channel: number) => grain[((y & 255) * 256 + (x & 255)) * 4 + channel] / 255;
-  const part = (v: number) => v - Math.floor(v);
-  const flyBirds = (step: number) => {
-    const asp = state.winW / winH();
-    // every bird where the shader draws it: x, y, and how near counts as a touch
-    const passA = flight[0] / 19 + 0.2;
-    const ax = part(passA) * (asp + 0.5) - 0.25;
-    const ay = 0.74 + 0.1 * random(Math.floor(passA), 3, 1) + part(passA) * 0.04;
-    const passB = flight[1] / 27 + 0.65;
-    const bx = asp + 0.25 - part(passB) * (asp + 0.5);
-    const by = 0.72 + 0.09 * random(Math.floor(passB), 9, 1);
-    const runC = part(flight[2] / 33 + 0.4);
-    const flocks = [
-      Array.from({ length: 7 }, (_, b) => {
-        const rank = Math.floor((b + 1) / 2);
-        return [ax - rank * 0.05, ay + ((b % 2) * 2 - 1) * rank * 0.028, 0.04];
-      }),
-      Array.from({ length: 5 }, (_, b) => [bx + b * 0.034, by + Math.sin(b * 2.3) * 0.022, 0.03]),
-      [[runC * (asp + 0.5) - 0.25, 0.84 + Math.sin(runC * 9) * 0.04, 0.05]],
-    ];
-    // while developing, the flocks can be read from outside so the touch can be tested
-    if (dev) hooks.__sceneBirds = { flocks, fright, mist, quality };
-    flocks.forEach((birds, i) => {
-      if (pointer.here && birds.some(([x, y, r]) => Math.hypot(pointer.x - x, pointer.y - y) < r)) {
-        if (fright[i] < 0.2) {
-          scare[i * 3] = pointer.x;
-          scare[i * 3 + 1] = pointer.y;
-        }
-        alarm[i] = 1.2;
-      }
-      alarm[i] = Math.max(0, alarm[i] - step);
-      const want = alarm[i] > 0 ? 1 : 0;
-      fright[i] += (want - fright[i]) * (1 - Math.exp(-step * (want ? 3 : 1)));
-      scare[i * 3 + 2] = fright[i];
-      flight[i] += step * 0.75 * (1 + 2.2 * fright[i]);
-    });
-  };
   const shoot = { x: 0, y: 0, at: -100 };
-  let cardAmt = 0;
-
   let raf = 0;
-  let disposed = false;
+  let time = 0;
   let last = performance.now();
-  let acc = 0;
-  let frames = 0;
-  let cost = 0;
+  let ready = false;
   let shown = false;
-  // frames still to draw on standby: the first, and one after the canvas is resized (which clears it)
+  // frames still to draw while it only waits (kept for the other theme) or is only a picture (a very modest
+  // machine): the first, and one after the canvas is resized, which clears it
   let owed = 1;
-  const paused = () => state.hidden || (!!state.standby && owed <= 0) || (!!state.still && !!state.calm && shown);
+  const resting = () => !!env.hidden || ((!!env.standby || !!env.still) && owed <= 0);
 
   const frame = (now: number) => {
-    if (paused()) {
-      raf = 0;
-      return;
-    }
+    raf = 0;
+    if (disposed || resting()) return;
     raf = requestAnimationFrame(frame);
-    acc += Math.min((now - last) / 1000, 0.1);
+    // About 30 frames a second, 20 on a modest machine, and 15 while nothing on the page moves: the stars only
+    // breathe. On a touch screen it holds still while the page moves under the finger.
+    if (shown && env.busy && env.coarse) return void (last = now);
+    if (shown && now - last < 1000 / (env.calm ? 15 : env.lite ? 20 : 30) - 4) return;
+    if (!ready) {
+      if (linking()) return;
+      for (const p of [smoke, night]) {
+        if (!gl.getProgramParameter(p.program, gl.LINK_STATUS)) {
+          if (process.env.NODE_ENV !== "production") console.warn("[sky]", gl.getProgramInfoLog(p.program));
+          // a graphics chip that cannot run it gets the page's plain background instead
+          disposed = true;
+          return events.fail("shader");
+        }
+        for (const name of ["uRes", "uTime", "uShoot"] as const) p[name] = gl.getUniformLocation(p.program, name);
+      }
+      ready = true;
+    }
+    time += Math.min((now - last) / 1000, 0.1);
     last = now;
-    // about 32 frames a second; 24 on a modest machine, 20 there while the page is calm, and 10 on a very modest one
-    if (acc < 1 / (state.still ? 10 : state.lite ? (state.calm ? 20 : 24) : 32)) return;
-    time += acc;
-    // while developing, a fixed moment can be asked for so a still frame can be inspected
-    const fixed = dev ? hooks.__sceneTime : undefined;
-    if (typeof fixed === "number") time = fixed;
-    const ease = 1 - Math.exp(-acc * 2.3);
-    if (!state.dark) {
-      flyBirds(acc);
-      driftMist(acc);
-    }
-    if (typeof fixed === "number") {
-      flight.fill(fixed);
-      mist.clock = fixed;
-    }
-    const gap = acc;
-    acc = 0;
 
-    const prog = sky(state.dark ? "dark" : "light");
-    if (!prog) return;
-    gl.useProgram(prog.program);
-    gl.uniform2f(prog.uRes, canvas.width, canvas.height);
-    gl.uniform1f(prog.uTime, time);
-    if (state.dark) {
-      gl.uniform2f(prog.uMouse, mouse.x, mouse.y);
-      gl.uniform1f(prog.uScroll, state.scrollY / winH());
-      gl.uniform3f(prog.uShoot, shoot.x, shoot.y, shoot.at);
-    } else {
-      const card = state.card;
-      cardAmt += ((card.on ? 1 : 0) - cardAmt) * Math.min(1, ease * 2.2);
-      gl.uniform1i(prog.uNoise, 0);
-      gl.uniform4f(prog.uCard, card.x, card.y, card.hw, card.hh);
-      gl.uniform4f(prog.uCardTint, card.tint[0], card.tint[1], card.tint[2], cardAmt);
-      gl.uniform2f(prog.uSun, SUN.x, SUN.y);
-      gl.uniform1f(prog.uHaze, 0.12);
-      gl.uniform3f(prog.uFlight, flight[0], flight[1], flight[2]);
-      gl.uniform1f(prog.uMist, mist.clock);
-      gl.uniform3fv(prog.uScare, scare);
-      wind.amt += (wind.push - wind.amt) * (1 - Math.exp(-ease * 4));
-      wind.push *= Math.exp(-ease * 3);
-      gl.uniform3f(prog.uWind, wind.x, wind.y, wind.amt);
-      const lookTo = pointer.here ? [(mouse.x - 0.5) * 2, (mouse.y - 0.5) * 2] : [0, 0];
-      look.x += (lookTo[0] - look.x) * ease * 0.7;
-      look.y += (lookTo[1] - look.y) * ease * 0.7;
-      gl.uniform2f(prog.uLook, look.x, look.y);
-    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, into);
+    gl.viewport(0, 0, small.w, small.h);
+    gl.useProgram(smoke.program);
+    gl.uniform2f(smoke.uRes, small.w, small.h);
+    gl.uniform1f(smoke.uTime, time);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (state.standby) owed--;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(night.program);
+    gl.uniform2f(night.uRes, canvas.width, canvas.height);
+    gl.uniform1f(night.uTime, time);
+    gl.uniform3f(night.uShoot, shoot.x, shoot.y, shoot.at);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (owed > 0) owed--;
     if (!shown) {
       shown = true;
       events.ready();
     }
-
-    // A struggling machine gets a softer picture instead of a slow page: checked twice, a second apart.
-    // It is judged from the time between frames, never by waiting on the graphics chip.
-    if (!state.dark && frames < 85) {
-      frames++;
-      if (frames > 5) {
-        if (gap > 1 / 21) cost++;
-        if (frames % 40 === 5) {
-          if (cost > 20 && quality > 0.45) {
-            quality = quality > 0.8 ? 0.7 : 0.5;
-            resize();
-          }
-          cost = 0;
-        }
-      }
-    }
   };
-
-  resize();
-  if (!state.hidden) raf = requestAnimationFrame(frame);
   const wake = () => {
-    cancelAnimationFrame(raf);
-    raf = 0;
-    if (!paused() && !disposed) {
-      last = performance.now();
-      raf = requestAnimationFrame(frame);
-    }
+    if (raf || disposed || resting()) return;
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
   };
+  resize();
+  wake();
 
   return {
-    move: setTarget,
+    move: () => {},
     down: (x, y) => {
-      shoot.x = x / winW();
-      shoot.y = 1 - y / winH();
+      shoot.x = x / Math.max(env.winW, 1);
+      shoot.y = 1 - y / Math.max(env.winH, 1);
       shoot.at = time;
-      setTarget(x, y);
     },
-    gone: () => {
-      pointer.here = false;
-    },
+    leave: () => {},
     update: (next) => {
-      const themed = next.dark !== undefined && next.dark !== state.dark;
-      const sized = (next.winW !== undefined && next.winW !== state.winW) || (next.winH !== undefined && next.winH !== state.winH) || (next.dpr !== undefined && next.dpr !== state.dpr);
-      const vis = (next.hidden !== undefined && next.hidden !== state.hidden) || (next.standby !== undefined && next.standby !== state.standby) || (!!(next.still ?? state.still) && next.calm !== undefined && next.calm !== state.calm);
-      Object.assign(state, next);
-      if (themed) {
-        frames = 0;
-        cost = 0;
-      }
-      if (themed || sized) resize();
-      if (state.standby && (themed || sized)) owed = Math.max(owed, 1);
-      if (vis || (state.standby && (themed || sized))) wake();
+      Object.assign(env, next);
+      if (resize()) owed = Math.max(owed, 1);
+      wake();
     },
     dispose: (done) => {
       disposed = true;
       cancelAnimationFrame(raf);
-      letGo(gl, () => !!par && Object.values(linking).some((program) => !gl.getProgramParameter(program, par.COMPLETION_STATUS_KHR)), done);
+      letGo(gl, linking, done);
     },
   };
 }

@@ -4,7 +4,7 @@ import { GoBack } from "@/components/go-back";
 import { SiteShell } from "@/components/site-shell";
 
 export const metadata: Metadata = {
-  title: "Page not found | Ayush Raj",
+  title: "Page not found",
 };
 
 /* Any address the site does not have. Same shell and scenery as the rest, one line, two ways out. */

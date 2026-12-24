@@ -677,7 +677,6 @@ void main(){
     float ft = farTop(s.x);
     float mt = midTop(s.x);
     if (s.y > min(ft, mt) - px * 2.0) c = clouds(s, c);
-    c = drawBirds(s, c, vec3(0.3, 0.16, 0.18), 0.75);
     if (s.y < ft + px * 1.5 && s.y > mt - px * 2.0) {
       float dd = max(ft - s.y, 0.0);
       float w = 0.012 + dd * 0.5;
@@ -708,6 +707,8 @@ void main(){
   c = mix(c, HAZE, fall(0.0, s.y > HORIZON ? 0.035 : 0.016, abs(s.y - HORIZON)) * 0.32 * (1.0 - near));
   c = powerline(s, c);
   c = feet(s, c);
+  //@live
+  c = drawBirds(s, c, vec3(0.3, 0.16, 0.18), 0.75);
   c += vec3(1.0, 0.6, 0.3) * uWarm * 0.1 * exp(-length(s - SUN) * 2.2);
   gl_FragColor = vec4(finish(c), 1.0);
 }
@@ -1635,6 +1636,7 @@ function makeGeometry(shift: (aspect: number) => number) {
   const carPath = new Float32Array(4);
   let lamps = 0;
   let camZ = 0;
+  let paintedZ = 0;
   let hedge = 30;
 
   // a program the engine linked, with its uniforms looked up once each
@@ -1836,6 +1838,13 @@ function makeGeometry(shift: (aspect: number) => number) {
       }
     },
 
+    // the eye moving up the road, or a car's lamps on it
+    moving: () => {
+      const still = Math.abs(camZ - paintedZ) < 1e-4;
+      paintedZ = camZ;
+      return !still || lamps * carHead[2] * carState[3] > 0.02;
+    },
+
     draw(ctx: FrameContext) {
       const g = gl;
       // nothing to draw until everything is built (or if a program failed to link)
@@ -1882,6 +1891,7 @@ export function roadStage(): StageConfig {
   let speed = 0.35;
   return {
     name: "road",
+    moving: geo.moving,
     frag: FRAG,
     grades: GRADES,
     parallax: 0,

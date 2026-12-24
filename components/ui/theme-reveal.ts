@@ -20,10 +20,11 @@ function atOnce(apply: () => void) {
   } else window.setTimeout(release, 1);
 }
 
-/** Switches theme with a circular reveal that opens from the control that was pressed. */
+/** Switches theme with a circular reveal that opens from the control that was pressed; at once on a modest machine, which
+ *  would show the reveal, two whole pages at a time, as a stutter. */
 export function switchThemeFrom(element: Element | null, apply: () => void) {
   const doc = document as ViewTransitionDocument;
-  if (!doc.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (!doc.startViewTransition || document.documentElement.hasAttribute("data-lite") || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     atOnce(apply);
     return;
   }

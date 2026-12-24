@@ -24,9 +24,9 @@ function project(lat: number, lon: number, zoom: number) {
 
 // The map as it first shows (this zoom, round the pin) is kept in public/map as one picture for each shape the card
 // takes, cut to just what can be seen of it, with the pin at 50% 46%. A dense screen gets the next zoom at half its
-// size: the same ground, twice as sharp. Zooming fetches tiles from OpenStreetMap.
+// size: the same ground, twice as sharp. The map's own "Noida" is painted out, as the pin carries the name. Zooming fetches tiles from OpenStreetMap.
 const KEPT_ZOOM = 11;
-const near = (shape: string) => `/map/near-${shape}.webp 1x, /map/near-${shape}@2x.webp 2x`;
+const near = (shape: string) => `/map/noida-${shape}.webp 1x, /map/noida-${shape}@2x.webp 2x`;
 
 export function CityMap({ className = "" }: { className?: string }) {
   const [zoom, setZoom] = useState(KEPT_ZOOM);
@@ -61,7 +61,7 @@ export function CityMap({ className = "" }: { className?: string }) {
         <picture className="bento-map-tiles bento-map-near">
           <source media="(max-width: 479.98px)" srcSet={near("s")} />
           <source media="(max-width: 1023.98px)" srcSet={near("w")} />
-          <img src="/map/near-l.webp" srcSet={near("l")} alt="" loading="eager" fetchPriority="high" decoding="sync" draggable={false} />
+          <img src="/map/noida-l.webp" srcSet={near("l")} alt="" loading="eager" fetchPriority="high" decoding="sync" draggable={false} />
         </picture>
       ) : (
         <div
@@ -106,7 +106,11 @@ export function CityMap({ className = "" }: { className?: string }) {
             <FiPlus aria-hidden />
           </button>
         </div>
-        <p className="bento-map-credit">© OpenStreetMap contributors</p>
+        <p className="bento-map-credit">
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+            © OpenStreetMap contributors
+          </a>
+        </p>
       </div>
     </div>
   );
@@ -174,7 +178,7 @@ export function ContributionGraph({ data, className = "" }: { data: Contribution
         <div className="bento-graph-grid" aria-hidden>
           <div className="bento-graph-months">
             {months.map((month) => (
-              <span key={month.at} className="bento-graph-month" data-first={month.at === 0 || undefined} style={{ left: `${((month.at / cols) * 100).toFixed(2)}%` }}>
+              <span key={month.at} className="bento-graph-month" data-first={month.at === 0 || undefined} style={{ left: `min(${((month.at / cols) * 100).toFixed(2)}%, 100% - 2em)` }}>
                 {month.name}
               </span>
             ))}

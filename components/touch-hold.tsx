@@ -16,6 +16,12 @@ export function TouchHold() {
     let card: HTMLElement | null = null;
     let since = 0;
     let timer = 0;
+    // the finger turned out to be scrolling: nothing was pressed
+    const drop = () => {
+      window.clearTimeout(timer);
+      card?.classList.remove("is-held");
+      card = null;
+    };
     const release = () => {
       if (!card) return;
       const el = card;
@@ -38,13 +44,13 @@ export function TouchHold() {
     };
     document.addEventListener("pointerdown", onDown, { passive: true });
     document.addEventListener("pointerup", release, { passive: true });
-    document.addEventListener("pointercancel", release, { passive: true });
+    document.addEventListener("pointercancel", drop, { passive: true });
     document.addEventListener("contextmenu", onMenu);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("pointerup", release);
-      document.removeEventListener("pointercancel", release);
+      document.removeEventListener("pointercancel", drop);
       document.removeEventListener("contextmenu", onMenu);
     };
   }, []);

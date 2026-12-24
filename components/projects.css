@@ -97,9 +97,7 @@
     translate 0.3s cubic-bezier(0.2, 0.85, 0.25, 1.2),
     scale 0.3s cubic-bezier(0.2, 0.85, 0.25, 1.2),
     opacity 0.3s ease,
-    box-shadow 0.3s ease,
-    -webkit-backdrop-filter 0.35s ease,
-    backdrop-filter 0.35s ease;
+    box-shadow 0.3s ease;
 }
 
 /* light theme: frosted glass with the colour in it, and dark ink */
@@ -217,6 +215,12 @@ html:not(.dark) .pj-card::before {
     color 0.25s ease,
     border-color 0.25s ease,
     translate 0.25s ease;
+}
+
+/* an icon is cut to its own box unless told otherwise, and that cut, on a card between two pixels, held up the first
+   showing of the page by a tenth of a second */
+.pj-card svg {
+  overflow: visible;
 }
 
 .pj-gh {
@@ -414,58 +418,79 @@ html:not(.dark) .pj-card::before {
       view-timeline-inset: var(--pj-stick) 0px;
     }
 
+    /* Each step back is one straight run (--under is how many cards come to lie on this one), and it moves only what
+       the browser can move by itself: as numbers that the stylesheet did sums with, the whole pile was styled again
+       for every step of a scroll. */
+    .pj-slot {
+      --under: 3;
+    }
+
+    .pj-slot:nth-last-child(2 of :not(.pj-clone)) {
+      --under: 1;
+    }
+
+    .pj-slot:nth-last-child(3 of :not(.pj-clone)) {
+      --under: 2;
+    }
+
     .pj-depth {
-      scale: calc(1 - 0.034 * (var(--pj-d1) + var(--pj-d2) + var(--pj-d3)));
-      animation:
-        pj-under-1 1s linear both,
-        pj-under-2 1s linear both,
-        pj-under-3 1s linear both;
+      --pj-small: calc(1 - 0.034 * var(--under));
+      animation: pj-under 1s linear both;
       animation-timeline: --pj-list;
+      animation-range: exit-crossing calc(var(--i) * var(--pj-step) + var(--pj-gap)) exit-crossing calc((var(--i) + var(--under)) * var(--pj-step));
+    }
+
+    .pj-shade,
+    .pj-copy {
+      animation: pj-shaded 1s linear both;
+      animation-timeline: --pj-list;
+      animation-range: exit-crossing calc(var(--i) * var(--pj-step) + var(--pj-gap)) exit-crossing calc((var(--i) + 1) * var(--pj-step));
+    }
+
+    .pj-copy {
+      animation-name: pj-let-go;
+    }
+
+    .pj-logo.pj-logo {
+      animation:
+        pj-let-go 1s linear both,
+        pj-logo-arrive 0.7s cubic-bezier(0.22, 0.9, 0.3, 1) calc(var(--rise-delay, 0s) + 0.3s) backwards;
+      animation-timeline: --pj-list, auto;
       animation-range:
         exit-crossing calc(var(--i) * var(--pj-step) + var(--pj-gap)) exit-crossing calc((var(--i) + 1) * var(--pj-step)),
-        exit-crossing calc((var(--i) + 1) * var(--pj-step) + var(--pj-gap)) exit-crossing calc((var(--i) + 2) * var(--pj-step)),
-        exit-crossing calc((var(--i) + 2) * var(--pj-step) + var(--pj-gap)) exit-crossing calc((var(--i) + 3) * var(--pj-step));
+        normal;
     }
 
-    .pj-shade {
-      opacity: var(--pj-d1);
+    /* the last card is never covered */
+    .pj-slot:nth-last-child(1 of :not(.pj-clone)) :is(.pj-depth, .pj-shade, .pj-copy) {
+      animation: none;
     }
 
-    .pj-logo,
-    .pj-copy {
-      opacity: calc(1 - var(--pj-d1) * 1.6);
-    }
-
-    /* the last card is never covered, the one before it only once, the one before that twice */
-    .pj-slot:nth-last-child(1 of :not(.pj-clone)) .pj-depth {
-      animation-name: none;
-    }
-
-    .pj-slot:nth-last-child(2 of :not(.pj-clone)) .pj-depth {
-      animation-name: pj-under-1, none, none;
-    }
-
-    .pj-slot:nth-last-child(3 of :not(.pj-clone)) .pj-depth {
-      animation-name: pj-under-1, pj-under-2, none;
+    .pj-slot:nth-last-child(1 of :not(.pj-clone)) .pj-logo.pj-logo {
+      animation: pj-logo-arrive 0.7s cubic-bezier(0.22, 0.9, 0.3, 1) calc(var(--rise-delay, 0s) + 0.3s) backwards;
     }
   }
 }
 
-@keyframes pj-under-1 {
+@keyframes pj-under {
   to {
-    --pj-d1: 1;
+    scale: var(--pj-small);
   }
 }
 
-@keyframes pj-under-2 {
+@keyframes pj-shaded {
+  from {
+    opacity: 0;
+  }
   to {
-    --pj-d2: 1;
+    opacity: 1;
   }
 }
 
-@keyframes pj-under-3 {
+@keyframes pj-let-go {
+  62.5%,
   to {
-    --pj-d3: 1;
+    opacity: 0;
   }
 }
 
@@ -496,6 +521,11 @@ html:not(.dark) .pj-card::before {
       inset 0 1px 0 rgba(255, 255, 255, 0.5),
       0 1px 1px rgba(40, 24, 60, 0.08),
       0 30px 46px -24px rgba(40, 24, 60, 0.6);
+  }
+
+  /* without the blur (a modest machine) clear glass would let the scenery run through the words */
+  html[data-lite] .pj-card.pj-card:hover {
+    --pj-a: 90%;
   }
 
   .pj-list:has(.pj-card:hover) .pj-card:not(:hover) {
@@ -729,30 +759,10 @@ html:not(.dark) .pj-card::before {
     .pj-depth,
     .pj-rail[data-ready] .pj-slot:not([data-active]) .pj-depth {
       transition: none;
-      animation: pj-side 1s linear both;
+      animation: pj-side-lift 1s linear both;
       animation-timeline: view(inline);
       animation-range: cover 0% cover 100%;
     }
-  }
-}
-
-@keyframes pj-side {
-  0%,
-  10% {
-    scale: 0.88;
-    opacity: var(--pj-back, 0.84);
-    filter: blur(1.5px);
-  }
-  50% {
-    scale: 1;
-    opacity: 1;
-    filter: blur(0);
-  }
-  90%,
-  100% {
-    scale: 0.88;
-    opacity: var(--pj-back, 0.84);
-    filter: blur(1.5px);
   }
 }
 

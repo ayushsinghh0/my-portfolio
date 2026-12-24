@@ -3,6 +3,7 @@ import { DM_Sans, JetBrains_Mono, Kalam, Instrument_Serif, Sacramento } from "ne
 import { HangingThemeToggle } from "@/components/hanging-theme-toggle";
 import { AmbientMusic } from "@/components/ambient-music";
 import { FaviconSync } from "@/components/brand-mark";
+import { Opening, openingScript } from "@/components/opening";
 import { TouchHold } from "@/components/touch-hold";
 import { SceneView } from "@/components/scene-view";
 import { ThemeProvider } from "@/components/providers/theme-provider";
@@ -220,7 +221,7 @@ const machineScript = `
     }
     if (!timer) timer = setTimeout(check, QUIET);
   };
-  for (const e of ["pointermove", "pointerdown", "keydown", "wheel", "scroll", "touchstart"]) addEventListener(e, wake, { passive: true, capture: true });
+  for (const e of ["pointermove", "pointerdown", "keydown", "wheel", "scroll", "touchstart", "opened"]) addEventListener(e, wake, { passive: true, capture: true });
   wake();
 })();
 `;
@@ -317,6 +318,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: sceneViewScript }} />
         <script dangerouslySetInnerHTML={{ __html: machineScript }} />
+        <script dangerouslySetInnerHTML={{ __html: openingScript }} />
       </head>
       <body
         suppressHydrationWarning
@@ -329,6 +331,10 @@ export default function RootLayout({
           enableColorScheme
           storageKey="theme"
         >
+          <a className="skip" href="#main">
+            Skip to the page
+          </a>
+          <Opening />
           <FaviconSync />
           <TouchHold />
           <HangingThemeToggle />

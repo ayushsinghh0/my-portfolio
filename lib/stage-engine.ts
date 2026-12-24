@@ -79,8 +79,10 @@ export const BIRDS = 12;
 
 export const BIRDS_GLSL = /* glsl */ `
 uniform vec4 uBird[${BIRDS}];     // x, y, wing beat, size (0: no bird)
+uniform vec2 uFlock;              // the lowest and the highest any of them reaches just now
 // small birds gliding across the sky; their wings beat when the pointer brushes them
 vec3 drawBirds(vec2 s, vec3 c, vec3 ink, float amount){
+  if (s.y < uFlock.x || s.y > uFlock.y) return c;
   for (int i = 0; i < ${BIRDS}; i++) {
     vec4 b = uBird[i];
     vec2 d = s - b.xy;
@@ -122,6 +124,8 @@ export function makeBirds(low: number, high: number, size = 0.009, count = 11) {
     if (pointer.here && pointer.push > lastPush + 0.002) stirred = 1;
     else stirred = Math.max(0, stirred - dt);
     lastPush = pointer.push;
+    let lowest = 9;
+    let highest = -9;
     birds.forEach((b, i) => {
       if (pointer.here && Math.hypot(pointer.x - b.x, pointer.y - b.y) < 0.06) b.beat = Math.min(1, b.beat + dt * 4);
       b.flap -= dt;
@@ -142,9 +146,14 @@ export function makeBirds(low: number, high: number, size = 0.009, count = 11) {
         b.y = low + rand() * (high - low);
       }
       const flapping = b.beat >= 0.4 || b.rush > 0.3;
+      lowest = Math.min(lowest, b.y - b.size);
+      highest = Math.max(highest, b.y + b.size);
       data.set([b.x, b.y, flapping ? b.phase : 0.35 + Math.sin(b.phase) * 0.12, b.size], i * 4);
     });
-    ctx.each((u) => ctx.gl.uniform4fv(u("uBird"), data));
+    ctx.each((u) => {
+      ctx.gl.uniform4fv(u("uBird"), data);
+      ctx.gl.uniform2f(u("uFlock"), lowest, highest);
+    });
   };
 }
 
@@ -156,28 +165,52 @@ const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`
   chain is cut there into several programs, which together take less than half as long and can be built side by side.
   What comes before //@start belongs to all of them. Each but the last paints into a texture that keeps every shade,
   and the next goes on from it at its //@cut: the same sums, the same picture. (Only c may pass a cut.)
+
+  Nearly all of a backdrop hardly moves: rock stands still, cloud drifts a few pixels a second. Working all of it out
+  again for every frame was two thirds of what a scene asked of the graphics chip. So what comes before //@live is a
+  slow picture: a strip of it is painted each frame, and when all the strips are done the screen crosses over to it
+  from the one before while the next is painted. What a strip is told (the time, the light, where the eye is) stays
+  the same until its picture is whole. After //@live comes what does move, birds and the light of the hour, in full
+  for every frame.
 */
 const PART_VERT = `#version 300 es
 in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
-// the noise has no smaller copies of itself, so asking for the full one is the same picture, and it lets a loop
-// that reads it stay a loop
+// The noise has no smaller copies of itself, so asking for the full one is the same picture, and it lets a loop
+// that reads it stay a loop. uAt: how far up the screen the strip being painted lies, for a part that paints it at
+// the foot of a texture of its own; and where the strip begins.
 const PART_HEADER = `#version 300 es
 precision highp float;
 uniform sampler2D uBefore;
+uniform sampler2D uOld;
+uniform sampler2D uNew;
+uniform float uCross;
+uniform vec2 uAt;
 out vec4 partOut;
 #define texture2D(tex, at) textureLod(tex, at, 0.0)
+#define onScreen (gl_FragCoord + vec4(0.0, uAt.x, 0.0, 0.0))
 `;
+const OLD_UNIT = 5;
+const NEW_UNIT = 6;
 const BEFORE_UNIT = 7;
 function parts(frag: string): string[] | null {
   const start = frag.indexOf("//@start");
   if (start < 0) return null;
   const all = frag.slice(0, start);
-  const chain = frag.slice(start).split("//@cut");
-  return chain.map((links, i) => {
-    const from = i ? "vec3 c = texelFetch(uBefore, ivec2(gl_FragCoord.xy), 0).rgb;" : "";
-    const to = i < chain.length - 1 ? "gl_FragColor = vec4(c, 1.0);\n}\n" : "";
-    return PART_HEADER + `${STAGE_HEADER}${all}${from}${links}${to}`.replaceAll("gl_FragColor", "partOut");
-  });
+  const [slow, live] = frag.slice(start).split("//@live");
+  const chain = slow.split("//@cut");
+  const make = (from: string, links: string, to = "", define = "") =>
+    PART_HEADER + define + `${STAGE_HEADER}${all}${from}${links}${to}`.replaceAll("gl_FragColor", "partOut").replaceAll("gl_FragCoord", "onScreen");
+  return [
+    ...chain.map((links, i) =>
+      make(
+        i ? "vec3 c = texelFetch(uBefore, ivec2(onScreen.xy) - ivec2(0, int(uAt.y)), 0).rgb;" : "",
+        links,
+        // a slow picture is kept in ten bits a colour, with room above white for what shines
+        i < chain.length - 1 ? "gl_FragColor = vec4(c, 1.0);\n}\n" : "gl_FragColor = vec4(c * 0.5, 1.0);\n}\n",
+      ),
+    ),
+    make("ivec2 here = ivec2(gl_FragCoord.xy); vec3 c = mix(texelFetch(uOld, here, 0).rgb, texelFetch(uNew, here, 0).rgb, uCross) * 2.0;", live, "", "#define LIVE\n"),
+  ];
 }
 
 export type Grade = { mul: [number, number, number]; add: [number, number, number]; warm: number };
@@ -253,6 +286,13 @@ export type StageConfig = {
   /** whether everything the scene draws is made. The page keeps the scene's still picture up until it is, so a
       scene that finishes building while it draws is never seen half made */
   whole?: () => boolean;
+  /** true while something in the slow part of the backdrop (what comes before //@live) really moves: it is then
+      painted whole for every frame */
+  moving?: () => boolean;
+  /** true once the scene paints every point itself: the backdrop is left out */
+  covered?: () => boolean;
+  /** false for a scene that draws nothing by depth onto the canvas itself */
+  depth?: boolean;
   /** every frame, after the backdrop is drawn: draw the scene's own geometry over it. Any GL state may be
       changed; the engine sets its own again before the next frame. Use a vertex array object. */
   onDraw?: (ctx: FrameContext) => void;
@@ -290,17 +330,25 @@ export type StageEnv = {
   room?: boolean;
   /** which of the scene's looks the reader chose, where it has several (components/flower-picker.tsx) */
   pick?: number;
+  /** the page is still behind its opening (lib/opening.ts): nobody can see it, so build as fast as possible */
+  opening?: boolean;
+  /** a very modest machine: what is drawn on it at all (the night sky) is a picture that does not move */
+  still?: boolean;
 };
 
 export type StageEvents = {
   /** the first frames are drawn: the picture can fade in */
   ready: () => void;
+  /** how far the building is, 0 to 1; told only while the page is opening */
+  progress?: (share: number) => void;
   /** the scene cannot run here: "context" if the browser gave no WebGL, "shader" if its picture failed to build */
   fail: (why: "context" | "shader") => void;
   /** the machine could not keep up and the picture was softened: the page can lighten itself too */
   slow?: () => void;
   /** a modest phone that cannot keep up even so: its still picture serves it better than a scene that stutters */
   weak?: () => void;
+  /** the browser took the graphics away (a phone does, from a tab left in the background): it has to begin again */
+  lost?: () => void;
 };
 
 export type StageHandle = {
@@ -316,12 +364,19 @@ export type StageHandle = {
 
 type Surface = HTMLCanvasElement | OffscreenCanvas;
 
+/** what draws a scene on a canvas: this engine with a scene's recipe, or a small engine of a scene's own */
+export type StageRun = (canvas: Surface, env: StageEnv, events: StageEvents) => StageHandle;
+export const stageRun =
+  (make: () => StageConfig): StageRun =>
+  (canvas, env, events) =>
+    runStage(canvas, make(), env, events);
+
 /** the window in CSS pixels, for a scene's own code: in a worker there is no window to ask. One scene runs
     per worker (or per page), so one holder is enough. */
 export const viewport = { width: 1280, height: 720 };
 
 export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, events: StageEvents): StageHandle {
-  const opts: WebGLContextAttributes = { antialias: false, alpha: false, depth: true, powerPreference: "high-performance", preserveDrawingBuffer: false };
+  const opts: WebGLContextAttributes = { antialias: false, alpha: false, depth: config.depth !== false, powerPreference: "high-performance", preserveDrawingBuffer: false };
   const el = canvas as HTMLCanvasElement;
   const gl2 = el.getContext("webgl2", opts) as WebGL2RenderingContext | null;
   const gl = (gl2 ?? el.getContext("webgl", opts)) as WebGLRenderingContext | null;
@@ -339,6 +394,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   let disposed = false;
   let raf = 0;
   let built = false;
+  canvas.addEventListener("webglcontextlost", () => !disposed && events.lost?.());
 
   const compile = (type: number, src: string) => {
     const sh = gl.createShader(type)!;
@@ -358,42 +414,101 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     };
     return { program, frag, u, shaders: [] as WebGLShader[] };
   });
+  // the parts of the slow picture are only told anything when a new one is begun (see parts)
+  let fresh = true;
   const each = (set: (u: Place) => void) => {
-    for (const part of backdrop) {
+    for (const part of fresh ? backdrop : backdrop.slice(-1)) {
       gl.useProgram(part.program);
       set(part.u);
     }
   };
-  // what all but the last are painted into, by turns, the size of the canvas
-  const between = Array.from({ length: Math.min(2, backdrop.length - 1) }, () => ({ tex: gl.createTexture(), into: gl.createFramebuffer() }));
-  let betweenSize = "";
-  const sizeBetween = () => {
-    if (!gl2 || betweenSize === `${canvas.width} ${canvas.height}`) return;
-    betweenSize = `${canvas.width} ${canvas.height}`;
-    for (const { tex, into } of between) {
-      gl2.bindTexture(gl2.TEXTURE_2D, tex);
-      gl2.texImage2D(gl2.TEXTURE_2D, 0, gl2.RGBA16F, canvas.width, canvas.height, 0, gl2.RGBA, gl2.HALF_FLOAT, null);
-      for (const side of [gl2.TEXTURE_WRAP_S, gl2.TEXTURE_WRAP_T]) gl2.texParameteri(gl2.TEXTURE_2D, side, gl2.CLAMP_TO_EDGE);
-      for (const at of [gl2.TEXTURE_MIN_FILTER, gl2.TEXTURE_MAG_FILTER]) gl2.texParameteri(gl2.TEXTURE_2D, at, gl2.NEAREST);
-      gl2.bindFramebuffer(gl2.FRAMEBUFFER, into);
-      gl2.framebufferTexture2D(gl2.FRAMEBUFFER, gl2.COLOR_ATTACHMENT0, gl2.TEXTURE_2D, tex, 0);
+  type Cloth = { tex: WebGLTexture | null; into: WebGLFramebuffer | null };
+  const cloth = (): Cloth => ({ tex: gl.createTexture(), into: gl.createFramebuffer() });
+  const weave = ({ tex, into }: Cloth, w: number, h: number, format: number, type: number) => {
+    if (!gl2) return;
+    gl2.bindTexture(gl2.TEXTURE_2D, tex);
+    gl2.texImage2D(gl2.TEXTURE_2D, 0, format, w, h, 0, gl2.RGBA, type, null);
+    for (const side of [gl2.TEXTURE_WRAP_S, gl2.TEXTURE_WRAP_T]) gl2.texParameteri(gl2.TEXTURE_2D, side, gl2.CLAMP_TO_EDGE);
+    for (const at of [gl2.TEXTURE_MIN_FILTER, gl2.TEXTURE_MAG_FILTER]) gl2.texParameteri(gl2.TEXTURE_2D, at, gl2.NEAREST);
+    gl2.bindFramebuffer(gl2.FRAMEBUFFER, into);
+    gl2.framebufferTexture2D(gl2.FRAMEBUFFER, gl2.COLOR_ATTACHMENT0, gl2.TEXTURE_2D, tex, 0);
+  };
+  // what the parts of a strip are painted into, by turns, the size of a strip
+  const between = cut ? Array.from({ length: Math.min(2, backdrop.length - 2) }, cloth) : [];
+  // the picture before, the one on show, and the one being painted
+  let [older, newer, coming] = cut ? [cloth(), cloth(), cloth()] : [];
+  let strips = 8;
+  let strip = 0;
+  let high = 0;
+  let cross = 1;
+  let painted = "";
+  let whole = true;
+  let due = false;
+  // whether a new picture is begun with this frame, and whether it is painted all at once
+  const beginPicture = () => {
+    if (!cut) return;
+    const size = `${canvas.width} ${canvas.height}`;
+    // one more after the last movement, so it comes to rest where it stopped
+    const last = due;
+    due = painted !== size || !!config.moving?.();
+    whole = due || last;
+    if (whole) strip = 0;
+    fresh = strip === 0;
+    if (strip === 0) {
+      // as many a second whatever the frame rate
+      const count = fps > 30 ? 8 : 5;
+      if (count !== strips || painted !== size) {
+        strips = count;
+        high = Math.ceil(canvas.height / strips);
+        gl.activeTexture(gl.TEXTURE0 + BEFORE_UNIT);
+        for (const c of between) weave(c, canvas.width, high, gl2!.RGBA16F, gl2!.HALF_FLOAT);
+      }
+    }
+    if (painted !== size) {
+      painted = size;
+      for (const c of [older, newer, coming]) weave(c!, canvas.width, canvas.height, gl2!.RGB10_A2, gl2!.UNSIGNED_INT_2_10_10_10_REV);
+    }
+  };
+  const paintStrip = (n: number) => {
+    const y = n * high;
+    const h = Math.min(high, canvas.height - y);
+    if (h <= 0) return;
+    gl.activeTexture(gl.TEXTURE0 + BEFORE_UNIT);
+    for (let i = 0; i < backdrop.length - 1; i++) {
+      const part = backdrop[i];
+      const final = i === backdrop.length - 2;
+      if (i) gl.bindTexture(gl.TEXTURE_2D, between[(i - 1) % 2].tex);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, final ? coming!.into : between[i % 2].into);
+      // every dot is painted over: a phone's chip need not fetch what was there
+      if (!final || n === 0) gl2!.invalidateFramebuffer(gl2!.FRAMEBUFFER, [gl2!.COLOR_ATTACHMENT0]);
+      gl.viewport(0, final ? y : 0, canvas.width, h);
+      gl.useProgram(part.program);
+      gl.uniform2f(part.u("uAt"), final ? 0 : y, y);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
   };
   const paint = () => {
-    const last = backdrop.length - 1;
-    if (last) {
-      gl.activeTexture(gl.TEXTURE0 + BEFORE_UNIT);
-      sizeBetween();
+    const last = backdrop[backdrop.length - 1];
+    if (cut) {
+      if (whole) for (let n = 0; n < strips; n++) paintStrip(n);
+      else paintStrip(strip++);
+      if (whole || strip === strips) {
+        [older, newer, coming] = [newer, coming, older];
+        strip = 0;
+        cross = whole ? 1 : 0;
+      }
+      if (cross < 1) cross = Math.min(1, cross + 1 / strips);
+      gl.activeTexture(gl.TEXTURE0 + OLD_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, older!.tex);
+      gl.activeTexture(gl.TEXTURE0 + NEW_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, newer!.tex);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
     }
-    backdrop.forEach((part, i) => {
-      if (i) gl.bindTexture(gl.TEXTURE_2D, between[(i - 1) % 2].tex);
-      if (last) gl.bindFramebuffer(gl.FRAMEBUFFER, i < last ? between[i % 2].into : null);
-      // every dot is painted over: a phone's chip need not fetch what was there
-      if (i < last) gl2?.invalidateFramebuffer(gl2.FRAMEBUFFER, [gl2.COLOR_ATTACHMENT0]);
-      gl.useProgram(part.program);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    });
-    gl.activeTexture(gl.TEXTURE0);
+    gl.useProgram(last.program);
+    if (cut) gl.uniform1f(last.u("uCross"), cross);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
   const quad = gl.createBuffer();
@@ -439,6 +554,8 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   const pointer: StagePointer = { x: -9, y: -9, here: false, push: 0, moved: 0 };
   const raw = { x: 0, y: 0, t: 0 };
   const look = { x: 0, y: 0 };
+  // the pointer as the slow picture feels it: it comes, goes and moves without a jump
+  const eased = { x: 0, y: 0, here: 0 };
   const grade: Grade = { mul: [1, 1, 1], add: [0, 0, 0], warm: 0 };
   let time = 0;
   let lastRing = 0;
@@ -460,8 +577,17 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     return cores >= 8 ? 1 : cores >= 4 ? 0.75 : 0.5;
   })();
   // nothing is built under a hand that scrolls or types, nor, for the theme not on show, while anything moves at all
-  const hold = () => !!env.busy || (!!env.standby && !env.calm);
-  const queue = glQueue(gl, hold, env.room ? 2 : 1);
+  const unseen = () => !!env.opening && !env.standby;
+  const hold = () => !unseen() && (!!env.busy || (!!env.standby && !env.calm));
+  const queue = glQueue(gl, hold, env.room ? 2 : 1, unseen);
+  let made = false;
+  let told01 = 0;
+  const tell = () => {
+    if (!unseen()) return;
+    // more programs may be asked for until the scene's own things are made
+    const share = queue.share() * (made ? 0.95 : 0.7);
+    if (share > told01 + 0.01) events.progress?.((told01 = share));
+  };
   const link = (vert: string, frag: string, attribs: Record<string, number> = {}): Linked => {
     const prog = gl.createProgram()!;
     let shaders: WebGLShader[] = [];
@@ -554,6 +680,8 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   let quickest = 100;
   let told = false;
   let gaveUp = false;
+  // the blur that lifts off the page costs the graphics chip more than the page will
+  let judgeFrom = 0;
   const frame = (now: number) => {
     if (paused()) {
       raf = 0;
@@ -598,6 +726,12 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     const ly = pointer.here ? (0.5 - raw.y / Math.max(1, env.winH)) * 2 * parallax : 0;
     look.x += (lx - look.x) * Math.min(1, dt * 1.2);
     look.y += (ly - look.y) * Math.min(1, dt * 1.2);
+    const follow = eased.here < 0.02 ? 1 : 1 - Math.exp(-dt * 6);
+    if (pointer.here) {
+      eased.x += (pointer.x - eased.x) * follow;
+      eased.y += (pointer.y - eased.y) * follow;
+    }
+    eased.here += ((pointer.here ? 1 : 0) - eased.here) * (1 - Math.exp(-dt * 4));
 
     ctx.time = typeof fixed === "number" ? fixed : time;
     ctx.dt = dt;
@@ -610,6 +744,8 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     ctx.viewHeight = env.winH;
     ctx.pick = env.pick ?? 0;
 
+    const covered = !!config.covered?.();
+    if (!covered) beginPicture();
     own();
     config.onFrame?.(ctx);
     each((u) => {
@@ -617,14 +753,14 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       gl.uniform1f(u("uTime"), ctx.time);
       gl.uniform1f(u("uView"), ctx.view);
       gl.uniform2f(u("uLook"), look.x, look.y);
-      gl.uniform4f(u("uPointer"), pointer.here ? pointer.x : -9, pointer.here ? pointer.y : -9, pointer.here ? 1 : 0, pointer.push);
+      gl.uniform4f(u("uPointer"), eased.here > 0.02 ? eased.x : -9, eased.here > 0.02 ? eased.y : -9, eased.here, pointer.push * eased.here);
       gl.uniform4fv(u("uTrail"), trailData);
       gl.uniform3fv(u("uMul"), grade.mul);
       gl.uniform3fv(u("uAdd"), grade.add);
       gl.uniform1f(u("uWarm"), grade.warm);
       gl.uniform1f(u("uScroll"), scroll);
     });
-    paint();
+    if (!covered) paint();
     config.onDraw?.(ctx);
 
     frames++;
@@ -639,7 +775,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     // It keeps judging for as long as the scene runs: a frame counts as slow when the browser is offering
     // frames well behind its own best pace, or behind the cap. First the picture softens, step by step; if that
     // is not enough the scene draws less often.
-    if (shown && frames > shownAt + 18 && !env.busy) {
+    if (shown && frames > shownAt + 18 && !env.busy && !env.opening && now > judgeFrom) {
       judged++;
       if (pace > Math.max(quickest * 1.6, 21)) slow++;
       if (judged >= 45) {
@@ -727,6 +863,8 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     // the last step: every program finished, and the graphics driver given a moment with them
     const begin = () => {
       if (disposed) return;
+      made = true;
+      tell();
       if (!queue.rested()) {
         raf = requestAnimationFrame(begin);
         return;
@@ -740,6 +878,8 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       each((u) => {
         gl.uniform1i(u("uNoise"), 0);
         gl.uniform1i(u("uBefore"), BEFORE_UNIT);
+        gl.uniform1i(u("uOld"), OLD_UNIT);
+        gl.uniform1i(u("uNew"), NEW_UNIT);
       });
       built = true;
       if (!env.hidden) raf = requestAnimationFrame(frame);
@@ -754,7 +894,8 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
         return;
       }
       queue.step();
-      const end = performance.now() + 6;
+      tell();
+      const end = performance.now() + (unseen() ? 30 : 6);
       try {
         for (;;) {
           const r = init.next();
@@ -779,6 +920,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       const sized = (next.width !== undefined && next.width !== env.width) || (next.height !== undefined && next.height !== env.height) || (next.dpr !== undefined && next.dpr !== env.dpr);
       const vis = (next.hidden !== undefined && next.hidden !== env.hidden) || (next.standby !== undefined && next.standby !== env.standby);
       const lighter = !!next.lite && !env.lite;
+      if (env.opening && next.opening === false) judgeFrom = performance.now() + 1000;
       Object.assign(env, next);
       if (env.standby && sized) owed = Math.max(owed, 1);
       // a machine found modest after the scene was built keeps what was built, but draws less often and less finely

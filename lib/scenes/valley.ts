@@ -646,10 +646,8 @@ vec3 groundPlain(vec2 s){
    laid over it, and nothing after that. */
 const UNDER = /* glsl */ `
 ${PLACE}
-uniform float uCovered;           // 1 once the scene's own shader draws the whole picture over this one
 ${SKY_GLSL}
 void main(){
-  if (uCovered > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
   vec2 s = sceneCoord();
   vec3 col = s.y < FIELD ? groundPlain(s) : skyBase(s);
   col += vec3(1.0, 0.55, 0.3) * uWarm * 0.08 * exp(-length(s - SUN) * 2.5);
@@ -2030,7 +2028,8 @@ export function valleyStage(): StageConfig {
     onInit: (ctx) => {
       scene = makeScene(ctx, stepBirds);
     },
-    onFrame: (ctx) => ctx.each((u) => ctx.gl.uniform1f(u("uCovered"), scene?.covering() ? 1 : 0)),
+    covered: () => !!scene?.covering(),
+    depth: false,
     whole: () => !scene || scene.whole(),
     onDraw: (ctx) => scene?.draw(ctx),
     onDown: (x, y) => scene?.down(x, y),

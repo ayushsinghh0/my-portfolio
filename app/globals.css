@@ -216,68 +216,6 @@ body::after {
     0 12px 24px rgba(0, 0, 0, 0.05);
 }
 
-.star {
-  position: absolute;
-  border-radius: 999px;
-  background: var(--star);
-  animation: twinkle 8.6s ease-in-out infinite;
-}
-
-.dark .star {
-  box-shadow: 0 0 7px rgba(150, 195, 255, 0.4);
-}
-
-.aot-leaf {
-  position: absolute;
-  z-index: 11;
-  border-radius: 68% 32% 62% 38%;
-  background: linear-gradient(
-    132deg,
-    rgba(202, 145, 86, 0.84) 0%,
-    rgba(157, 103, 67, 0.78) 54%,
-    rgba(90, 56, 42, 0.74) 100%
-  );
-  box-shadow: 0 2px 10px rgba(59, 34, 24, 0.25);
-  will-change: transform, opacity;
-  animation: aot-leaf-drift linear infinite;
-}
-
-@keyframes aot-leaf-drift {
-  0% {
-    transform: translate3d(0, -18px, 0) rotate(0deg) scale(0.9);
-    opacity: 0;
-  }
-  12% {
-    opacity: var(--leaf-opacity, 0.18);
-  }
-  35% {
-    transform: translate3d(
-        calc(var(--leaf-drift-x, 34px) * -0.16),
-        calc(var(--leaf-drift-y, 320px) * 0.34),
-        0
-      )
-      rotate(calc(var(--leaf-spin, 42deg) * -0.2));
-  }
-  64% {
-    transform: translate3d(
-        calc(var(--leaf-drift-x, 34px) * 0.66),
-        calc(var(--leaf-drift-y, 320px) * 0.68),
-        0
-      )
-      rotate(calc(var(--leaf-spin, 42deg) * 0.72));
-  }
-  100% {
-    transform: translate3d(
-        var(--leaf-drift-x, 34px),
-        var(--leaf-drift-y, 320px),
-        0
-      )
-      rotate(var(--leaf-spin, 42deg))
-      scale(0.94);
-    opacity: 0;
-  }
-}
-
 .grain::after {
   content: "";
   position: absolute;
@@ -405,12 +343,21 @@ body::after {
 @media (hover: hover) and (pointer: fine) {
   .premium-interactive,
   [data-premium] {
-    transform-style: preserve-3d;
-    backface-visibility: hidden;
-    will-change: transform, box-shadow, filter;
     box-shadow:
       var(--pm-shadow-x) var(--pm-shadow-y) var(--pm-shadow-blur) rgba(0, 0, 0, var(--pm-shadow-alpha)),
       inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    transition:
+      transform 0.56s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+      filter 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* a layer of its own, and a filter over it, only while the pointer is near (see premium-motion-controller.tsx):
+     over a moving scene the browser puts every layer and filter together again for each frame */
+  .premium-interactive[data-near] {
+    transform-style: preserve-3d;
+    backface-visibility: hidden;
+    will-change: transform;
     transform:
       translate3d(var(--pm-tx), var(--pm-ty), 0)
       rotateX(var(--pm-rx))
@@ -419,20 +366,19 @@ body::after {
       skewY(var(--pm-warp-y))
       scale(var(--pm-scale));
     filter: saturate(calc(1 + var(--pm-prox) * 0.17));
-    transition:
-      transform 0.56s cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 0.52s cubic-bezier(0.22, 1, 0.36, 1),
-      filter 0.52s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .premium-static {
+  .premium-static.premium-static {
     transform: none;
   }
 
   .premium-interactive [data-premium-text],
   [data-premium] [data-premium-text] {
-    transform: translate3d(var(--pm-text-x), var(--pm-text-y), 0);
     transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .premium-interactive[data-near] [data-premium-text] {
+    transform: translate3d(var(--pm-text-x), var(--pm-text-y), 0);
     will-change: transform;
   }
 }
@@ -481,54 +427,6 @@ body::after {
 }
 
 /* Contact card: continuous upward message stream */
-@keyframes contact-message-scroll {
-  0% {
-    transform: translateY(14%);
-  }
-  100% {
-    transform: translateY(-52%);
-  }
-}
-
-.contact-message-track {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  will-change: transform;
-  animation: contact-message-scroll 10.4s linear infinite;
-}
-
-@keyframes contact-dot-bounce {
-  0%,
-  100% {
-    opacity: 0.4;
-    transform: translateY(0);
-  }
-  50% {
-    opacity: 0.88;
-    transform: translateY(-1px);
-  }
-}
-
-.contact-dot {
-  animation: contact-dot-bounce 1.4s ease-in-out infinite;
-}
-
-@keyframes twinkle {
-  0%,
-  100% {
-    opacity: 0.15;
-    transform: scale(1);
-  }
-  45% {
-    opacity: 0.65;
-    transform: scale(1.22);
-  }
-  60% {
-    opacity: 0.22;
-    transform: scale(0.95);
-  }
-}
 
 @media (max-width: 767px) {
   body::after {
@@ -539,10 +437,6 @@ body::after {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
-  }
-
-  .aot-leaf {
-    animation: none !important;
   }
 
   .premium-interactive,
@@ -567,17 +461,6 @@ body::after {
   opacity: 1;
 }
 
-/* keeps text readable where it sits directly on the painting */
-.scene-veil {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(120% 90% at 50% 40%, rgba(255, 250, 244, 0.34), rgba(255, 250, 244, 0.08) 70%);
-}
-
-.dark .scene-veil {
-  display: none;
-}
-
 /* ---------- home intro ---------- */
 
 .intro-lead {
@@ -600,18 +483,6 @@ body::after {
   font-size: 1.22em;
   line-height: 1;
   transform: rotate(-2deg);
-}
-
-.intro-hand::after {
-  position: absolute;
-  left: -2%;
-  right: -2%;
-  bottom: -0.12em;
-  height: 0.09em;
-  border-radius: 999px;
-  background: currentColor;
-  opacity: 0.55;
-  transform: rotate(-1deg);
 }
 
 .intro-icons {
@@ -894,6 +765,22 @@ html:not(.dark) .bento-map .bento-map-credit {
 
 .bento-map-zoom button:disabled {
   opacity: 0.35;
+}
+
+/* a line of small print, with room round it for a finger */
+.bento-map-credit a {
+  position: relative;
+  text-underline-offset: 0.2em;
+}
+
+.bento-map-credit a::after {
+  content: "";
+  position: absolute;
+  inset: -0.5rem -0.3rem;
+}
+
+.bento-map-credit a:hover {
+  text-decoration: underline;
 }
 
 .bento-map-credit {
@@ -1203,16 +1090,6 @@ html:not(.dark) .bento-map-near {
 
 .signature-ink {
   display: inline-block;
-  animation: sign-write 1.5s cubic-bezier(0.65, 0, 0.35, 1) 0.15s both;
-}
-
-@keyframes sign-write {
-  from {
-    clip-path: inset(-10% 100% -10% 0);
-  }
-  to {
-    clip-path: inset(-10% -5% -10% 0);
-  }
 }
 
 /* ---------- home intro, compact ---------- */
@@ -1401,16 +1278,6 @@ html:not(.dark) .bento-map-near {
     height: auto;
   }
 
-  /* wide, short Contact card: bubbles sit in the middle, chip on the right */
-  .hg-contact .home-card-layer > div {
-    height: 100%;
-    inset-inline: 30% 22%;
-  }
-
-  .hg-contact .home-card-layer > div > div {
-    width: 100%;
-    margin: 0;
-  }
 }
 
 /* LeetCode tile, now tall enough to show what is behind the number */
@@ -1544,6 +1411,13 @@ html:not(.dark) .about-stat b i {
   width: 2.75rem;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* an upright tablet: nearer the edge, clear of the end of Home's sentence */
+@media (min-width: 768px) and (max-width: 859px) {
+  .bulb-toggle {
+    right: 3rem;
+  }
 }
 
 .bulb-swing {
@@ -1714,12 +1588,6 @@ html:not(.dark) .about-stat b i {
 
 /* phone: keep the two small cards clean and the contact card readable */
 @media (max-width: 639px) {
-  .hg-about .home-card-layer,
-  .hg-exp .home-card-layer,
-  .hg-contact .home-card-layer {
-    display: none;
-  }
-
   .hg-about .ml-auto,
   .hg-exp .ml-auto,
   .hg-contact .ml-auto {
@@ -1780,11 +1648,6 @@ html:not(.dark) .scene-branches {
 
 /* ---------- home grid: narrower wide cards ---------- */
 
-.hg-about .home-card-layer,
-.hg-exp .home-card-layer {
-  display: none;
-}
-
 .hg-proj .project-strip-track > div {
   width: 3rem;
   height: 3rem;
@@ -1813,54 +1676,14 @@ html:not(.dark) .scene-branches {
   --tint: initial;
 }
 
-@property --spark {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
 /* tinted fill that follows the pointer, plus the outer glow */
 .tile.tile::after {
   border-radius: 0.75rem;
 }
 
-/* a bright current running round the edge */
-.tile.tile::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  padding: 1.5px;
-  border-radius: 0.75rem;
-  pointer-events: none;
-  background: conic-gradient(
-    from var(--spark),
-    transparent 0 62%,
-    var(--tint, var(--primary)) 78%,
-    #fff 86%,
-    var(--tint, var(--primary)) 92%,
-    transparent 100%
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
-  opacity: 0;
-  transition: opacity 0.35s ease;
-  filter: drop-shadow(0 0 6px var(--tint, var(--primary)));
-}
-
 @media (hover: hover) and (pointer: fine) {
   .tile.tile:hover {
     --primary: initial;
-  }
-
-  .tile.tile:hover::before {
-    opacity: 1;
-    animation: tile-spark 2.4s linear infinite;
   }
 
   .tile:hover svg,
@@ -1872,12 +1695,6 @@ html:not(.dark) .scene-branches {
   .tile .bento-map-zoom svg {
     color: inherit;
     filter: none;
-  }
-}
-
-@keyframes tile-spark {
-  to {
-    --spark: 360deg;
   }
 }
 
@@ -2030,10 +1847,6 @@ html:not(.dark) .bento-stat-label {
     margin-block: -0.5rem;
   }
 
-  .hg-contact .home-card-layer {
-    display: none;
-  }
-
   .home-grid .tile-chip {
     right: 0.6rem;
     bottom: 0.6rem;
@@ -2064,10 +1877,6 @@ html:not(.dark) .bento-stat-label {
 
 /* ---------- hover: a quiet wash of colour, no glow, no bright border ---------- */
 
-.tile.tile::before {
-  display: none;
-}
-
 .tile.tile::after,
 html:not(.dark) .tile.tile::after {
   background: radial-gradient(11rem circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--tint, var(--primary)) 15%, transparent), transparent 72%);
@@ -2095,6 +1904,10 @@ html:not(.dark) .tile.tile::after {
   .focus-group:has(.focus-item:hover) .focus-item:not(:hover) {
     filter: blur(1.5px);
     opacity: 0.42;
+  }
+
+  html[data-lite] .focus-group:has(.focus-item:hover) .focus-item:not(:hover) {
+    filter: none;
   }
 }
 
@@ -2341,10 +2154,6 @@ html .signature .signature-ink {
 }
 
 /* ---------- "ship them." has its own ink, and is underlined by hand just after the page arrives ---------- */
-
-.intro-hand::after {
-  content: none;
-}
 
 .intro-hand {
   --ink-a: #c2410c;
@@ -3106,16 +2915,15 @@ li:focus-within > .dock-tip {
   overflow: hidden;
   border-radius: 1.6rem;
   color: var(--foreground);
-  background: rgba(255, 255, 255, 0.9);
+  /* all but solid: a blur behind it could not be seen, and was worked out again for every frame of the scene */
+  background: rgba(255, 255, 255, 0.94);
   border: 1px solid rgba(70, 45, 95, 0.12);
   box-shadow: 0 18px 40px -24px rgba(40, 30, 60, 0.6);
-  -webkit-backdrop-filter: var(--glass-off, blur(16px) saturate(1.3));
-  backdrop-filter: var(--glass-off, blur(16px) saturate(1.3));
   transition: border-color 0.3s ease;
 }
 
 .dark .gpt-shell {
-  background: rgba(15, 15, 16, 0.9);
+  background: rgba(15, 15, 16, 0.94);
   border-color: rgba(255, 255, 255, 0.09);
   box-shadow: 0 20px 46px -26px rgba(0, 0, 0, 0.95);
 }
@@ -3489,84 +3297,6 @@ html[data-page="about"]:not(.dark) body main {
 }
 
 /* the sound switch: a small pill in the corner, four bars that move while it plays */
-.ambient-sound {
-  position: fixed;
-  right: 1rem;
-  bottom: calc(1rem + env(safe-area-inset-bottom));
-  z-index: 45;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.75rem;
-  padding: 0 0.95rem 0 0.8rem;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--foreground);
-  background: color-mix(in oklab, var(--background) 62%, transparent);
-  border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
-  -webkit-backdrop-filter: var(--glass-off, blur(12px) saturate(1.2));
-  backdrop-filter: var(--glass-off, blur(12px) saturate(1.2));
-  box-shadow: 0 10px 24px -16px rgba(0, 0, 0, 0.5);
-  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease;
-}
-
-.ambient-sound:hover {
-  transform: translateY(-1px);
-  background: color-mix(in oklab, var(--background) 78%, transparent);
-}
-
-.ambient-sound[aria-pressed="true"] {
-  background: color-mix(in oklab, var(--background) 82%, transparent);
-  border-color: color-mix(in oklab, var(--foreground) 30%, transparent);
-}
-
-.ambient-sound[aria-pressed="true"] .ambient-sound-bars i {
-  opacity: 1;
-}
-
-.ambient-sound:focus-visible {
-  outline: 2px solid var(--foreground);
-  outline-offset: 3px;
-}
-
-.ambient-sound-bars {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 0.85rem;
-}
-
-.ambient-sound-bars i {
-  display: block;
-  width: 2.5px;
-  height: 30%;
-  border-radius: 2px;
-  background: currentColor;
-  opacity: 0.75;
-  transition: height 0.4s ease;
-}
-
-.ambient-sound-bars[data-on="true"] i {
-  animation: ambient-bar 1.1s ease-in-out infinite;
-}
-
-.ambient-sound-bars[data-on="true"] i:nth-child(2) { animation-delay: -0.35s; }
-.ambient-sound-bars[data-on="true"] i:nth-child(3) { animation-delay: -0.7s; }
-.ambient-sound-bars[data-on="true"] i:nth-child(4) { animation-delay: -0.15s; }
-
-@keyframes ambient-bar {
-  0%, 100% { height: 25%; }
-  50% { height: 100%; }
-}
-
-@media (max-width: 639px) {
-  .ambient-sound {
-    right: 0.75rem;
-    bottom: calc(0.75rem + env(safe-area-inset-bottom));
-    padding: 0 0.85rem;
-  }
-}
 
 /* ================= round 11: the violet lake behind home, light mode ================= */
 
@@ -3690,11 +3420,6 @@ html[data-page="about"]:not(.dark) body main {
   }
 }
 
-/* the About meadow had a sound switch of its own; the site's music now plays there too, so one switch is enough */
-.ambient-sound {
-  display: none !important;
-}
-
 /* ---------------------------------------------------------------- the first screen rising in
    The words and cards at the top of a page fade and lift into place. This is done here rather than by a
    script so it starts with the very first paint: the page's own text never waits for JavaScript. It uses
@@ -3736,7 +3461,6 @@ html[data-page="about"]:not(.dark) body main {
     transform: none !important;
   }
 
-  .tile.tile::before,
   .tile.tile::after,
   .bento-stat::before {
     display: none !important;
@@ -3894,9 +3618,7 @@ html[data-page="about"]:not(.dark) body main {
     transition:
       background-color 0.45s ease,
       border-color 0.42s ease,
-      box-shadow 0.42s ease,
-      -webkit-backdrop-filter 0.45s ease,
-      backdrop-filter 0.45s ease;
+      box-shadow 0.42s ease;
   }
 
   html:not(.dark) .panel:hover {
@@ -4198,12 +3920,11 @@ html.scene-only {
 
 /* the haze that sits behind the words is not needed when there are no words */
 .stage-veil,
-.scene-veil,
 .meadow-veil {
   transition: opacity 0.7s ease;
 }
 
-html.scene-only :is(.stage-veil, .scene-veil, .meadow-veil) {
+html.scene-only :is(.stage-veil, .meadow-veil) {
   opacity: 0;
 }
 
@@ -4419,6 +4140,8 @@ html:not(.dark) .nf-line {
 }
 
 .nf-line {
+  /* clear of the tail of the g above */
+  margin-top: 0.85rem;
   max-width: 25rem;
   font-size: 0.98rem;
   line-height: 1.55;
@@ -4836,8 +4559,8 @@ html:not(.dark) .mnav-menu {
     font-size: 1rem;
   }
 
-  /* the bubbles and the arrow would lie under the Résumé button here, as they would on a phone */
-  .hg-contact :is(.home-card-layer, .ml-auto) {
+  /* the arrow would lie under the Résumé button here, as they would on a phone */
+  .hg-contact .ml-auto {
     display: none;
   }
 }
@@ -6231,7 +5954,7 @@ html:not(.dark) .bm-seal-cut {
   }
 }
 
-/* the dock: a small tile; while the loading panel covers the page it waits, and draws itself as it lifts */
+/* the dock: a small tile */
 .dock-mark.dock-mark,
 html:not(.dark) .dock-mark.dock-mark {
   position: relative;
@@ -7043,7 +6766,10 @@ html:not(.dark) .chat-note {
     min-height: 26svh;
   }
 
-  /* the sound switch keeps out of the field's way on this page */
+}
+
+/* the sound switch keeps out of the field's way on this page, for as long as it lives in that corner */
+@media (max-width: 767px) {
   html[data-page="chat"] .music-dock {
     display: none;
   }
@@ -7427,6 +7153,11 @@ html:not(.dark) .page-sub {
   opacity: 0;
 }
 
+/* behind the opening nobody sees the one change for the other: done there, and not in the first second after it */
+html[data-opening] .stage::before {
+  transition: none;
+}
+
 .stage[data-stage="bloom"] {
   --poster: url(/posters/bloom-p.webp);
 }
@@ -7562,10 +7293,6 @@ html[data-flower="4"] .stage[data-stage="bloom"] {
   }
 }
 
-html[data-poster] .stage-wait {
-  display: none;
-}
-
 html[data-poster] .meadow-stage::before {
   content: "";
   position: absolute;
@@ -7619,10 +7346,7 @@ html[data-poster] .meadow-stage[data-ready] .meadow-canvas {
    A capable machine keeps every loop running: there, calm only draws the scene a little less often, and a page
    that stops moving while it is read looks stuck. */
 html[data-lite][data-calm]
-  :is(.star, .aot-leaf, .project-strip-track, .contact-message-track, .contact-dot, .bulb-swing, .bulb-halo, .intro-spark),
-    html[data-lite][data-calm] :is(.intro-dot, .bento-map-pin, .exp-dot)::before,
-    html[data-lite][data-calm] :is(.intro-dot, .bento-map-pin, .exp-dot)::after,
-    html[data-lite][data-calm] .home-grid .tile a > div:nth-child(2) svg {
+  :is(.project-strip-track, .bulb-swing, .bulb-halo, .intro-spark), html[data-lite][data-calm] :is(.intro-dot, .bento-map-pin, .exp-dot)::before, html[data-lite][data-calm] :is(.intro-dot, .bento-map-pin, .exp-dot)::after, html[data-lite][data-calm] .home-grid .tile a > div:nth-child(2) svg {
   animation-play-state: paused !important;
 }
 
@@ -7645,65 +7369,8 @@ html[data-lite] .mnav[data-solid="true"] .mnav-bar {
   background: color-mix(in oklab, var(--background) 94%, transparent);
 }
 
-html[data-lite] :is(.view-toggle, .music-toggle, .rail-link, .ambient-sound, .nf-btn) {
+html[data-lite] :is(.view-toggle, .music-toggle, .rail-link, .nf-btn:not(.nf-btn-main)) {
   background: color-mix(in oklab, var(--background) 88%, transparent);
-}
-
-.stage-wait {
-  position: absolute;
-  left: calc(1rem + env(safe-area-inset-left));
-  bottom: calc(1rem + env(safe-area-inset-bottom));
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.18rem;
-  font-family: var(--font-kalam), cursive;
-  font-size: 0.95rem;
-  color: rgba(255, 255, 255, 0.92);
-  text-shadow: 0 1px 10px rgba(20, 20, 40, 0.35);
-  opacity: 0;
-  transition: opacity 0.4s ease;
-}
-
-.stage-wait i {
-  width: 0.22rem;
-  height: 0.22rem;
-  border-radius: 50%;
-  background: currentColor;
-  animation: chat-dot 1.2s ease-in-out infinite;
-}
-
-.stage-wait i:first-of-type {
-  margin-left: 0.15rem;
-}
-
-.stage-wait i:nth-of-type(2) {
-  animation-delay: 0.15s;
-}
-
-.stage-wait i:nth-of-type(3) {
-  animation-delay: 0.3s;
-}
-
-.stage:not([data-ready]) .stage-wait {
-  animation: stage-wait-in 0.6s ease 1.6s forwards;
-}
-
-@keyframes stage-wait-in {
-  to {
-    opacity: 1;
-  }
-}
-
-@media (min-width: 768px) {
-  .stage-wait {
-    left: auto;
-    right: calc(1.4rem + env(safe-area-inset-right));
-    bottom: 1.2rem;
-  }
-}
-
-html.scene-only .stage-wait {
-  bottom: calc(4.2rem + env(safe-area-inset-bottom));
 }
 
 /* light: the line under the name sits over the scenery, so it keeps a soft pale edge to read against it */
@@ -7718,26 +7385,13 @@ html:not(.dark) .page-sub {
   }
 }
 
-/* once the scene is live the note is gone for good, and its dots stop moving */
-.stage[data-ready] .stage-wait {
-  display: none;
-}
-
 /* the scene could not be drawn here: the still stays, the note goes */
-.stage[data-failed] .stage-wait {
-  display: none;
-}
 
 .stage[data-failed]::before {
   opacity: 1;
 }
 
 /* the chat field sits where the note would be */
-@media (max-width: 639px) {
-  html[data-page="chat"] .stage-wait {
-    display: none;
-  }
-}
 
 /* "Just the view" stays on one line in the menu */
 .mnav-view.mnav-view {
@@ -7908,9 +7562,12 @@ html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet::before {
   z-index: -1;
   pointer-events: none;
   background: rgba(255, 253, 250, 0.5);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(transparent, #000 1.75rem, #000 calc(100% - 1.75rem), transparent);
+  --across: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  --above: transparent, #000 1.75rem;
+  --below: #000 calc(100% - 1.75rem), transparent;
+  -webkit-mask-image: var(--across), linear-gradient(var(--above), var(--below));
   -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(transparent, #000 1.75rem, #000 calc(100% - 1.75rem), transparent);
+  mask-image: var(--across), linear-gradient(var(--above), var(--below));
   mask-composite: intersect;
 }
 
@@ -7943,8 +7600,10 @@ html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet .jt-rows > li {
   html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet::before {
     inset: -1.25rem -1rem;
     background: rgba(255, 253, 250, 0.58);
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent), linear-gradient(transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent), linear-gradient(transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+    /* whole where the first letter stands */
+    --across: linear-gradient(90deg, rgb(0 0 0 / 0.35), #000 0.9rem, #000 calc(100% - 0.9rem), rgb(0 0 0 / 0.35));
+    --above: transparent, #000 1.25rem;
+    --below: #000 calc(100% - 1.25rem), transparent;
   }
 
   /* here the words lie right on the crown of the tree */
@@ -8286,6 +7945,11 @@ html:not(.dark) .pc {
   overflow: hidden;
 }
 
+/* the lines darken under the pen, as the ones above do */
+.pc-note textarea:focus {
+  --pc-rule: color-mix(in oklab, var(--foreground) 58%, transparent);
+}
+
 .pc-foot {
   display: flex;
   align-items: flex-end;
@@ -8519,10 +8183,6 @@ html.dark .scene-wash {
   display: none;
 }
 
-.ambient-sound[hidden] {
-  display: none;
-}
-
 /* The Projects page's animated numbers (components/projects.css). Declared here, with the page's first styles:
    declared by a stylesheet that arrives as that page opens, they make the browser style everything once more. */
 @property --pj-a {
@@ -8537,24 +8197,6 @@ html.dark .scene-wash {
   initial-value: 66%;
 }
 
-@property --pj-d1 {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
-
-@property --pj-d2 {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
-
-@property --pj-d3 {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
-
 /* ---------------------------------------------------------------- home, light: the flowers to choose from
    (components/flower-picker.tsx), growing up a stem at the middle of the right edge, where the other pages (and the
    night) have the links out. Each rests half closed; the one that stands in the meadow is open. */
@@ -8567,6 +8209,11 @@ html.dark .scene-wash {
   translate: 0 -50%;
   display: grid;
   width: 4.75rem;
+}
+
+/* each its own shadow: one over them all was worked out again for every frame of their sway */
+.flower-sway svg,
+.flower-stem {
   filter: drop-shadow(0 5px 7px rgba(60, 24, 50, 0.2));
 }
 
@@ -8837,5 +8484,268 @@ html[data-lite][data-calm] .flower-sway {
 
   .flower-tip {
     display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- words over the scenery, both themes
+   Night: the roots stay as they are everywhere else, but behind a sheet of small print they step back, as they
+   already do under the first lines of Home. One soft dark shape with no edge: a flat fill and its own shadow, drawn
+   once, so nothing is masked or blurred again while the fire moves. */
+.dark :is(.exp, .about-text, .ct).jt-sheet,
+.dark .chat-head {
+  position: relative;
+  isolation: isolate;
+}
+
+.dark :is(.exp, .about-text, .ct).jt-sheet::before,
+.dark .chat-head::before {
+  content: "";
+  position: absolute;
+  inset: 0.5rem 0.25rem;
+  z-index: -1;
+  border-radius: 1.5rem;
+  background: rgb(6 6 6 / 0.62);
+  box-shadow: 0 0 1.75rem 1.75rem rgb(6 6 6 / 0.62);
+  pointer-events: none;
+}
+
+/* the small print on it a shade lighter than on an empty page */
+.dark :is(.exp, .about-text, .ct).jt-sheet,
+.dark .chat-head {
+  --faint: 74%;
+}
+
+/* Chat, light, on an upright screen: the top of its sky is deep violet, where dark ink is lost. The words that lie
+   on it are pale instead; the menu goes back to ink once the bar has a ground of its own. */
+@media (max-aspect-ratio: 5/4) {
+  html[data-page="chat"]:not(.dark) :is(.signature, .page-sub.page-sub.page-sub, .chat-title, .chat-sub),
+  html[data-page="chat"]:not(.dark) .mnav:not([data-solid="true"]) .mnav-link {
+    color: #fffaf6;
+    text-shadow:
+      0 1px 3px rgb(38 30 78 / 0.55),
+      0 0 14px rgb(38 30 78 / 0.45);
+  }
+
+  html[data-page="chat"]:not(.dark) .chat-title * {
+    color: inherit;
+  }
+
+  html[data-page="chat"]:not(.dark) .mnav:not([data-solid="true"]) .mnav-pill {
+    background: rgb(255 250 246 / 0.2);
+  }
+}
+
+/* Experience and the résumé under it are one sheet to the eye: between them (1.4rem) the wash of one goes as the other
+   comes, so there is no darker band where they meet */
+html:not(.dark) #experience.exp.jt-sheet::before {
+  bottom: -1.4rem;
+  --below: #000 calc(100% - 1.4rem), rgb(0 0 0 / 0.64) calc(100% - 0.7rem), transparent;
+}
+
+html:not(.dark) #resume.exp.jt-sheet::before {
+  top: -1.4rem;
+  --above: transparent, rgb(0 0 0 / 0.64) 0.7rem, #000 1.4rem;
+}
+
+/* the first stop of the keyboard on every page: past the navigation, straight to the words */
+.skip {
+  position: fixed;
+  left: 50%;
+  top: calc(0.7rem + env(safe-area-inset-top));
+  z-index: 200;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 0.8125rem;
+  translate: -50% -4.5rem;
+  transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.skip:focus-visible {
+  outline: 2px solid var(--background);
+  outline-offset: -4px;
+  translate: -50% 0;
+}
+
+.site-main:focus {
+  outline: none;
+}
+
+/* ---------------------------------------------------------------- the opening
+   Behind it the page is made ready (components/opening.tsx). The mark is brushed in as the count climbs: its strokes
+   are the same animation as everywhere else, held still and wound on by hand (--done, 1 to 100). */
+#opening {
+  display: none;
+}
+
+/* without scripts there is nobody to pick a flower: the links stay in their place */
+html:not([data-flower]) .flower-picker {
+  display: none;
+}
+
+html[data-opening] #opening {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482000;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.15rem;
+  background: color-mix(in oklab, var(--background) 62%, transparent);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  transition: background-color 0.4s ease;
+  touch-action: none;
+  cursor: progress;
+}
+
+html.dark[data-opening] #opening {
+  background: color-mix(in oklab, var(--background) 38%, transparent);
+}
+
+/* the very first paint is the plain ground and the count */
+html[data-first][data-opening] #opening {
+  background: var(--background);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-opening="2"] #opening {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.75s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+#opening::after {
+  counter-reset: done var(--done, 1);
+  content: counter(done) "%";
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-size: 0.95rem;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+.opening-mark {
+  width: 5.25rem;
+  height: 5.25rem;
+  --wait: calc(var(--done, 1) * -0.0194s);
+  transition: opacity 0.3s ease;
+}
+
+.opening-mark :is(.bm-draw, .bm-seal) {
+  animation-play-state: paused !important;
+}
+
+html[data-first] .opening-mark {
+  opacity: 0;
+}
+
+/* ---------------------------------------------------------------- on paper
+   Ink on white, whatever the theme: the words and their pictures, without the scenery and the controls */
+@media print {
+  @page {
+    margin: 16mm 14mm;
+  }
+
+  html,
+  html.dark {
+    color-scheme: light;
+    --background: #ffffff;
+    --foreground: #1c1a19;
+    --muted-foreground: #55504c;
+    --faint: 78%;
+  }
+
+  html body {
+    min-height: 0;
+    background: #ffffff !important;
+  }
+
+  :is(#opening, .skip, .stage, .starfield, .side-dock, .rail, .mnav, .bulb-toggle, .music-dock, .view-dock, .gpt-dock, .flower-picker),
+  .site-foot,
+  main :is(iframe, canvas, .tile-fan, .intro-hint, .ct-hint, .pd-peek, .home-roam, .pj-dots),
+  #resume,
+  :is(main, .jt-sheet, .chat-head)::before {
+    display: none !important;
+  }
+
+  .site-main.site-main {
+    max-width: none;
+    padding: 0;
+  }
+
+  body :is(main, main > *, div:has(> main)) {
+    min-height: 0 !important;
+  }
+
+  :is(main, footer) * {
+    text-shadow: none !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  html.dark :is(main, footer) :is(h1, h2, h3, h4, p, li, dt, dd, a, span, strong, em, b, i, time, label, div) {
+    color: #1c1a19 !important;
+  }
+
+  .intro-hand-ink {
+    background: none !important;
+    -webkit-text-fill-color: currentcolor !important;
+  }
+
+  .jt-reveal.jt-reveal.jt-reveal,
+  main [data-reveal] {
+    opacity: 1 !important;
+    animation: none !important;
+    translate: none !important;
+    transform: none !important;
+  }
+
+  :is(.pj-card, .bento-tile, .jt-rows > li, .pc-card) {
+    break-inside: avoid;
+  }
+
+  main :is(h1, h2, h3) {
+    break-after: avoid;
+  }
+
+  /* room that is only there for the screen's sake */
+  main > *,
+  :is(.pj-rail, .pj-list) {
+    margin-bottom: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  /* the projects lie one under another, not in their pile */
+  .pj-list::after,
+  .pj-shade {
+    display: none !important;
+  }
+
+  .pj-slot {
+    position: static !important;
+  }
+
+  :is(.pj-depth, .pj-copy, .pj-logo) {
+    animation: none !important;
+  }
+}
+
+/* ---- the system's own colours (Windows contrast themes): fills are dropped there, so what is told by a fill alone is
+   told by a line */
+@media (forced-colors: active) {
+  .music-bars i {
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
+
+  :is(.side-dock, .mnav) [aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

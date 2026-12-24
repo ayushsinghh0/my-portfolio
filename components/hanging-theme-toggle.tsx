@@ -24,9 +24,9 @@ export function HangingThemeToggle() {
   const mounted = useMounted();
   const isDark = !mounted || resolvedTheme === "dark";
   const pull = useRef<Animation | null>(null);
-  const move = (to: string) => (event: PointerEvent<HTMLButtonElement>) => {
+  const move = (el: HTMLElement, to: string) => {
     if (to === "0 0" && !pull.current) return;
-    const run = pullTo(event.currentTarget, to);
+    const run = pullTo(el, to);
     pull.current?.cancel();
     pull.current = run;
     if (to === "0 0") {
@@ -34,14 +34,14 @@ export function HangingThemeToggle() {
       run.finished.then(() => run.cancel(), () => {});
     }
   };
-  const letGo = move("0 0");
+  const letGo = (event: PointerEvent<HTMLButtonElement>) => move(event.currentTarget, "0 0");
 
   return (
     <button
       type="button"
       aria-label={isDark ? "Switch the lights on" : "Switch the lights off"}
       onClick={(event) => switchThemeFrom(event.currentTarget, () => setTheme(isDark ? "light" : "dark"))}
-      onPointerDown={move("0 12px")}
+      onPointerDown={(event) => move(event.currentTarget, "0 12px")}
       onPointerUp={letGo}
       onPointerLeave={letGo}
       onPointerCancel={letGo}

@@ -419,16 +419,17 @@ float crestY(float x){
 void main(){
   vec2 s = sceneCoord();
   gSun = vec2(mix(-1.08, -1.26, uScroll), mix(1.14, 0.52, uScroll * uScroll));
+#ifndef LIVE
   float cy = crestY(s.x);
   // under the 3D hill nothing here is seen
   if (uGeo > 0.5 && s.y < cy - 0.03) {
     gl_FragColor = vec4(0.2, 0.32, 0.16, 1.0);
     return;
   }
+#endif
   //@start
   vec3 c = sky(s);
   c = clouds(s, c);
-  c = drawBirds(s, c, vec3(0.2, 0.26, 0.36), 0.7);
   c = farLand(s, c);
   //@cut
   c = valley(s, c);
@@ -438,6 +439,8 @@ void main(){
     g *= 0.9 + 0.2 * fbm3(vec2(s.x * 30.0, s.y * 60.0));
     c = mix(c, g, smoothstep(cy + 1.5 / uRes.y, cy - 1.5 / uRes.y, s.y));
   }
+  //@live
+  c = drawBirds(s, c, vec3(0.2, 0.26, 0.36), 0.7);
   gl_FragColor = vec4(finish(c), 1.0);
 }
 `;
@@ -1401,6 +1404,24 @@ function* makeHill(gl: WebGL2RenderingContext, ctx: FrameContext): Generator<unk
   for (const tp of lowTips) {
     cluster([tp[0], tp[1] + 0.06, tp[2]], [0.24, 0.15, 0.2], Math.round((small ? 60 : 70) * gd), leafSize, 0, crownC, crownR, 0, 0.3 + rand() * 0.3);
     yield;
+  }
+  // on an upright screen the whole tree is a little smaller, so its crown keeps below the name and the line under it
+  if (viewport.width * 5 < viewport.height * 4) {
+    const K = 0.84;
+    const about = (v: number[], at: number) => {
+      for (let c = 0; c < 3; c++) v[at + c] = tBase[c] + (v[at + c] - tBase[c]) * K;
+      v[at + 3] *= K;
+    };
+    for (let i = 0; i < segs.length; i += 12) {
+      about(segs, i);
+      about(segs, i + 4);
+    }
+    for (let i = 0; i < leafList.length; i += 12) about(leafList, i);
+    for (const p of crownLeaves) for (let c = 0; c < 3; c++) p[c] = tBase[c] + (p[c] - tBase[c]) * K;
+    for (let c = 0; c < 3; c++) {
+      crownC[c] = tBase[c] + (crownC[c] - tBase[c]) * K;
+      crownR[c] *= K;
+    }
   }
   const wood = instanced(gl, (() => {
     const ring: number[] = [];
