@@ -61,6 +61,8 @@ export function AmbientMusic() {
   useEffect(() => {
     const remove = () => GESTURES.forEach((type) => window.removeEventListener(type, first, true));
     function first(event: Event) {
+      // Escape, which opens the page early, and the end of a scroll are no leave to make a sound: wait for the next one
+      if (navigator.userActivation?.hasBeenActive === false || (event as KeyboardEvent).key === "Escape") return;
       remove();
       // the button starts or stops the music itself
       if ((event.target as Element | null)?.closest?.(".music-toggle")) return;

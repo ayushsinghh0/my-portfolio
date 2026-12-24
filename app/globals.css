@@ -7663,6 +7663,8 @@ html:not(.dark) .jt-ring path {
 
 .jt-mark {
   color: inherit;
+  /* (a browser paints it plain yellow by itself, on which the dark theme's words could not be read) */
+  background-color: transparent;
   padding: 0 0.12em;
   margin: 0 -0.12em;
   border-radius: 0.2em 0.35em 0.25em 0.3em;

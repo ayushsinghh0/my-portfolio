@@ -31,6 +31,8 @@ const QUICK_UNSEEN = 150;
 const LONGEST_UNSEEN = 2500;
 // (the pages of primeNext have this much on top of it)
 const LONGEST_NEXT = 1500;
+// (and a machine that takes longer than this over one of them is not asked for the others)
+const SLOW_NEXT = 600;
 const NEXT = ["/projects", "/about", "/contact"];
 const NEXT_KEY = "ar-primed-next";
 const HOVER = "primed-hover";
@@ -146,11 +148,11 @@ async function primeNext(pages: ReturnType<typeof fetchNext>, late: () => boolea
     const { path, html } = await page;
     if (late()) return;
     if (!html) continue;
+    const began = performance.now();
     const copy = new DOMParser().parseFromString(html, "text/html");
     copy.querySelectorAll("script, noscript, iframe, canvas, link[rel*=preload], .stage, .starfield, #opening").forEach((el) => el.remove());
     for (const { name, value } of Array.from(root.attributes)) if (!/^data-(first|opening|page)$/.test(name)) copy.documentElement.setAttribute(name, value);
     copy.documentElement.dataset.page = path.slice(1);
-    copy.querySelectorAll("img").forEach((el) => el.setAttribute("loading", "eager"));
     const still = copy.createElement("style");
     still.textContent = "*,*::before,*::after{animation:none!important;transition:none!important}.jt-reveal.jt-reveal,[data-reveal]{opacity:1!important}";
     copy.head.append(still);
@@ -172,6 +174,7 @@ async function primeNext(pages: ReturnType<typeof fetchNext>, late: () => boolea
     await painted();
     frame.remove();
     done((i + 1) / pages.length);
+    if (performance.now() - began > SLOW_NEXT) break;
   }
   if (!late()) remember(NEXT_KEY);
 }

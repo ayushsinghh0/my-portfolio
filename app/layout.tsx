@@ -101,10 +101,11 @@ const themeInitScript = `
       return;
     }
 
-    const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    // (dark is what a new visitor sees, whatever the machine is set to; the bulb is the way to the light)
+    if (storedTheme) localStorage.removeItem(storageKey);
     applyTheme("dark");
   } catch {
-    applyTheme("light");
+    applyTheme("dark");
   }
 })();
 `;
@@ -326,8 +327,8 @@ export default function RootLayout({
       >
         <ThemeProvider
           attribute="class"
-          defaultTheme="system"
-          enableSystem
+          defaultTheme="dark"
+          enableSystem={false}
           enableColorScheme
           storageKey="theme"
         >
