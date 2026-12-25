@@ -14,13 +14,14 @@
 
 import { glQueue } from "@/lib/gl-queue";
 import { gpuMeter } from "@/lib/gpu-meter";
-import { keepPace, type Step } from "@/lib/pace";
+import { CRISP, keepPace, type Step } from "@/lib/pace";
 
 export const TRAIL = 16;
 
 export const STAGE_HEADER = /* glsl */ `
 precision highp float;
 uniform vec2 uRes;
+uniform float uGrain;
 uniform float uTime;
 uniform sampler2D uNoise;
 uniform float uView;
@@ -69,7 +70,7 @@ vec3 finish(vec3 col){
   col = col * uMul + uAdd;
   vec2 uv = gl_FragCoord.xy / uRes;
   col *= 1.0 - 0.15 * pow(clamp(length((uv - 0.5) * vec2(1.0, 0.85)) * 1.3, 0.0, 1.0), 2.4);
-  col += (cell(floor(gl_FragCoord.xy)).a - 0.5) * 0.022;
+  col += (cell(floor(gl_FragCoord.xy)).a - 0.5) * 0.022 * uGrain;
   return col;
 }
 `;
@@ -161,6 +162,32 @@ export function makeBirds(low: number, high: number, size = 0.009, count = 11) {
 
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 
+/* The last pass, where a dot is as large as one of the screen's or larger: the edges of the picture smoothed, which costs
+   a small part of what several samples to every dot would. A dot like none of the four about it is a gap between two
+   blades or the last of a tip, and is made like them; and where light and dark meet, the picture is drawn out a little
+   along the line they meet on, which takes out its steps. */
+const EDGES = `precision highp float;
+uniform sampler2D uSheet;
+uniform vec2 uDot;
+uniform float uCrisp;            // how much more every dot stands out from those about it, but never past them
+vec3 at(vec2 q){ return texture2D(uSheet, q).rgb; }
+void main(){
+  vec2 q = gl_FragCoord.xy * uDot;
+  vec3 c = at(q), a = at(q - vec2(uDot.x, 0.0)), b = at(q + vec2(uDot.x, 0.0)), d = at(q - vec2(0.0, uDot.y)), e = at(q + vec2(0.0, uDot.y));
+  vec3 low = min(min(a, b), min(d, e)), top = max(max(a, b), max(d, e));
+  c = clamp(c, low, top);
+  c = clamp(c + (c * 4.0 - a - b - d - e) * uCrisp, low, top);
+  vec3 grey = vec3(0.3, 0.59, 0.11);
+  vec2 g = vec2(dot(b - a, grey), dot(e - d, grey));
+  float l = length(g);
+  if (l > 0.05) {
+    vec2 along = vec2(-g.y, g.x) / l * uDot;
+    vec3 m = c * 0.28 + 0.22 * (at(q + along * 0.9) + at(q - along * 0.9)) + 0.14 * (at(q + along * 2.3) + at(q - along * 2.3));
+    c = mix(c, m, smoothstep(0.05, 0.2, l));
+  }
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
 /*
   A scene's backdrop is one long painter's chain, c = something(s, c), and a large one takes the browser's compiler
   six or seven seconds: the time grows much faster than the length. So where a scene marks places in its main() the
@@ -194,6 +221,7 @@ out vec4 partOut;
 const OLD_UNIT = 5;
 const NEW_UNIT = 6;
 const BEFORE_UNIT = 7;
+const SHEET_UNIT = 8;
 function parts(frag: string): string[] | null {
   const start = frag.indexOf("//@start");
   if (start < 0) return null;
@@ -235,6 +263,14 @@ export type FrameContext = {
   look: { x: number; y: number };
   width: number;
   height: number;
+  /** what the scene is drawn onto: the canvas, or the picture its edges are smoothed from. To go back to after drawing
+   *  into something of its own */
+  onto: WebGLFramebuffer | null;
+  /** for a scene that smooths its own edges: how much every dot is to stand out from those about it */
+  crisp: number;
+  /** how much of the film's grain to lay over: all of it where a dot is a dot of the screen, little where one covers
+   *  several of them and each grain would show as a speck */
+  grain: number;
   /** the view offset in scene units, as the backdrop sees it */
   view: number;
   /** the grade over the whole picture, for a scene's own passes */
@@ -295,6 +331,8 @@ export type StageConfig = {
   covered?: () => boolean;
   /** false for a scene that draws nothing by depth onto the canvas itself */
   depth?: boolean;
+  /** true for a scene that smooths its own edges */
+  smooths?: boolean;
   /** every frame, after the backdrop is drawn: draw the scene's own geometry over it. Any GL state may be
       changed; the engine sets its own again before the next frame. Use a vertex array object. */
   onDraw?: (ctx: FrameContext) => void;
@@ -426,12 +464,12 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   };
   type Cloth = { tex: WebGLTexture | null; into: WebGLFramebuffer | null };
   const cloth = (): Cloth => ({ tex: gl.createTexture(), into: gl.createFramebuffer() });
-  const weave = ({ tex, into }: Cloth, w: number, h: number, format: number, type: number) => {
+  const weave = ({ tex, into }: Cloth, w: number, h: number, format: number, type: number, of?: number, filter?: number) => {
     if (!gl2) return;
     gl2.bindTexture(gl2.TEXTURE_2D, tex);
-    gl2.texImage2D(gl2.TEXTURE_2D, 0, format, w, h, 0, gl2.RGBA, type, null);
+    gl2.texImage2D(gl2.TEXTURE_2D, 0, format, w, h, 0, of ?? gl2.RGBA, type, null);
     for (const side of [gl2.TEXTURE_WRAP_S, gl2.TEXTURE_WRAP_T]) gl2.texParameteri(gl2.TEXTURE_2D, side, gl2.CLAMP_TO_EDGE);
-    for (const at of [gl2.TEXTURE_MIN_FILTER, gl2.TEXTURE_MAG_FILTER]) gl2.texParameteri(gl2.TEXTURE_2D, at, gl2.NEAREST);
+    for (const at of [gl2.TEXTURE_MIN_FILTER, gl2.TEXTURE_MAG_FILTER]) gl2.texParameteri(gl2.TEXTURE_2D, at, filter ?? gl2.NEAREST);
     gl2.bindFramebuffer(gl2.FRAMEBUFFER, into);
     gl2.framebufferTexture2D(gl2.FRAMEBUFFER, gl2.COLOR_ATTACHMENT0, gl2.TEXTURE_2D, tex, 0);
   };
@@ -505,7 +543,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       gl.activeTexture(gl.TEXTURE0 + NEW_UNIT);
       gl.bindTexture(gl.TEXTURE_2D, newer!.tex);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ctx.onto);
       gl.viewport(0, 0, canvas.width, canvas.height);
     }
     gl.useProgram(last.program);
@@ -551,6 +589,9 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     if (canvas.width !== cw) canvas.width = cw;
     if (canvas.height !== ch) canvas.height = ch;
   };
+  // how much finer a dot is made to look where it covers several of the screen's, which soften it
+  const crispNow = () => (1 - grainNow()) * 0.2;
+  const grainNow = () => Math.min(1, Math.max(0.3, (canvas.width / viewW() / (env.dpr || 1) - 0.4) * 2));
   const viewShift = () => (config.viewShift ? config.viewShift(viewW() / viewH()) : 0);
   const toScene = (x: number, y: number): [number, number] => {
     const h = viewH();
@@ -611,7 +652,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     return { program: prog, ready, ok, log, wait: function* () { while (!ready()) yield "frame"; } };
   };
   const ctx: FrameContext = {
-    gl, gl2, each, time: 0, dt: 0, pointer, scroll: 0, scrollSpeed: 0, look, width: 0, height: 0, view: 0, grade, addRing, rings, density, link,
+    gl, gl2, each, time: 0, dt: 0, pointer, scroll: 0, scrollSpeed: 0, look, width: 0, height: 0, onto: null, crisp: 0, grain: 1, view: 0, grade, addRing, rings, density, link,
     viewWidth: env.winW, viewHeight: env.winH, pick: env.pick ?? 0,
   };
 
@@ -713,15 +754,17 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       quality = 0.5;
       resize();
     }
-  }, meter, (by) => {
-    const to = Math.min(quality * by, finest() / plainScale());
+  }, meter, (by, crisp) => {
+    if (crisp && plainScale() * quality >= CRISP.enough) return null;
+    const to = Math.min(quality * by, (crisp ? Math.min(CRISP.most, finest()) : finest()) / plainScale());
     if (to < quality * 1.12) return null;
     quality = to;
     resize();
-    // given back whole: the steps after it start from what the machine began with
     return {
+      crisp: to * plainScale() <= CRISP.most + 0.01,
       less: () => {
-        quality = 1;
+        // (half of the way back, which is half the dots; the steps after it go below what the machine began with)
+        quality = Math.sqrt(to);
         resize();
       },
       more: () => {
@@ -800,16 +843,66 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     if (shown && frames > shownAt + 18 && !env.busy && !env.opening && now > judgeFrom) keep.judge(now);
     if (dev) hooks.__stage = { name: config.name, quality, machine, ...keep.state(), scroll, rings: rings.length, canvas: [canvas.width, canvas.height] };
   };
+  // Where the picture is drawn before its edges are smoothed. A computer that draws it finer than its screen needs none
+  // of that: there it is smoothed as it is shown.
+  const edges = gl2 && !config.smooths ? { ...link(VERT, EDGES, { p: 0 }), tex: gl.createTexture(), into: gl.createFramebuffer(), depth: gl.createRenderbuffer(), size: "" } : null;
+  // where its program keeps the size of a dot, once it is known that it has come out well
+  let dot: WebGLUniformLocation | null | undefined;
+  let crispAt: WebGLUniformLocation | null = null;
+  const lay = () => {
+    if (!gl2 || !edges || canvas.width > viewW() * (env.dpr || 1) * 1.2) return null;
+    if (dot === undefined) {
+      dot = edges.ok() ? gl.getUniformLocation(edges.program, "uDot") : null;
+      if (dot) {
+        gl.useProgram(edges.program);
+        crispAt = gl.getUniformLocation(edges.program, "uCrisp");
+        gl.uniform1i(gl.getUniformLocation(edges.program, "uSheet"), SHEET_UNIT);
+      }
+    }
+    if (!dot) return null;
+    const size = `${canvas.width} ${canvas.height}`;
+    if (edges.size !== size) {
+      edges.size = size;
+      gl.activeTexture(gl.TEXTURE0 + SHEET_UNIT);
+      weave(edges, canvas.width, canvas.height, gl2.RGB8, gl2.UNSIGNED_BYTE, gl2.RGB, gl2.LINEAR);
+      if (config.depth !== false) {
+        gl.bindRenderbuffer(gl.RENDERBUFFER, edges.depth);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl2.DEPTH_COMPONENT24, canvas.width, canvas.height);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, edges.depth);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    return edges.into;
+  };
+  const smooth = () => {
+    if (!gl2 || !edges || !dot || !ctx.onto) return;
+    if (config.depth !== false) gl2.invalidateFramebuffer(gl2.FRAMEBUFFER, [gl2.DEPTH_ATTACHMENT]);
+    own();
+    gl.disable(gl.CULL_FACE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0 + SHEET_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, edges.tex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.useProgram(edges.program);
+    gl.uniform2f(dot, 1 / canvas.width, 1 / canvas.height);
+    gl.uniform1f(crispAt, crispNow());
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
   // one frame, as everything stands now
   const picture = () => {
     ctx.width = canvas.width;
     ctx.height = canvas.height;
+    ctx.grain = grainNow();
+    ctx.crisp = crispNow();
     const covered = !!config.covered?.();
     if (!covered) beginPicture();
+    ctx.onto = lay();
     own();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, ctx.onto);
     config.onFrame?.(ctx);
     each((u) => {
       gl.uniform2f(u("uRes"), canvas.width, canvas.height);
+      gl.uniform1f(u("uGrain"), ctx.grain);
       gl.uniform1f(u("uTime"), ctx.time);
       gl.uniform1f(u("uView"), ctx.view);
       gl.uniform2f(u("uLook"), look.x, look.y);
@@ -822,6 +915,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     });
     if (!covered) paint();
     config.onDraw?.(ctx);
+    smooth();
   };
 
   // frames still to draw while on standby, once it is ready: two, and one after the canvas is resized (which clears it)
@@ -866,6 +960,8 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     resize();
     ctx.width = canvas.width;
     ctx.height = canvas.height;
+    ctx.grain = grainNow();
+    ctx.crisp = crispNow();
     // the last step: every program finished, and the graphics driver given a moment with them
     const begin = () => {
       if (disposed) return;

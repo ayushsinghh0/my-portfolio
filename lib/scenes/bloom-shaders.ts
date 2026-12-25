@@ -101,8 +101,14 @@ void main() {
   vec3 pos = root + vec3(dir.x, 0.0, dir.y) * (h * (1.0 - cos(a)) / b);
   pos.y += h * sin(a) / b;
   float d = distance(root, vec3(uCam.x, 0.0, uCam.z));
-  float wide = max(aA.w, uPx * d * 0.62) * (1.0 - 0.96 * pow(aT.x, 1.7));
-  pos += normalize(vec3(cos(aB.x * 0.55), 0.0, sin(aB.x * 0.55))) * wide * aT.y;
+  // Never thinner than a dot of the picture, measured across the blade as it is seen, or it would break up into specks.
+  // What it covers more than it should is made up for by its colour, which keeps closer to the rest of the field
+  float own = max(aA.w, uPx * d * 0.62) * (1.0 - 0.96 * pow(aT.x, 1.7));
+  vec3 flat3 = normalize(vec3(cos(aB.x * 0.55), 0.0, sin(aB.x * 0.55)));
+  vec2 over = normalize(vec2(cos(a), -dir.x * sin(a)) + 1e-4);
+  float turned = dot(flat3.xy, over);
+  float seen = own * abs(turned), dot1 = uPx * d * 0.5;
+  pos += (flat3 * own + vec3(over, 0.0) * (turned < 0.0 ? -1.0 : 1.0) * max(dot1 - seen, 0.0)) * aT.y;
   gl_Position = uVP * vec4(pos, 1.0);
 
   float m = turn(root.xz);
@@ -115,6 +121,7 @@ void main() {
   c *= 0.8 + 0.32 * aB.w;
   c = mix(c, tip * 1.12, step(0.93, aB.w) * t * 0.7);
   c += tip * (0.15 * w.z * t * t);
+  c = mix(mix(mid, tip, 0.3), c, 0.45 + 0.55 * min(seen / dot1, 1.0));
   // each blade is a little darker on the side turned from the light
   c *= 1.0 - 0.13 * aT.y * (1.0 - smoothstep(2.0, 6.0, d));
   vCol = vec4(distant(c, d, m), coc(d));
@@ -651,13 +658,18 @@ uniform sampler2D uSoftTex;
 uniform vec2 uSoftStep;
 uniform vec2 uStep;
 uniform float uTime;
+uniform float uCrisp;      // how much more every dot stands out from those about it, but never past them
+uniform float uGrain;      // less of it where a dot covers several of the screen's, and each grain would show
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float light(vec2 q) { return dot(texture(uTex, q).rgb, vec3(0.3, 0.59, 0.11)); }
+// A dot like none of the four about it is a gap between two blades or the last of a tip, and is made like them. Then,
 // where light and dark meet, the picture is drawn out a little along the line they meet on, which takes out its steps
 vec3 even(vec2 q, vec3 c) {
-  float a = light(q + uStep * vec2(-0.6, -0.6)), b = light(q + uStep * vec2(0.6, -0.6));
-  float d = light(q + uStep * vec2(-0.6, 0.6)), e = light(q + uStep * vec2(0.6, 0.6));
-  vec2 g = vec2(b + e - a - d, d + e - a - b);
+  vec3 a = texture(uTex, q - vec2(uStep.x, 0.0)).rgb, b = texture(uTex, q + vec2(uStep.x, 0.0)).rgb;
+  vec3 d = texture(uTex, q - vec2(0.0, uStep.y)).rgb, e = texture(uTex, q + vec2(0.0, uStep.y)).rgb;
+  vec3 low = min(min(a, b), min(d, e)), top = max(max(a, b), max(d, e));
+  c = clamp(c, low, top);
+  c = clamp(c + (c * 4.0 - a - b - d - e) * uCrisp, low, top);
+  vec2 g = vec3(0.3, 0.59, 0.11) * mat2x3(b - a, e - d);
   float l = length(g);
   vec2 along = vec2(-g.y, g.x) / max(l, 1e-4) * uStep;
   vec3 m = c * 0.28 + 0.22 * (texture(uTex, q + along * 0.9).rgb + texture(uTex, q - along * 0.9).rgb)
@@ -673,6 +685,6 @@ void main() {
   vec3 c = mix(s.rgb, n.rgb / max(n.a, 0.01), max(smoothstep(0.0, 0.75, n.a), smoothstep(0.02, 0.3, s.a) * smoothstep(0.02, 0.16, n.a)));
   // the film: a breath of grain, a little more in the shade
   float g = hash(gl_FragCoord.xy + fract(uTime * 7.0) * 61.0) - 0.5;
-  c += g * (0.032 - 0.014 * dot(c, vec3(0.33)));
+  c += g * (0.032 - 0.014 * dot(c, vec3(0.33))) * uGrain;
   o = vec4(c, 1.0);
 }`;

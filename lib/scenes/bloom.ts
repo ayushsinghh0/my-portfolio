@@ -146,7 +146,7 @@ export function bloomStage(): StageConfig {
   const dust = new Float32Array((DUST + POLLEN) * 5);
 
   // the window, and the field planted for it
-  let w = 0, h = 0, aspect = 1, tan = TAN, plantedFor = "", modest = false;
+  let w = 0, h = 0, grain = 1, crisp = 0, aspect = 1, tan = TAN, plantedFor = "", modest = false;
   let heads: Head[] = [];
 
   // the light it comes from and goes to
@@ -361,6 +361,8 @@ export function bloomStage(): StageConfig {
     if (ctx.width === w && ctx.height === h) return;
     w = ctx.width;
     h = ctx.height;
+    grain = ctx.grain;
+    crisp = ctx.crisp;
     aspect = w / h;
     // a narrow window steps back, so as much of the field is seen across it
     tan = aspect > 1 ? TAN : Math.max(TAN, 0.29 / aspect);
@@ -615,6 +617,8 @@ export function bloomStage(): StageConfig {
     gl.uniform1i(u.uSoftTex, 2);
     gl.uniform2f(u.uSoftStep, 1 / soft.w, 1 / soft.h);
     gl.uniform2f(u.uStep, 1 / w, 1 / h);
+    gl.uniform1f(u.uGrain, grain);
+    gl.uniform1f(u.uCrisp, crisp);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, soft.tex);
     gl.activeTexture(gl.TEXTURE1);
@@ -697,6 +701,7 @@ export function bloomStage(): StageConfig {
     // the scene paints every point itself
     covered: () => ready,
     depth: false,
+    smooths: true,
     frag: `void main(){ gl_FragColor = vec4(1.0); }`,
     grades: [{ mul: [1, 1, 1], add: [0, 0, 0], warm: 0 }, { mul: [1, 1, 1], add: [0, 0, 0], warm: 0 }],
     maxScale: 1.5,

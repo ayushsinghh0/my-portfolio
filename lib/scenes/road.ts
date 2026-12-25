@@ -878,8 +878,8 @@ void main(){
   vec3 p = stemPoint(base, b, aBlade.z, t);
   float zc = max(p.z - uCam.z, 0.1);
   float taper = (kind < 0.5 || kind > 2.5) ? pow(1.0 - t, 0.9) : 1.0 - 0.45 * t;
-  // never thinner than most of a pixel, so nothing shimmers away in the distance
-  float w = max(aBlade.w * taper, zc / uRes.y * 0.75 * (1.0 - 0.5 * t));
+  // never thinner than a dot of the picture, so nothing breaks up into specks in the distance
+  float w = max(aBlade.w * taper, zc / uRes.y * (0.75 - 0.2 * t));
   p.x += w * aVert.y;
   vT = t;
   vSide = aVert.y;

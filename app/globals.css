@@ -1960,6 +1960,8 @@ html:not(.dark) .tile.tile::after {
 }
 
 .bento-graph-grid [data-level="0"] { color: var(--foreground); opacity: 0.07; }
+/* (a dot is a stroke alone, so a faint colour does what the opacity does, without a layer to lay it down from) */
+.bento-graph-dots [data-level="0"] { color: color-mix(in srgb, var(--foreground) 7%, transparent); fill: none; opacity: 1; }
 .bento-graph-grid [data-level="1"] { color: #9be9a8; }
 .bento-graph-grid [data-level="2"] { color: #40c463; }
 .bento-graph-grid [data-level="3"] { color: #30a14e; }
@@ -8669,6 +8671,46 @@ html[data-opening="2"] #opening {
 
 .opening-mark :is(.bm-draw, .bm-seal) {
   animation-play-state: paused !important;
+}
+
+/* A pressed card sinks, and from then on its round corners are cut by another of the graphics chip's programs. Made only
+   then, they held the first press on the map or the graph up for an eighth of a second. So the same few things are drawn
+   once here, all but invisible: a gradient, a layer and a row of dots, each cut round and a little shrunk. */
+.opening-press {
+  display: none;
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  z-index: -1;
+  width: 60px;
+  height: 30px;
+  border-radius: 12px;
+  overflow: hidden;
+  scale: 0.965;
+  will-change: transform;
+}
+
+html[data-opening="1"]:not([data-first]) .opening-press {
+  display: block;
+}
+
+.opening-press + .opening-press {
+  top: 4rem;
+}
+
+.opening-press :is(i, svg) {
+  position: absolute;
+  inset: 0;
+}
+
+.opening-press i {
+  background: linear-gradient(transparent 34%, rgba(128, 128, 128, 0.012) 72%, rgba(128, 128, 128, 0.016));
+}
+
+.opening-press i + i {
+  right: -9px;
+  left: 20px;
+  will-change: transform;
 }
 
 html[data-first] .opening-mark {

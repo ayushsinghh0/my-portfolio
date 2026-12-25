@@ -122,6 +122,16 @@ export function Opening() {
   return (
     <div id="opening" role="progressbar" aria-label="Opening the page" aria-valuemin={1} aria-valuemax={100} aria-valuenow={1} suppressHydrationWarning>
       <BrandMark draw className="opening-mark" />
+      {/* what the first press on a card needs of the graphics chip (.opening-press in globals.css) */}
+      <span className="opening-press" aria-hidden>
+        <i />
+        <i />
+      </span>
+      <span className="opening-press" aria-hidden>
+        <svg width="60" height="30" fill="none" stroke="rgba(128,128,128,0.012)" strokeWidth="4" strokeLinecap="round">
+          <path d="M4 4h0M12 4h0M20 12h0M28 20h0" />
+        </svg>
+      </span>
     </div>
   );
 }

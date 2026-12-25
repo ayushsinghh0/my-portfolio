@@ -587,8 +587,12 @@ void main(){
   vec2 toCam = normalize(uCam.xz - base + 1e-4);
   vec2 across = normalize(mix(vec2(-sin(yaw), cos(yaw)), vec2(-toCam.y, toCam.x), 0.6));
   float dist = length(uCam - p);
+  // never thinner than a dot of the picture, measured across the blade as it is seen, or it would break up into specks
   float w = aBlade.w * pow(1.0 - t, 0.85) * max(1.0, dist / 6.5);
+  vec2 over = normalize(vec2(1.0 - 0.72 * dot(b, b) * t, -b.x * (0.3 + 1.4 * t)) + 1e-4);
+  float turned = across.x * over.x;
   p.xz += across * w * aVert.y;
+  p.xy += over * (turned < 0.0 ? -1.0 : 1.0) * max(dist * 0.364 / uRes.y - w * abs(turned), 0.0) * aVert.y;
   vT = t;
   vShade = aLook.z;
   vDist = dist;
@@ -752,7 +756,8 @@ void main(){
   vec3 c = mix(aA.xyz, aB.xyz, t);
   // never thinner than about a pixel, so the twigs do not flicker in and out
   float r = max(mix(aA.w, aB.w, t), length(uCam - c) * 0.728 / uRes.y * 0.6);
-  c += crownSway(c, mix(aF.x, aF.y, t));
+  // a little into the piece before it and the one after, so the bark does not crack open where they meet at an angle
+  c += dir * (t * 2.0 - 1.0) * r * 0.22 + crownSway(c, mix(aF.x, aF.y, t));
   vec3 p = c + nrm * r;
   vN = nrm;
   vPos = p;
@@ -1151,7 +1156,7 @@ function* smoothNoise(size: number): Generator<unknown, Uint8Array, unknown> {
 type Prog = { prog: WebGLProgram; u: (n: string) => WebGLUniformLocation | null };
 
 const QUAD = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
-const BLADE = new Float32Array([0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, 0]);
+const BLADE = new Float32Array([0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, -1, 1, 1]);
 
 // one mesh, many copies: the shape in attribute 0, each copy's data in vec4 attributes from 1 up
 function instanced(gl: WebGL2RenderingContext, shape: Float32Array, data: Float32Array, vec4s: number, dynamic = false) {

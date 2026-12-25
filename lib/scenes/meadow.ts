@@ -10,7 +10,7 @@
 */
 import { glQueue, type GlQueue } from "@/lib/gl-queue";
 import { gpuMeter } from "@/lib/gpu-meter";
-import { keepPace, type Step } from "@/lib/pace";
+import { CRISP, keepPace, type Step } from "@/lib/pace";
 import type { StageEnv, StageEvents, StageHandle } from "@/lib/stage-engine";
 
 // ---------------------------------------------------------------- shaders
@@ -136,10 +136,17 @@ void main() {
   vec2 toCam = normalize(uCam.xz - base + 1e-4);
   vec2 across = normalize(mix(vec2(-sin(yaw), cos(yaw)), vec2(-toCam.y, toCam.x), 0.6));
   float dist = length(uCam - p);
-  // never thinner than a dot of the screen, or it would break up
-  float w = max(aBlade.w * max(1.0, dist / 8.0), uPx * dist * 0.6) * pow(1.0 - t, 0.85);
-  p.xz += across * w * aVert.y;
-  vCol = fogged(colour(t, aLook.z, aLook.w), dist, 1.0 - t);
+  // Never thinner than a dot of the picture, measured across the blade as it is seen, or it would break up into specks.
+  // What it covers more than it should is made up for by its colour, which keeps closer to the rest of the field
+  float own = max(aBlade.w * max(1.0, dist / 8.0), uPx * dist * 0.6) * pow(1.0 - t, 0.85);
+  vec2 over = normalize(vec2(1.0 - 0.72 * dot(b, b) * t, -b.x * (0.3 + 1.4 * t)) + 1e-4);
+  float turned = across.x * over.x;
+  float seen = own * abs(turned), dot1 = uPx * dist * 0.5;
+  p.xz += across * own * aVert.y;
+  p.xy += over * (turned < 0.0 ? -1.0 : 1.0) * max(dot1 - seen, 0.0) * aVert.y;
+  vec3 c = colour(t, aLook.z, aLook.w);
+  if (aLook.w < 0.5) c = mix(mix(uMid, uTip, 0.4), c, 0.45 + 0.55 * min(seen / dot1, 1.0));
+  vCol = fogged(c, dist, 1.0 - t);
   gl_Position = uViewProj * vec4(p, 1.0);
 }`;
 
@@ -310,6 +317,10 @@ uniform vec3 uSunDir;
 uniform float uSunAmt;
 uniform vec3 uFar;
 uniform vec3 uNear;
+uniform vec3 uBase;
+uniform vec3 uMid;
+uniform vec3 uCam;
+uniform float uFog;
 out vec4 outColor;
 vec3 rayDir() {
   return normalize(uFwd + vNdc.x * uTan.x * uRight + vNdc.y * uTan.y * uUp);
@@ -347,7 +358,14 @@ void main() {
   col = mix(col, nearCol, inNear);
   // a bright band of mist lying on the horizon
   col = mix(col, uMist, exp(-abs(e) * 30.0) * 0.7);
-  if (e < 0.0) col = mix(col, uMist, 0.85);
+  // Under the horizon lies the ground the grass stands on, as dark as the grass is at its roots and lost in the same
+  // mist: it is what is seen between the blades
+  if (e < 0.0) {
+    float away = uCam.y / -e;
+    vec3 earth = mix(uBase, uMid, 0.3 + 0.4 * texture(uNoise, (uCam.xz + rd.xz * away) * vec2(0.9, 0.35)).r) * 0.6;
+    float lost = max(1.0 - exp(-pow(away / uFog, 1.3)), smoothstep(3.0, 22.0, away) * 0.45);
+    col = mix(earth, mix(col, uMist, 0.85), lost);
+  }
   outColor = vec4(col, 1.0);
 }`;
 
@@ -369,22 +387,23 @@ vec4 mist() {
 }
 `;
 
-const MIST_FS = SKY_HEAD + MIST + /* glsl */ `
-void main() { outColor = mist(); }`;
-
-/* On a computer the meadow is drawn once to a dot and its edges are smoothed here, as Home's are: two samples to every
-   dot, which is what the browser would do, cost more than the whole field. Where light and dark meet, the picture is
+/* The meadow is drawn once to a dot and its edges are smoothed here, as Home's are: several samples to every dot, which
+   is what the browser would do, cost twice as much as all the rest of it together. A dot like none of the four about it
+   is a gap between two blades or the last of a tip, and is made like them; and where light and dark meet, the picture is
    drawn out a little along the line they meet on, which takes out its steps. */
 const FINISH_FS = SKY_HEAD + MIST + /* glsl */ `
 uniform sampler2D uPicture;
 uniform vec2 uDot;
-float light(vec2 q) { return dot(texture(uPicture, q).rgb, vec3(0.3, 0.59, 0.11)); }
+uniform float uCrisp;      // how much more every dot stands out from those about it, but never past them
 void main() {
   vec2 q = vNdc * 0.5 + 0.5;
   vec3 c = texture(uPicture, q).rgb;
-  float a = light(q + uDot * vec2(-0.6, -0.6)), b = light(q + uDot * vec2(0.6, -0.6));
-  float d = light(q + uDot * vec2(-0.6, 0.6)), e = light(q + uDot * vec2(0.6, 0.6));
-  vec2 g = vec2(b + e - a - d, d + e - a - b);
+  vec3 a = texture(uPicture, q - vec2(uDot.x, 0.0)).rgb, b = texture(uPicture, q + vec2(uDot.x, 0.0)).rgb;
+  vec3 d = texture(uPicture, q - vec2(0.0, uDot.y)).rgb, e = texture(uPicture, q + vec2(0.0, uDot.y)).rgb;
+  vec3 low = min(min(a, b), min(d, e)), top = max(max(a, b), max(d, e));
+  c = clamp(c, low, top);
+  c = clamp(c + (c * 4.0 - a - b - d - e) * uCrisp, low, top);
+  vec2 g = vec3(0.3, 0.59, 0.11) * mat2x3(b - a, e - d);
   float l = length(g);
   if (l > 0.05) {
     vec2 along = vec2(-g.y, g.x) / l * uDot;
@@ -596,12 +615,11 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
   // and what is still worth drawing where there is room for it (see lib/stage-engine.ts); a computer's screen is
   // already drawn as fine as it is, and its edges smoothed
   const finest = () => Math.min(env.dpr || 1, touch ? (env.lite ? 1.5 : 2) : env.lite ? 1.25 : 2, 2600 / winW());
-  // Thin blades need their edges smoothed. A phone's chip does that for next to nothing, so there the browser may do
-  // it; on a computer's it was more than half the cost of a frame, and the meadow does it itself (see FINISH_FS).
+  // (thin blades need their edges smoothed: the meadow does that itself, see FINISH_FS)
   const gl = (canvas as HTMLCanvasElement).getContext("webgl2", {
-    antialias: touch && dprNow() < 1.4,
+    antialias: false,
     alpha: false,
-    depth: touch,
+    depth: false,
     powerPreference: "high-performance",
   }) as WebGL2RenderingContext | null;
   if (!gl) {
@@ -625,9 +643,8 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
     link(gl, queue, PLUME_VS, PLUME_FS),
     link(gl, queue, PETAL_VS, PETAL_FS),
     link(gl, queue, SCREEN_VS, SKY_FS),
-    link(gl, queue, SCREEN_VS, MIST_FS),
     link(gl, queue, SCREEN_VS, AIR_FS),
-    ...(touch ? [] : [link(gl, queue, SCREEN_VS, FINISH_FS)]),
+    link(gl, queue, SCREEN_VS, FINISH_FS),
   ];
   let meadow: ReturnType<typeof build> | null = null;
   let judgeFrom = 0;
@@ -648,7 +665,7 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
 
   const build = () => {
     const all = linking.map((prog) => finish(gl, prog));
-    const [grassP, bloomP, plumeP, petalP, skyP, mistP, airP, finishP] = all as [Program, Program, Program, Program, Program, Program, Program, Program?];
+    const [grassP, bloomP, plumeP, petalP, skyP, airP, finishP] = all;
 
     // noise
     const NOISE = 256;
@@ -738,9 +755,9 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
     }
     // blade: one strip, two strands of vertices narrowing to the tip. Beyond ten metres a blade is a few dozen
     // pixels tall and its bow shows as well with half the points
-    const grass = instanced(gl, new Float32Array([0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, 0]), bladeData);
-    const farGrass = mesh(gl, new Float32Array([0, -1, 0, 1, 0.5, -1, 0.5, 1, 1, 0]), grass.dataBuf);
-    const stalks = mesh(gl, new Float32Array([0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, 0]), grass.dataBuf);
+    const grass = instanced(gl, new Float32Array([0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, -1, 1, 1]), bladeData);
+    const farGrass = mesh(gl, new Float32Array([0, -1, 0, 1, 0.5, -1, 0.5, 1, 1, -1, 1, 1]), grass.dataBuf);
+    const stalks = mesh(gl, new Float32Array([0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, -1, 1, 1]), grass.dataBuf);
     stalks.from(BLADES);
     const farRow = Math.floor((ROWS * Math.log(10 / NEAR_Z)) / Math.log(FAR_Z / NEAR_Z));
     // The field is laid out for the widest window there is, in no order, so that any share of it is an even
@@ -945,7 +962,7 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
     let quality = 1;
     let drawShare = 1;
     // drawn here first, then finished onto the canvas
-    const picture = finishP ? { into: gl.createFramebuffer(), tex: gl.createTexture(), depth: gl.createRenderbuffer() } : null;
+    const picture = { into: gl.createFramebuffer(), tex: gl.createTexture(), depth: gl.createRenderbuffer() };
     const resize = () => {
       const w = Math.max(1, Math.round(winW() * dprNow() * quality));
       const h = Math.max(1, Math.round(winH() * dprNow() * quality));
@@ -953,19 +970,17 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
         canvas.width = w;
         canvas.height = h;
         gl.viewport(0, 0, w, h);
-        if (picture) {
-          gl.activeTexture(gl.TEXTURE2);
-          gl.bindTexture(gl.TEXTURE_2D, picture.tex);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-          for (const at of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, at, gl.LINEAR);
-          for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
-          gl.bindRenderbuffer(gl.RENDERBUFFER, picture.depth);
-          gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, picture.into);
-          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, picture.tex, 0);
-          gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, picture.depth);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        }
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, picture.tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        for (const at of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, at, gl.LINEAR);
+        for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, picture.depth);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, picture.into);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, picture.tex, 0);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, picture.depth);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
       if (aspectNow() > planted.aspect || aspectNow() < planted.aspect * 0.8) plant(drawShare);
     };
@@ -1056,14 +1071,17 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
         quality = 0.55;
         resize();
       }
-    }, meter, (by) => {
-      const to = Math.min(quality * by, finest() / dprNow());
+    }, meter, (by, crisp) => {
+      if (crisp && dprNow() * quality >= CRISP.enough) return null;
+      const to = Math.min(quality * by, (crisp ? Math.min(CRISP.most, finest()) : finest()) / dprNow());
       if (to < quality * 1.12) return null;
       quality = to;
       resize();
       return {
+        crisp: to * dprNow() <= CRISP.most + 0.01,
         less: () => {
-          quality = 1;
+          // (half of the way back, which is half the dots; the steps after it go below what the machine began with)
+          quality = Math.sqrt(to);
           resize();
         },
         more: () => {
@@ -1200,7 +1218,7 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
       gl.viewport(0, 0, canvas.width, canvas.height);
 
       // ---- draw: the grass first, nearest first, then the sky wherever none of it stands, then what is see-through
-      gl.bindFramebuffer(gl.FRAMEBUFFER, picture ? picture.into : null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, picture.into);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.depthMask(true);
@@ -1239,21 +1257,14 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
       gl.disable(gl.DEPTH_TEST);
       gl.depthMask(true);
       gl.bindVertexArray(screenVao);
-      if (picture && finishP) {
-        gl.disable(gl.BLEND);
-        gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        shared(finishP, time, aspect);
-        gl.uniform2f(finishP.u("uDot"), 1 / canvas.width, 1 / canvas.height);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      } else {
-        // the mist alone: it lies about the horizon and over the field, so the sky above is left out
-        gl.enable(gl.SCISSOR_TEST);
-        gl.scissor(0, 0, canvas.width, Math.ceil(canvas.height * Math.min(1, 0.5 + (0.5 * (0.17 * Math.hypot(1, tanY * aspect, 0.2) - Math.sin(cam.pitch))) / tanY)));
-        shared(mistP, time, aspect);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.disable(gl.SCISSOR_TEST);
-      }
+      gl.disable(gl.BLEND);
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      shared(finishP, time, aspect);
+      gl.uniform2f(finishP.u("uDot"), 1 / canvas.width, 1 / canvas.height);
+      // a dot that covers several of the screen's is softened by it (see lib/stage-engine.ts)
+      gl.uniform1f(finishP.u("uCrisp"), Math.min(0.14, Math.max(0, 0.36 - (0.4 * canvas.width) / winW() / (env.dpr || 1))));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindVertexArray(null);
     };
 

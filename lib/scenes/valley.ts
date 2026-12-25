@@ -983,7 +983,7 @@ void main(){
   // never thinner than a pixel and a half: a blade drawn wider than it is grows fainter instead
   float taper = pow(1.0 - t, 0.85);
   float wMin = uPx * 0.75 * z;
-  float w = max(aBlade.w, wMin) * taper;
+  float w = max(max(aBlade.w, wMin) * taper, uPx * 0.55 * z);
   vCover = min(1.0, aBlade.w / wMin);
   float x = root.x + off.x + w * aVert.y;
   float sx = x / z;
@@ -1269,7 +1269,7 @@ function makeMeadow(ctx: FrameContext, gl: WebGL2RenderingContext) {
     gl.bindVertexArray(vao);
     // one blade: a strip of two strands narrowing to the tip
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, 0]), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const inst = gl.createBuffer();
@@ -1373,7 +1373,7 @@ function makeMeadow(ctx: FrameContext, gl: WebGL2RenderingContext) {
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 9, count);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 10, count);
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
     };
@@ -1765,7 +1765,7 @@ function makeScene(ctx: FrameContext, stepBirds: (ctx: FrameContext) => void): S
   };
   // back to drawing on the canvas
   const done = (ctx: FrameContext) => {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, ctx.onto);
     gl.viewport(0, 0, ctx.width, ctx.height);
     gl.colorMask(true, true, true, true);
     gl.disable(gl.BLEND);

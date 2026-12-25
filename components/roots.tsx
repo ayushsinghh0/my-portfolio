@@ -39,7 +39,7 @@ export function Roots() {
       return {
         w: window.innerWidth,
         h: coarse ? Math.max(base.clientHeight, window.innerHeight) : window.innerHeight,
-        dpr: Math.min(window.devicePixelRatio || 1, coarse && (memory < 6 || cores < 6) ? 1.5 : 2),
+        dpr: Math.min(window.devicePixelRatio || 1, coarse && (memory < 4 || cores < 6) ? 1.5 : 2),
         lamp: lamp?.width ? { x: lamp.left + lamp.width / 2, y: lamp.top + lamp.height / 2, r: Math.max(lamp.width, lamp.height) / 2 + 14 } : { x: -1e4, y: -1e4, r: 0 },
       };
     };

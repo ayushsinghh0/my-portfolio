@@ -1005,7 +1005,8 @@ void main() {
   bend = clamp(bend, -1.3, 1.3);
   vec2 p = base + vec2(bend * h * (0.3 * t + 0.7 * t * t), h * t * (1.0 - 0.32 * bend * bend * t));
   vec2 dir = normalize(vec2(bend * h * (0.3 + 1.4 * t), h * (1.0 - 0.64 * bend * bend * t)) + vec2(0.0, 1e-5));
-  float w = max(aBlade.w * grow(), 0.75 * uZoom.x / uRes.y) * pow(1.0 - t, 0.8);
+  // (never thinner than a dot of the picture, or it would break up into specks)
+  float w = max(max(aBlade.w * grow(), 0.75 * uZoom.x / uRes.y) * pow(1.0 - t, 0.8), 0.55 * uZoom.x / uRes.y);
   p += vec2(dir.y, -dir.x) * w * aVert.y;
   gl_Position = toClip(p);
   vT = t;
@@ -1383,7 +1384,7 @@ export function peakStage(): StageConfig {
           return;
         }
         const quad = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
-        const blade = new Float32Array([0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, 0]);
+        const blade = new Float32Array([0, -1, 0, 1, 0.25, -1, 0.25, 1, 0.5, -1, 0.5, 1, 0.75, -1, 0.75, 1, 1, -1, 1, 1]);
         const leaves = instanced(gl, quad, leafData, 3);
         yield "frame";
         const grass = instanced(gl, blade, grassData, 2);
