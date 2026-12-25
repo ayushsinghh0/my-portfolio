@@ -224,7 +224,8 @@ const machineScript = `
     }
     if (!timer) timer = setTimeout(check, QUIET);
   };
-  for (const e of ["pointermove", "pointerdown", "keydown", "wheel", "scroll", "touchstart", "opened"]) addEventListener(e, wake, { passive: true, capture: true });
+  // (a finger that is dragged soon sends no pointermove any more, only touchmove)
+  for (const e of ["pointermove", "pointerdown", "keydown", "wheel", "scroll", "touchstart", "touchmove", "opened"]) addEventListener(e, wake, { passive: true, capture: true });
   wake();
 })();
 `;
