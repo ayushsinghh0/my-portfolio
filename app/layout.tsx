@@ -119,9 +119,11 @@ try { if (sessionStorage.getItem("ar-scene-view")) document.documentElement.clas
   How much the machine can take, decided before the first paint so the page never has to change its look:
   - high: everything.
   - mid (data-lite): 4 GB of memory or less, or a computer with 4 cores or fewer. The frosted glass is drawn
-    without its live blur, the scenes draw 30 times a second with less grass, and rest while a phone is scrolled.
-  - low (data-lite and data-still): 2 GB or less, a phone with 2 cores, or a reader saving data (or on a very slow
-    line). Each light scene is a sharp still of itself: nothing is drawn live but the quiet night sky.
+    without its live blur, and the scenes have less grass in them. (How often they are drawn, and how finely, goes by
+    what the machine turns out to manage: lib/pace.ts.)
+  - low (data-lite and data-still): a computer with 2 GB or less, a phone with 1 GB or 2 cores, or a reader saving data
+    (or on a very slow line). Each light scene is a sharp still of itself: nothing is drawn live but the quiet night
+    sky. A phone with 2 GB begins as mid, as a scene takes little memory; it comes to this if it opens the page slowly.
   The memory a browser reports is rounded (a 6 GB phone says 4, a 3 GB one 2 or 4), and Safari and Firefox do not
   say at all; Safari also gives every iPhone 2 cores, so on a phone the cores count only beside a known memory.
   What a machine says is therefore only the first guess. How late its timers run while the page opens (__late, in
@@ -156,7 +158,7 @@ const machineScript = `
   const sparing = !!line.saveData || /2g/.test(line.effectiveType || "");
   let kept = "";
   try { kept = sessionStorage.getItem("ar-tier") || ""; } catch {}
-  const low = sparing || kept === "low" || /[?&]still\\b/.test(ask) || (memory && memory <= 2) || (touch && cores && cores <= 2);
+  const low = sparing || kept === "low" || /[?&]still\\b/.test(ask) || (memory && memory <= (touch ? 1 : 2)) || (touch && cores && cores <= 2);
   const mid = low || kept === "mid" || /[?&]lite\\b/.test(ask) || (memory && memory <= 4) || (cores && cores <= 4);
   root.dataset.tier = low ? "low" : mid ? "mid" : "high";
   if (mid) root.setAttribute("data-lite", "");

@@ -1,7 +1,8 @@
 import { flushSync } from "react-dom";
+import { holdQuiet } from "@/lib/when-quiet";
 
 type ViewTransitionDocument = Document & {
-  startViewTransition?: (callback: () => void) => unknown;
+  startViewTransition?: (callback: () => void) => { finished?: Promise<unknown> } | undefined;
 };
 
 /** Changes the theme with every transition held still, so the page changes colour as one. (next-themes can do this
@@ -33,5 +34,9 @@ export function switchThemeFrom(element: Element | null, apply: () => void) {
   const y = rect ? rect.bottom - Math.min(rect.height / 2, 16) : 0;
   document.documentElement.style.setProperty("--reveal-x", `${x}px`);
   document.documentElement.style.setProperty("--reveal-y", `${y}px`);
-  doc.startViewTransition(() => atOnce(apply));
+  // the other theme's scenery is not begun until the circle has opened: building it would make that stutter
+  const go = holdQuiet(2000);
+  const turn = doc.startViewTransition(() => atOnce(apply));
+  if (turn?.finished) turn.finished.then(go, go);
+  else go();
 }

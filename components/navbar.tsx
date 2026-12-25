@@ -53,6 +53,7 @@ const railLinks = [
   { label: "Résumé", href: profile.resumePath, icon: FiFileText },
 ];
 
+const PHONE = "(max-width: 767px)";
 const scrimIn = { frames: [{ opacity: 0 }, { opacity: 1 }], ms: 220 };
 const scrimOut = { frames: [{ opacity: 0 }], ms: 150 };
 const menuIn = { frames: [{ opacity: 0, transform: "translateY(-6px) scale(0.9)" }, { opacity: 1, transform: "none" }], ms: 200, ease: "cubic-bezier(0.22, 1.2, 0.36, 1)" };
@@ -166,7 +167,7 @@ export function Navbar() {
           its own button. The sound switch lives in the bottom right corner (components/ambient-music.tsx). */}
       <header className="mnav md:hidden" data-solid={scrolled || moreOpen}>
         {/* while the menu is open the page dims a little behind it, and a tap anywhere on it closes the menu */}
-        <Presence open={moreOpen} enter={scrimIn} leave={scrimOut} className="mnav-scrim" aria-hidden onClick={closeMore} />
+        <Presence open={moreOpen} enter={scrimIn} leave={scrimOut} ahead={PHONE} className="mnav-scrim" aria-hidden onClick={closeMore} />
         <nav className="mnav-bar" aria-label="Primary">
           {barLinks.map((link) => {
             const isActive = pathname === link.href;
@@ -201,7 +202,7 @@ export function Navbar() {
               <FiChevronDown className="mnav-chevron" aria-hidden />
             </button>
 
-            <Presence open={moreOpen} enter={menuIn} leave={menuOut} id="mnav-menu" role="menu" aria-label="More pages" className="mnav-menu">
+            <Presence open={moreOpen} enter={menuIn} leave={menuOut} ahead={PHONE} id="mnav-menu" role="menu" aria-label="More pages" className="mnav-menu">
               {moreLinks.map((link) => {
                 const isActive = pathname === link.href;
 

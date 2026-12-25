@@ -517,25 +517,35 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
   const noise = gl.createTexture();
 
   let quality = 1;
+  // An iPhone or iPad says nothing of its memory, and was taken for the most modest of phones. One whose browser can
+  // draw this off the page's thread (iOS 17) is quicker than most that do say.
+  const apple = env.coarse && typeof OffscreenCanvas === "function" && canvas instanceof OffscreenCanvas && /iPhone|iPad|Macintosh/.test(navigator.userAgent);
   // How strong the machine looks, from what the browser will say: 0 a modest phone or tablet, 1 middling, 2 strong.
   const machine = (() => {
     const nav = navigator as Navigator & { deviceMemory?: number };
     const cores = nav.hardwareConcurrency || 4;
     const mem = nav.deviceMemory || 4;
     if (env.lite) return 0;
-    if (env.coarse) return cores >= 8 && mem >= 8 ? 1 : 0;
+    if (env.coarse) return apple || (cores >= 8 && mem >= 8) ? 1 : 0;
     return cores >= 8 ? 2 : cores >= 4 ? 1 : 0;
   })();
   // The drawing buffer is sized to the canvas as displayed (which leaves out a desktop scrollbar), so fine
   // detail is drawn 1:1 instead of resampled.
   const viewW = () => Math.max(env.width, 1);
   const viewH = () => Math.max(env.height, 1);
+  // What a machine begins with, before it is known what it can draw: about one dot for each CSS pixel on a phone, fewer
+  // on a modest one; a modest computer draws one too, however sharp its screen.
+  const plainScale = () => {
+    const cap = env.coarse ? (machine === 0 || env.lite ? 0.8 : 1) : env.lite ? 1 : 9;
+    return Math.min(env.dpr || 1, config.maxScale ?? 1.25, 2000 / viewW(), cap);
+  };
+  // And what is still worth drawing where there is room for it: on a phone's dense screen two dots each way, where
+  // blades and petals have no steps in their edges any more; on a computer's up to half as many again as it can
+  // show, which smooths them as well. Less where there is little memory to keep it in.
+  const finest = () => Math.min((env.dpr || 1) * 1.5, env.coarse ? (env.lite ? 1.5 : 2) : env.lite ? 1.25 : 1.75, 2600 / viewW());
   const resize = () => {
     const w = viewW();
-    // touch screens are dense: one drawn pixel per CSS pixel is plenty there, fewer on a modest one; a modest
-    // computer draws one pixel per CSS pixel too, however sharp its screen
-    const cap = env.coarse ? (machine === 0 || env.lite ? 0.8 : 1) : env.lite ? 1 : 9;
-    const scale = Math.min(env.dpr || 1, config.maxScale ?? 1.25, 2000 / w, cap) * quality;
+    const scale = plainScale() * quality;
     const cw = Math.max(2, Math.round(w * scale));
     const ch = Math.max(2, Math.round(viewH() * scale));
     if (canvas.width !== cw) canvas.width = cw;
@@ -571,7 +581,7 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     const cores = nav.hardwareConcurrency || 4;
     const mem = nav.deviceMemory || 4;
     if (env.lite) return env.coarse ? 0.3 : 0.5;
-    if (env.coarse) return cores >= 8 && mem >= 8 ? 0.6 : cores >= 6 && mem >= 4 ? 0.42 : 0.3;
+    if (env.coarse) return apple || (cores >= 8 && mem >= 8) ? 0.6 : cores >= 6 && mem >= 4 ? 0.42 : 0.3;
     return cores >= 8 ? 1 : cores >= 4 ? 0.75 : 0.5;
   })();
   // nothing is built under a hand that scrolls or types, nor, for the theme not on show, while anything moves at all
@@ -703,7 +713,23 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
       quality = 0.5;
       resize();
     }
-  }, meter);
+  }, meter, (by) => {
+    const to = Math.min(quality * by, finest() / plainScale());
+    if (to < quality * 1.12) return null;
+    quality = to;
+    resize();
+    // given back whole: the steps after it start from what the machine began with
+    return {
+      less: () => {
+        quality = 1;
+        resize();
+      },
+      more: () => {
+        quality = to;
+        resize();
+      },
+    };
+  });
   let told = false;
   let gaveUp = false;
   // the blur that lifts off the page costs the graphics chip more than the page will
@@ -749,15 +775,36 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     ctx.dt = dt;
     ctx.scroll = scroll;
     ctx.scrollSpeed = scrollSpeed;
-    ctx.width = canvas.width;
-    ctx.height = canvas.height;
     ctx.view = viewShift();
     ctx.viewWidth = env.winW;
     ctx.viewHeight = env.winH;
     ctx.pick = env.pick ?? 0;
 
-    const covered = !!config.covered?.();
     meter.begin(!shown);
+    picture();
+    meter.end();
+
+    frames++;
+    if (!shown && (!config.whole || config.whole()) && ++complete >= 2) {
+      // it is shown once it is known what this machine can draw evenly, or after a while in any case
+      if (complete === 2) wholeAt = now;
+      meter.weigh(picture);
+      keep.settle(now);
+      if (keep.settled() || now - wholeAt > (env.opening ? 2500 : 1200)) {
+        shown = true;
+        shownAt = frames;
+        if (!gaveUp) events.ready();
+      }
+    }
+    if (env.standby && shown) owed--;
+    if (shown && frames > shownAt + 18 && !env.busy && !env.opening && now > judgeFrom) keep.judge(now);
+    if (dev) hooks.__stage = { name: config.name, quality, machine, ...keep.state(), scroll, rings: rings.length, canvas: [canvas.width, canvas.height] };
+  };
+  // one frame, as everything stands now
+  const picture = () => {
+    ctx.width = canvas.width;
+    ctx.height = canvas.height;
+    const covered = !!config.covered?.();
     if (!covered) beginPicture();
     own();
     config.onFrame?.(ctx);
@@ -775,25 +822,9 @@ export function runStage(canvas: Surface, config: StageConfig, env: StageEnv, ev
     });
     if (!covered) paint();
     config.onDraw?.(ctx);
-    meter.end();
-
-    frames++;
-    if (!shown && (!config.whole || config.whole()) && ++complete >= 2) {
-      // it is shown once it is known what this machine can draw evenly, or after a while in any case
-      if (complete === 2) wholeAt = now;
-      keep.settle(now);
-      if (env.standby || keep.settled() || now - wholeAt > (env.opening ? 2500 : 1200)) {
-        shown = true;
-        shownAt = frames;
-        if (!gaveUp) events.ready();
-      }
-    }
-    if (env.standby && shown) owed--;
-    if (shown && frames > shownAt + 18 && !env.busy && !env.opening && now > judgeFrom) keep.judge(now);
-    if (dev) hooks.__stage = { name: config.name, quality, machine, ...keep.state(), scroll, rings: rings.length, canvas: [canvas.width, canvas.height] };
   };
 
-  // frames still to draw while on standby: the first two, and one after the canvas is resized (which clears it)
+  // frames still to draw while on standby, once it is ready: two, and one after the canvas is resized (which clears it)
   let owed = 2;
   const paused = () => env.hidden || (!!env.standby && owed <= 0);
   const onVisibility = () => {

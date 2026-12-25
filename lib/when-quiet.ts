@@ -27,6 +27,8 @@ const OPENED = 6000;
 // computer has more to set up and is busier while it does
 const MODEST = { touch: 450, desk: 900 };
 const SLOW = 1700;
+// and one with 2 GB, whose chip is seldom better than the rest of it, has to be quicker than that
+const SLOW_SMALL = 700;
 
 const SIGNS = ["pointermove", "pointerdown", "wheel", "scroll", "keydown", "touchmove"] as const;
 
@@ -43,13 +45,24 @@ export function whenSomeoneStirs(run: () => void): () => void {
   return off;
 }
 
+let heldUntil = 0;
+/** Something is moving over the whole page for a moment: nothing is begun until it is over, or `longest` ms have passed.
+ *  Returns what says that it is over. */
+export function holdQuiet(longest: number) {
+  const until = (heldUntil = performance.now() + longest);
+  return () => {
+    if (heldUntil === until) heldUntil = 0;
+  };
+}
+
 let judged = false;
 export function judge() {
   const late = (window as unknown as { __late?: number }).__late ?? 0;
   const kind = window.matchMedia("(pointer: coarse)").matches ? "touch" : "desk";
   // Only a phone that says itself that it is a modest one goes back to still pictures for this. Anything else may just
   // have been busy for a moment: its scene finds out what the machine can draw before it is shown (lib/pace.ts).
-  if (late > SLOW && kind === "touch" && document.documentElement.hasAttribute("data-lite")) lowerTier("low", false);
+  const small = ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4) <= 2;
+  if (late > (small ? SLOW_SMALL : SLOW) && kind === "touch" && document.documentElement.hasAttribute("data-lite")) lowerTier("low", false);
   else if (late > MODEST[kind]) lowerTier("mid", false);
   else if (!judged && kind === "desk" && late < 250) markRoom();
   judged = true;
@@ -73,6 +86,7 @@ export function whenQuiet(run: () => void, { light = false } = {}): () => void {
     // not before the opening is over (data-first in app/layout.tsx): its few frames all come late in a new browser,
     // and counting those made a quick computer look overloaded, now and then, and its scene come six seconds late
     if (document.documentElement.hasAttribute("data-first") && performance.now() < OPENED) return void (timer = window.setTimeout(steady, 60));
+    if (performance.now() < heldUntil) return void (timer = window.setTimeout(steady, 60));
     judge();
     if (!light) SIGNS.forEach((e) => window.addEventListener(e, onStir, { passive: true, capture: true }));
     const began = performance.now();

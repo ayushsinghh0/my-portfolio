@@ -1,6 +1,7 @@
 "use client";
 
 import { type HTMLAttributes, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { isOpening } from "@/lib/opening";
 
 /*
   The few movements the site needs from script, on the browser's own animation engine: they run off the page's
@@ -11,22 +12,30 @@ const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 type Move = { frames: Keyframe[]; ms: number; ease?: string };
 
-/** An element that moves in when it opens and out before it goes. */
-export function Presence({ open, enter, leave, ...props }: { open: boolean; enter: Move; leave: Move } & HTMLAttributes<HTMLDivElement>) {
+/** An element that moves in when it opens and out before it goes. ahead: the width of window (a media query) at which it
+ *  is made and laid out beforehand, out of sight and out of reach, so a slow phone need not do that under the finger. */
+export function Presence({ open, enter, leave, ahead, ...props }: { open: boolean; enter: Move; leave: Move; ahead?: string } & HTMLAttributes<HTMLDivElement>) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [here, setHere] = useState(open);
+  const [made, setMade] = useState(false);
   if (open && !here) setHere(true);
+  useEffect(() => {
+    if (!ahead || !window.matchMedia(ahead).matches) return;
+    // behind the opening nobody waits for it; on a page in use it takes its turn
+    const timer = window.setTimeout(() => setMade(true), isOpening() ? 0 : 1500);
+    return () => window.clearTimeout(timer);
+  }, [ahead]);
   // read when the element opens or closes; a new object on each render is not a new movement
   const moves = useRef({ enter, leave });
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !here) return;
     const move = open ? moves.current.enter : moves.current.leave;
     const run = el.animate(move.frames, { duration: move.ms, easing: move.ease ?? EASE, fill: open ? "none" : "forwards" });
     if (!open) run.finished.then(() => setHere(false), () => {});
     return () => run.cancel();
   }, [open, here]);
-  return here ? <div ref={ref} {...props} /> : null;
+  return here || made ? <div ref={ref} {...props} style={here ? undefined : { visibility: "hidden" }} /> : null;
 }
 
 const left = new Map<string, { box: DOMRectReadOnly; at: number }>();

@@ -20,10 +20,11 @@ import { judge, whenQuiet, whenSomeoneStirs } from "@/lib/when-quiet";
   second. So on the very first visit those that take the longest are drawn as well, from their own markup and without
   their scripts or scenery (primeNext).
 
-  Only on a computer with power to spare: a phone has no hovers and prepares far quicker, and a modest machine is
-  better left alone. A computer can also be quick as the page opens and busy a second later, so it is judged again
-  first, and writing the copy, a few thousandths of a second's work, is timed: one that takes long over it is
-  never asked to draw it.
+  Only on a computer with power to spare: a phone has no hovers, and a modest machine is better left alone. What a phone
+  does have is the menu at its top and the switch of the light, and both are done once behind the opening (primeMenu, and
+  a copy of the page as above; a modest phone only opens the menu). A computer can also be quick
+  as the page opens and busy a second later, so it is judged again first, and writing the copy, a few thousandths of a
+  second's work, is timed: one that takes long over it is never asked to draw it.
 */
 const QUICK = 30;
 // behind the opening the copy may take longer to write, but the whole of it no longer than this
@@ -35,6 +36,7 @@ const LONGEST_NEXT = 1500;
 const SLOW_NEXT = 600;
 const NEXT = ["/projects", "/about", "/contact"];
 const NEXT_KEY = "ar-primed-next";
+const MENU_KEY = "ar-primed-menu";
 const HOVER = "primed-hover";
 // (each page has things of its own to hover, and is remembered for itself)
 const keyOf = () => "ar-primed-" + (document.documentElement.dataset.page ?? "");
@@ -313,6 +315,22 @@ function drawWash() {
   return away;
 }
 
+/** Behind the opening of a phone: its menu, which is already there but hidden (Presence in components/ui/motion.tsx),
+ *  comes in as it does under a finger. */
+async function primeMenu() {
+  const bar = document.querySelector<HTMLElement>(".mnav");
+  const parts = [document.querySelector(".mnav-scrim"), document.getElementById("mnav-menu")];
+  if (!bar || parts.some((el) => !el)) return;
+  const solid = bar.dataset.solid;
+  bar.dataset.solid = "true";
+  // (it goes as it came when the movement is over, whatever happens meanwhile)
+  const runs = parts.map((el) =>
+    el!.animate([{ visibility: "visible", opacity: 0.2, transform: "scale(0.94)" }, { visibility: "visible", opacity: 1, transform: "none", offset: 0.6 }, { visibility: "visible", opacity: 1, transform: "none" }], 110),
+  );
+  await Promise.all(runs.map((run) => run.finished)).catch(() => {});
+  if (solid) bar.dataset.solid = solid;
+}
+
 /** Do it once in a browser: behind the opening, or else when the page has settled and a mouse has moved on it, as until
  *  then no hover is coming. Returns a function that calls it off. */
 export function primeWhenQuiet() {
@@ -325,6 +343,26 @@ export function primeWhenQuiet() {
       return false;
     }
   };
+  if (isOpening() && window.matchMedia("(max-width: 767px) and (pointer: coarse)").matches && !isKept(MENU_KEY)) {
+    let gone = false;
+    const timer = window.setTimeout(() => {
+      judge();
+      const began = performance.now();
+      const late = () => gone || !isOpening() || performance.now() - began > LONGEST_UNSEEN;
+      void primeMenu()
+        .then(() => {
+          remember(MENU_KEY);
+          report("hands", 0.4);
+          if (!late() && !root.hasAttribute("data-lite")) return prime(() => Promise.resolve(), late);
+        })
+        .catch(() => {})
+        .then(ready);
+    }, 120);
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+    };
+  }
   if (isKept(keyOf()) || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
     ready();
     return () => {};

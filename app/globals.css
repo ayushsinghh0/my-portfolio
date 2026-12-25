@@ -3338,8 +3338,10 @@ html[data-page="about"]:not(.dark) body main {
   background: radial-gradient(ellipse 46% 70% at 50% 46%, rgba(255, 247, 238, 0.42), rgba(255, 247, 238, 0.18) 55%, transparent 85%);
 }
 
+/* (four colours like the others: a browser prepares a kind of drawing of its own for more, a tenth of a second at the
+   first switch to the light) */
 .stage[data-stage="bloom"] {
-  background: linear-gradient(to bottom, #f0d3de, #f8e9ee 34%, #f4e1e1 50%, #cf7f72 62%, #c9766c);
+  background: linear-gradient(to bottom, #f3dde5, #f4e1e1 50%, #cf7f72 62%, #c9766c);
 }
 
 .stage[data-stage="peak"] {
@@ -7585,7 +7587,15 @@ html:not(.dark) .exp.jt-sheet {
 }
 
 html:not(.dark) .exp.jt-sheet::before {
-  background: rgba(255, 253, 250, 0.64);
+  background: rgba(255, 253, 250, 0.68);
+}
+
+/* the wash is whole where the lines begin, as they do on the trunk and the crown, and fades out beyond them */
+@media (min-width: 640px) {
+  html:not(.dark) .exp.jt-sheet::before {
+    inset: -1.75rem -4.75rem;
+    --across: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.5) 2.1rem, #000 4.4rem, #000 calc(100% - 4.4rem), rgb(0 0 0 / 0.5) calc(100% - 2.1rem), transparent);
+  }
 }
 
 html:not(.dark) :is(.exp, .about-text, .ct).jt-sheet .jt-rows {

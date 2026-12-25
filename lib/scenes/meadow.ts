@@ -590,8 +590,12 @@ const WIND_DIR = (() => {
 export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: StageEnv, events: StageEvents): StageHandle {
   const nothing: StageHandle = { move: () => {}, down: () => {}, leave: () => {}, update: () => {}, dispose: (done) => done?.() };
   const touch = env.coarse;
-  // touch screens are dense: one drawn pixel per CSS pixel is plenty there, and on a modest computer
+  // what a machine begins with, before it is known what it can draw: one dot for each CSS pixel on a phone and on a
+  // modest computer
   const dprNow = () => Math.min(env.dpr || 1, touch || env.lite ? 1 : 1.5);
+  // and what is still worth drawing where there is room for it (see lib/stage-engine.ts); a computer's screen is
+  // already drawn as fine as it is, and its edges smoothed
+  const finest = () => Math.min(env.dpr || 1, touch ? (env.lite ? 1.5 : 2) : env.lite ? 1.25 : 2, 2600 / winW());
   // Thin blades need their edges smoothed. A phone's chip does that for next to nothing, so there the browser may do
   // it; on a computer's it was more than half the cost of a frame, and the meadow does it itself (see FINISH_FS).
   const gl = (canvas as HTMLCanvasElement).getContext("webgl2", {
@@ -1052,7 +1056,22 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
         quality = 0.55;
         resize();
       }
-    }, meter);
+    }, meter, (by) => {
+      const to = Math.min(quality * by, finest() / dprNow());
+      if (to < quality * 1.12) return null;
+      quality = to;
+      resize();
+      return {
+        less: () => {
+          quality = 1;
+          resize();
+        },
+        more: () => {
+          quality = to;
+          resize();
+        },
+      };
+    });
     const paused = () => gaveUp || env.hidden || (!!env.standby && owed <= 0);
     const frame = (now: number) => {
       if (paused()) {
@@ -1144,7 +1163,29 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
         n++;
       }
 
+      flying = n;
       meter.begin(!shownAt);
+      paint();
+      meter.end();
+      if (env.standby && shownAt) owed--;
+      if (++drawn >= 2 && !shownAt) {
+        // it is shown once it is known what this machine can draw evenly, or after a while in any case
+        if (drawn === 2) wholeAt = now;
+        meter.weigh(paint);
+        keep.settle(now);
+        if (keep.settled() || now - wholeAt > (env.opening ? 2500 : 1200)) {
+          shownAt = drawn;
+          if (!gaveUp) events.ready();
+        }
+      }
+      if (process.env.NODE_ENV !== "production") {
+        (globalThis as unknown as { __stage?: unknown }).__stage = { name: "meadow", blades: BLADES, petals: petals.length, quality, drawShare, ...keep.state(), s };
+      }
+    };
+    // one frame, as everything stands now
+    let flying = 0;
+    const paint = () => {
+      const aspect = aspectNow();
       // ---- the wind
       gl.disable(gl.BLEND);
       gl.disable(gl.DEPTH_TEST);
@@ -1192,8 +1233,8 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
       shared(petalP, time, aspect);
       gl.bindVertexArray(petalMesh.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, petalMesh.dataBuf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, petalData, 0, n * 8);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, petalData, 0, flying * 8);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, flying);
 
       gl.disable(gl.DEPTH_TEST);
       gl.depthMask(true);
@@ -1214,20 +1255,6 @@ export function runMeadow(canvas: HTMLCanvasElement | OffscreenCanvas, env: Stag
         gl.disable(gl.SCISSOR_TEST);
       }
       gl.bindVertexArray(null);
-      meter.end();
-      if (env.standby) owed--;
-      if (++drawn >= 2 && !shownAt) {
-        // it is shown once it is known what this machine can draw evenly, or after a while in any case
-        if (drawn === 2) wholeAt = now;
-        keep.settle(now);
-        if (env.standby || keep.settled() || now - wholeAt > (env.opening ? 2500 : 1200)) {
-          shownAt = drawn;
-          if (!gaveUp) events.ready();
-        }
-      }
-      if (process.env.NODE_ENV !== "production") {
-        (globalThis as unknown as { __stage?: unknown }).__stage = { name: "meadow", blades: BLADES, petals: petals.length, quality, drawShare, ...keep.state(), s };
-      }
     };
 
     const wake = () => {

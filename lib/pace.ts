@@ -8,9 +8,14 @@
   graphics chip more than leaves room for the words and cards, and none is begun while the one before the last is still being drawn.
 
   Most of it is settled before the picture is shown at all, behind the opening (lib/opening.ts) or its own still, from
-  what its first frames cost (lib/gpu-meter.ts), so nobody watches it finding its feet. And none of it is for good: a computer that was busy with
-  something else gets its frames back a few seconds after it is free, and its finer picture once nobody's hand is on
-  the page. If that turns out too much again, it waits three times as long before the next try.
+  what its first frames cost (lib/gpu-meter.ts), so nobody watches it finding its feet. It works both ways: a machine
+  with room to spare is given a finer picture there and then, as fine as it can draw and still have most of its time
+  left for the page. What a machine says of itself never decides that, only what it does.
+
+  And none of it is for good: a computer that was busy with something else gets its frames back a few seconds after it
+  is free, and its finer picture once nobody's hand is on the page. If that turns out too much again, it waits three
+  times as long before the next try. A browser that offers fewer frames of its own accord, to spare the battery, is not
+  a machine that cannot keep up: nothing is given up for that.
 */
 import type { Meter } from "@/lib/gpu-meter";
 
@@ -43,8 +48,27 @@ const BEHIND = 14;
 const GONE = 4;
 // and before the picture is shown, where a browser does not say what a frame costs
 const UNSEEN = 10;
+// ms a frame may take of the chip once the picture has been made finer: on a phone little enough for it to go on moving
+// while the page is scrolled (SPARE)
+const ROOM = { touch: 3, desk: 4 };
+// how many times it is made finer, each time by what the last one turned out to cost
+const TIMES = 3;
+// the first frames of a new size are always dear, as the chip makes room for it, and so is everything while it still
+// has other things to prepare: before anything is turned down or given up unseen it is measured this many times more
+const AGAIN = 2;
+// rounds in a row that a computer's frames may be dear while each of them still comes in time: something else is using
+// the chip for a moment, and nobody sees that. (A phone's page needs the room at once.)
+const BEARABLE = 3;
+// a machine that has given nothing up need not wait as long to be asked for more as one that has (ms sooner)
+const SOONER = 5000;
+// frames in a row that come evenly, only further apart, from a browser that is holding back
+const STEADY = 20;
 
-export function keepPace(page: Page, steps: Step[] = [], beaten?: () => void, meter?: Meter) {
+/** Draw the picture `by` times finer each way than it is now, or as much of that as there is any use in. The step from
+ *  there back to what the machine began with, or nothing if it was not worth it. */
+export type Finer = (by: number) => Step | null;
+
+export function keepPace(page: Page, steps: Step[] = [], beaten?: () => void, meter?: Meter, finer?: Finer) {
   let offered = 0;
   let pace = 16.7;
   // how often the browser would offer one on a free machine: the quickest it has managed
@@ -63,6 +87,20 @@ export function keepPace(page: Page, steps: Step[] = [], beaten?: () => void, me
   let goes = false;
   let settled = !meter;
   let lost = 0;
+  // the step to a finer picture, once it has been taken (always the first there is to give up), the one it was before
+  // that, whether it has been looked at since, and how many times more it may be tried
+  let extra: Step | null = null;
+  let former: Step | null = null;
+  let looked = true;
+  let times = finer ? TIMES : 0;
+  let again = AGAIN;
+  // frames of this round that came late, not only dear, and the rounds that were dear and nothing else
+  let missed = 0;
+  let borne = 0;
+  // for how many frames the gap between them has been the same, and when the chip last fell behind
+  let steady = 0;
+  let before = 0;
+  let stuck = -1e9;
 
   const lower = (now: number) => {
     proven = false;
@@ -84,6 +122,48 @@ export function keepPace(page: Page, steps: Step[] = [], beaten?: () => void, me
     }
     meter?.reset();
   };
+  const room = page.coarse ? ROOM.touch : ROOM.desk;
+  const doubt = () => {
+    if (!again) return false;
+    again--;
+    meter?.reset();
+    return true;
+  };
+  // Finer, where there is room for it. Twice as fine each way is four times as much to paint, but what stands in the
+  // picture costs the same, so it mostly turns out cheaper than that, and is tried again from there.
+  const grow = () => {
+    const least = meter?.least() ?? 0;
+    if (!times || given || halved || !least) return false;
+    if (least >= room) return least < room * 2 && doubt();
+    const next = finer?.(Math.sqrt(room / least));
+    if (!next) return false;
+    times--;
+    if (extra) steps.shift();
+    steps.unshift(next);
+    former = extra;
+    extra = next;
+    looked = false;
+    again = AGAIN;
+    meter?.reset();
+    return true;
+  };
+  // and as it turned out: too much after all, and it goes back to what it was
+  const look = () => {
+    const least = meter?.least() ?? 0;
+    if (looked || !extra || !least) return;
+    const dearer = !given && least > room * 1.15;
+    if (dearer && doubt()) return;
+    looked = true;
+    if (!dearer) return;
+    times = 0;
+    steps.shift();
+    if (former) {
+      steps.unshift(former);
+      former.more?.();
+    } else extra.less();
+    extra = former;
+    meter?.reset();
+  };
   const raise = (now: number) => {
     raisedAt = freeSince = now;
     if (halved) halved = false;
@@ -91,7 +171,9 @@ export function keepPace(page: Page, steps: Step[] = [], beaten?: () => void, me
     meter?.reset();
   };
   // half the frames leave twice the time for each
-  const dear = () => (meter?.cost() ?? 0) > DEAR * (halved ? 2 : 1);
+  const dear = () => !!meter?.timed && meter.cost() > DEAR * (halved ? 2 : 1);
+  // the picture itself is no trouble to the machine
+  const light = (now: number) => (meter?.timed ? meter.cost() > 0 && meter.cost() < EASY : !!meter && now - stuck > 1000);
 
   return {
     /** the browser offers a frame: told of every one, drawn or not */
@@ -99,7 +181,15 @@ export function keepPace(page: Page, steps: Step[] = [], beaten?: () => void, me
       if (offered) {
         const gap = now - offered;
         pace += (Math.min(gap, 250) - pace) * 0.08;
-        if (gap > 4) quickest = Math.min(quickest, gap);
+        if (gap > 4) {
+          quickest = Math.min(quickest, gap);
+          steady = Math.abs(gap - before) < before * 0.15 ? steady + 1 : 0;
+          before = gap;
+          if (steady >= STEADY && gap > quickest * 1.12 && light(now)) {
+            quickest = pace = gap;
+            steady = seen = late = missed = began = 0;
+          }
+        }
       }
       offered = now;
     },
@@ -114,13 +204,14 @@ export function keepPace(page: Page, steps: Step[] = [], beaten?: () => void, me
         if (!scrolled) goes = proven && cost <= SPARE;
         else if (cost > SPARE * 2) goes = false;
       }
-      if (under !== scrolled) seen = late = began = 0;
+      if (under !== scrolled) seen = late = missed = began = 0;
       scrolled = under;
       if (under && !goes) return false;
       // nobody's hand is on it: a phone's battery is spared, evenly
       const rest = !!page.calm && (!!page.coarse || !!page.lite);
       if (now - last < (halved || under || rest ? HALF : FULL)) return false;
       if (!meter?.behind()) return true;
+      stuck = now;
       seen++;
       late++;
       return false;
@@ -131,16 +222,18 @@ export function keepPace(page: Page, steps: Step[] = [], beaten?: () => void, me
       // (nothing is left but to give the picture up, and that is not decided while the page is being built)
       if (halved || !meter) settled = true;
       if (settled || !meter) return;
-      if (meter.timed) {
-        const least = meter.least();
-        if (!least) return;
-        if (least <= DEAR) settled = true;
-        else {
+      const least = meter.least();
+      if (least) {
+        look();
+        if (!looked) return;
+        if (times < TIMES || least <= DEAR) settled = !grow();
+        else if (given || !doubt()) {
           // far too much: two steps at once
           if (least > DEAR * 2.2) lower(now);
           if (!halved) lower(now);
         }
-      } else if (++seen >= UNSEEN) {
+      } else if (meter.timed) return;
+      else if (++seen >= UNSEEN) {
         if (late > seen / 3) lower(now);
         else settled = true;
       } else return;
@@ -149,23 +242,32 @@ export function keepPace(page: Page, steps: Step[] = [], beaten?: () => void, me
     settled: () => settled,
     /** a frame was drawn that says something about the machine: not while it is building or hidden */
     judge: (now: number) => {
+      look();
       const heavy = dear();
       if (!freeSince || heavy || pace > Math.max(quickest * 1.12, 18.5)) freeSince = now;
-      if (heavy || pace > Math.max(quickest * 1.3, 20.5)) late++;
+      const slow = pace > Math.max(quickest * 1.3, 20.5);
+      if (slow) missed++;
+      if (heavy || slow) late++;
       if (!began) began = now;
       if (++seen >= ROUND || (seen >= 8 && now - began > ROUND_MS)) {
-        if (late > ((meter && !meter.timed ? BEHIND : LATE) / ROUND) * seen) lower(now);
-        else {
-          lost = 0;
+        if (late > ((meter && !meter.timed ? BEHIND : LATE) / ROUND) * seen) {
+          if (page.coarse || !meter?.timed || halved || missed > seen / 4 || ++borne >= BEARABLE) {
+            borne = 0;
+            lower(now);
+          }
+        } else {
+          lost = borne = 0;
           if (!late) proven = !halved;
         }
-        seen = late = began = 0;
+        seen = late = missed = began = 0;
       }
       if ((halved || (given > 0 && page.calm)) && now - freeSince > patience && (meter?.cost() ?? 0) < EASY * (halved ? 1.5 : 1)) raise(now);
+      // it had its hands full while it opened, and has not now
+      else if (!given && !halved && page.calm && now - freeSince > patience - SOONER) grow();
     },
     /** the loop stopped for a while: the gap says nothing */
     pause: () => {
-      offered = seen = late = began = 0;
+      offered = seen = late = missed = began = steady = 0;
     },
     state: () => ({ pace, quickest, given, halved, proven, cost: meter?.cost() ?? 0 }),
   };
