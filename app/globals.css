@@ -8551,6 +8551,12 @@ html[data-lite][data-calm] .flower-sway {
       0 0 14px rgb(38 30 78 / 0.45);
   }
 
+  /* and what lies under the scene is of that violet too: it shows where the page is pulled past its end */
+  html[data-page="chat"]:not(.dark),
+  html[data-page="chat"]:not(.dark) body {
+    background-color: #4a4a8c;
+  }
+
   html[data-page="chat"]:not(.dark) .chat-title * {
     color: inherit;
   }

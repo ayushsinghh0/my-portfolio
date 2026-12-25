@@ -101,7 +101,7 @@ export function FlowerPicker() {
   }, []);
 
   return (
-    <div className="flower-picker" role="group" aria-label="The flowers behind the page">
+    <aside className="flower-picker" aria-label="The flowers behind the page">
       <svg className="flower-stem" viewBox="0 0 76 400" preserveAspectRatio="none" aria-hidden focusable="false">
         <path pathLength="1" d="M34 400C52 366 20 340 40 300C58 264 22 238 38 198C54 160 22 138 38 98C50 66 34 40 42 4" />
         <path className="stem-leaf" d="M36 316C20 316 12 306 8 294C22 292 34 302 36 316Z" style={{ "--at": "0.7s", "--foot": "100% 100%" } as CSSProperties} />
@@ -139,6 +139,6 @@ export function FlowerPicker() {
           </span>
         </button>
       ))}
-    </div>
+    </aside>
   );
 }
